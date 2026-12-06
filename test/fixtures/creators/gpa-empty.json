@@ -1,0 +1,7 @@
+{
+ "_source": "getProgramAccounts on https://api.mainnet-beta.solana.com at 2026-12-06T14:29:53Z with creatorPoolsParams('EGGuvXireJ5CVbpBpkAFNFeo3x9yBG16P6ztQGcrYP9n') from src/creators.js. The wallet is the coin creator of QAURA (pool 4p7B29rZvjvCVbzjUSZDJJiMdWe6ywu8JhoduXgygn7m, a pump.fun pool in the record); it made no PumpSwap pool.",
+ "wallet": "EGGuvXireJ5CVbpBpkAFNFeo3x9yBG16P6ztQGcrYP9n",
+ "at": "2026-12-06T14:29:53Z",
+ "params": ["pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",{"encoding":"base64","commitment":"confirmed","dataSlice":{"offset":203,"length":8},"filters":[{"memcmp":{"offset":0,"bytes":"hQrXeCntzbV"}},{"memcmp":{"offset":11,"bytes":"EGGuvXireJ5CVbpBpkAFNFeo3x9yBG16P6ztQGcrYP9n"}}]}],
+ "result": []
+}

@@ -1,0 +1,1239 @@
+{
+ "_source": "Solana JSON-RPC replies saved on 6 Dec 2026, trimmed to the fields check.js reads. Each entry names its call and time.",
+ "replies": [
+  {
+   "name": "BG_mint_info",
+   "_source": "getAccountInfo on api.mainnet-beta.solana.com at 2026-12-06T14:31:01.408Z. Bill Gates token mint",
+   "method": "getAccountInfo",
+   "params": [
+    "41vBvTXYj6k4nUEZNWv6KEQiDo1J6GjJ2D6Yq3BiVYVR",
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216067
+    },
+    "value": {
+     "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "executable": false,
+     "space": 82,
+     "data": {
+      "program": "spl-token",
+      "parsed": {
+       "type": "mint",
+       "info": {
+        "decimals": 6,
+        "supply": "1000000000000000",
+        "mintAuthority": null
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "BG_pool_info",
+   "_source": "getAccountInfo on api.mainnet-beta.solana.com at 2026-12-06T14:31:03.509Z. Bill Gates pool, wallet-made, flagged 13:59 UTC. The mint path asks for the same account with encoding base64; jsonParsed falls back to base64 for PumpSwap accounts, so the data is the same",
+   "method": "getAccountInfo",
+   "params": [
+    "9g86ugFr5WvqxVjavzey9g2acEeMzbgtFH7PUXcCuSp1",
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216076
+    },
+    "value": {
+     "owner": "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+     "executable": false,
+     "space": 301,
+     "data": [
+      "8ZptBBGxbbz/AACDk0CHl0hMp/u8bvxXUjUiCHIu49K6ToPT58Yo99y1HQabiFf+q4GE+2h/Y0YYwDXaxDncGus7VZig8AAAAAABLM8zc+LG7LC5gwWazpHkNlgqUwuNa+EK9Q5sALC/V3yZFTa6vDLvZJEnWq+o8oc6Wz0MKg4HMZNx0hwt73kgDG/Hh07xfVyZ1X8zi07DVfIn861OpfJfDA7YoUBUECJiJAutoZAuQafzc5lkiqs6t81JK/3q4wIK5I1TbkLzHvh1rKseEBgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "base64"
+     ]
+    }
+   }
+  },
+  {
+   "name": "BG_lp_vault",
+   "_source": "getMultipleAccounts on api.mainnet-beta.solana.com at 2026-12-06T14:31:05.609Z",
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "BJa95jY6XtqNBwVW4saijkYxAwECxQDkLdDasRfp2sPq",
+     "8XLig59JBBxkThn1vuK625zbCz52Pp5gQwMxRrsASxS5"
+    ],
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216086
+    },
+    "value": [
+     {
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "executable": false,
+      "space": 82,
+      "data": {
+       "program": "spl-token-2022",
+       "parsed": {
+        "type": "mint",
+        "info": {
+         "decimals": 9,
+         "supply": "26457513110545",
+         "mintAuthority": "9g86ugFr5WvqxVjavzey9g2acEeMzbgtFH7PUXcCuSp1"
+        }
+       }
+      }
+     },
+     {
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "executable": false,
+      "space": 165,
+      "data": {
+       "program": "spl-token",
+       "parsed": {
+        "type": "account",
+        "info": {
+         "mint": "So11111111111111111111111111111111111111112",
+         "owner": "9g86ugFr5WvqxVjavzey9g2acEeMzbgtFH7PUXcCuSp1",
+         "tokenAmount": {
+          "amount": "941088923447",
+          "decimals": 9,
+          "uiAmountString": "941.088923447"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "BG_creator_lp",
+   "_source": "getTokenAccountsByOwner on api.mainnet-beta.solana.com at 2026-12-06T14:31:07.711Z",
+   "method": "getTokenAccountsByOwner",
+   "params": [
+    "9rce4Cjij9oWqmgKYW151LtuF7CKbZzZKdbZ9zLUoHbi",
+    {
+     "mint": "BJa95jY6XtqNBwVW4saijkYxAwECxQDkLdDasRfp2sPq"
+    },
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216097
+    },
+    "value": [
+     {
+      "pubkey": "5eGehB1bDDqMXgmzSxMvhqvZYtLyvWfudUJgW9f2reQr",
+      "account": {
+       "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+       "executable": false,
+       "space": 170,
+       "data": {
+        "program": "spl-token-2022",
+        "parsed": {
+         "type": "account",
+         "info": {
+          "mint": "BJa95jY6XtqNBwVW4saijkYxAwECxQDkLdDasRfp2sPq",
+          "owner": "9rce4Cjij9oWqmgKYW151LtuF7CKbZzZKdbZ9zLUoHbi",
+          "tokenAmount": {
+           "amount": "26457513110545",
+           "decimals": 9,
+           "uiAmountString": "26457.513110545"
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "BG_lpmint_info",
+   "_source": "getAccountInfo on api.mainnet-beta.solana.com at 2026-12-06T14:31:58.348Z. the Bill Gates pool's LP mint, pasted as if it were a token",
+   "method": "getAccountInfo",
+   "params": [
+    "BJa95jY6XtqNBwVW4saijkYxAwECxQDkLdDasRfp2sPq",
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216333
+    },
+    "value": {
+     "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+     "executable": false,
+     "space": 82,
+     "data": {
+      "program": "spl-token-2022",
+      "parsed": {
+       "type": "mint",
+       "info": {
+        "decimals": 9,
+        "supply": "26457513110545",
+        "mintAuthority": "9g86ugFr5WvqxVjavzey9g2acEeMzbgtFH7PUXcCuSp1"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "BG_vault_info",
+   "_source": "getAccountInfo on api.mainnet-beta.solana.com at 2026-12-06T14:32:22.729Z. the Bill Gates pool's SOL vault, a token account",
+   "method": "getAccountInfo",
+   "params": [
+    "8XLig59JBBxkThn1vuK625zbCz52Pp5gQwMxRrsASxS5",
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216444
+    },
+    "value": {
+     "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "executable": false,
+     "space": 165,
+     "data": {
+      "program": "spl-token",
+      "parsed": {
+       "type": "account",
+       "info": {
+        "mint": "So11111111111111111111111111111111111111112",
+        "owner": "9g86ugFr5WvqxVjavzey9g2acEeMzbgtFH7PUXcCuSp1",
+        "tokenAmount": {
+         "amount": "946855237659",
+         "decimals": 9,
+         "uiAmountString": "946.855237659"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "program_info",
+   "_source": "getAccountInfo on api.mainnet-beta.solana.com at 2026-12-06T14:32:24.831Z. the PumpSwap program account",
+   "method": "getAccountInfo",
+   "params": [
+    "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216454
+    },
+    "value": {
+     "owner": "BPFLoaderUpgradeab1e11111111111111111111111",
+     "executable": true,
+     "space": 36,
+     "data": {
+      "program": "bpf-upgradeable-loader",
+      "parsed": {
+       "type": "program",
+       "info": {
+        "programData": "6naEzKeUuFh1Jeeu51NXQgr5qkXgXtc9WKNct4xynVJc"
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "QXM_mint_info",
+   "_source": "getAccountInfo on api.mainnet-beta.solana.com at 2026-12-06T14:31:28.451Z. QXM, a pump.fun token (Token-2022 with metadata)",
+   "method": "getAccountInfo",
+   "params": [
+    "HwmurLFF9M1YxjMKQPKpnQirvVKTZxgoh9Pdo7H9pump",
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216195
+    },
+    "value": {
+     "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+     "executable": false,
+     "space": 416,
+     "data": {
+      "program": "spl-token-2022",
+      "parsed": {
+       "type": "mint",
+       "info": {
+        "decimals": 6,
+        "supply": "990790476932959",
+        "mintAuthority": null,
+        "extensions": [
+         {
+          "extension": "tokenMetadata",
+          "state": {
+           "mint": "HwmurLFF9M1YxjMKQPKpnQirvVKTZxgoh9Pdo7H9pump",
+           "name": "Quantum X Money",
+           "symbol": "QXM"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "QXM_pool_info",
+   "_source": "getAccountInfo on api.mainnet-beta.solana.com at 2026-12-06T14:31:32.734Z. QXM pump.fun pool",
+   "method": "getAccountInfo",
+   "params": [
+    "hSYPiehruupYbHk9usxZWG8iZwk566qu5ePmVrknw3W",
+    {
+     "encoding": "base64",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216215
+    },
+    "value": {
+     "owner": "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+     "executable": false,
+     "space": 301,
+     "data": [
+      "8ZptBBGxbbz+AABXG7GV1Irm6SM5ryt2k9+/TVeEcWZiUeR16ng+JN5by/vDIsLdqGaO0WQJdSCZ4MrdPoAuh+RxtuT6kKmH8W3PBpuIV/6rgYT7aH9jRhjANdrEOdwa6ztVmKDwAAAAAAHvx0lCkCt5Z5Vqxrr86SN53XMv9bj3ZQktT90sVkfI7H7t0HNm46pnmKlBokUJ8qmEOutJpxp9R0lZjEB1rcVUYJSmb2CB271wSROSYjYfyAMVrNFjLJFipDP+xt6YVLzsQmtZ0AMAAHdqRli+gNvXa7TPsSagd8063jXEHKYSIvoyVi1er6UdAACgg5YVBAAAAAAAAAAAAAAAAAAAAAAAAAAAAB3lFAAAAAAAC9lyAgAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "base64"
+     ]
+    }
+   }
+  },
+  {
+   "name": "QXM_lp_vault",
+   "_source": "getMultipleAccounts on api.mainnet-beta.solana.com at 2026-12-06T14:31:34.836Z",
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "H8zgzN2D82zRNUacEQkDGMq9b3x7WeEWQ9vPEHbzXRej",
+     "7W1c9KDr7FQHqgBARUFztZjetSLFiXwv5dhuF7aXAYJX"
+    ],
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216225
+    },
+    "value": [
+     {
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "executable": false,
+      "space": 82,
+      "data": {
+       "program": "spl-token-2022",
+       "parsed": {
+        "type": "mint",
+        "info": {
+         "decimals": 9,
+         "supply": "0",
+         "mintAuthority": "hSYPiehruupYbHk9usxZWG8iZwk566qu5ePmVrknw3W"
+        }
+       }
+      }
+     },
+     {
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "executable": false,
+      "space": 165,
+      "data": {
+       "program": "spl-token",
+       "parsed": {
+        "type": "account",
+        "info": {
+         "mint": "So11111111111111111111111111111111111111112",
+         "owner": "hSYPiehruupYbHk9usxZWG8iZwk566qu5ePmVrknw3W",
+         "tokenAmount": {
+          "amount": "354029516990",
+          "decimals": 9,
+          "uiAmountString": "354.02951699"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "FLY_pool_info",
+   "_source": "getAccountInfo on api.mainnet-beta.solana.com at 2026-12-06T14:31:52.042Z. FLY pool, pulled 14:06:57 UTC",
+   "method": "getAccountInfo",
+   "params": [
+    "EzXNFgRFzetj6rGqrC78DFz11oi4iP5tuN4yowxA8YUu",
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216303
+    },
+    "value": {
+     "owner": "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+     "executable": false,
+     "space": 301,
+     "data": [
+      "8ZptBBGxbbz9AABS1hnwk7o7LeeV+hYxfhgmD/jE6Te2ptjf4ZxlaZClPwabiFf+q4GE+2h/Y0YYwDXaxDncGus7VZig8AAAAAABBQm1lcIEwLaBSo1VPTzlQQhOHzt8sDhPVzMjrIdW46LsPGKzrAEmDllS1mlrfQ3n91y0fz+zjGjU8rmNSBRu1xWFMrcLRbXBdgSX5s8uvUmdatkug+Ce8BmVlpnDYHRlSF4xVWKtGAjJxTBespmwCBXQYGJxgF1BY7T2+WzgW4ZkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "base64"
+     ]
+    }
+   }
+  },
+  {
+   "name": "FLY_lp_vault",
+   "_source": "getMultipleAccounts on api.mainnet-beta.solana.com at 2026-12-06T14:31:54.145Z",
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "GuAd5HDBRXVv7RAQGEGvZA74qsQBqmP6ukYFxU3BbMW6",
+     "2T1N3EWhmsuHpDCMozhB1VdKbJFmfgdU8xfvja7wGUkc"
+    ],
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216313
+    },
+    "value": [
+     {
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "executable": false,
+      "space": 82,
+      "data": {
+       "program": "spl-token-2022",
+       "parsed": {
+        "type": "mint",
+        "info": {
+         "decimals": 9,
+         "supply": "0",
+         "mintAuthority": "EzXNFgRFzetj6rGqrC78DFz11oi4iP5tuN4yowxA8YUu"
+        }
+       }
+      }
+     },
+     {
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "executable": false,
+      "space": 165,
+      "data": {
+       "program": "spl-token",
+       "parsed": {
+        "type": "account",
+        "info": {
+         "mint": "So11111111111111111111111111111111111111112",
+         "owner": "EzXNFgRFzetj6rGqrC78DFz11oi4iP5tuN4yowxA8YUu",
+         "tokenAmount": {
+          "amount": "1",
+          "decimals": 9,
+          "uiAmountString": "0.000000001"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "G20_pool_info",
+   "_source": "getAccountInfo on api.mainnet-beta.solana.com at 2026-12-06T14:33:08.420Z. G20USA pool, pulled 14:09:36 UTC",
+   "method": "getAccountInfo",
+   "params": [
+    "25ASAveCrGQGyLpzaGHD5dwzZhT3vkiqhv1CsqA4EfEB",
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216659
+    },
+    "value": {
+     "owner": "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+     "executable": false,
+     "space": 301,
+     "data": [
+      "8ZptBBGxbbz+AADAofCkOui7lAoWb6gZLTuNA0JPt5PRdPN5hdRWgnHBIQabiFf+q4GE+2h/Y0YYwDXaxDncGus7VZig8AAAAAABpePoghRetfU8MH+37DsD9BQfwp7LQeerTbtcRQffsuU9pfV0+aide3+XizXG7XkIWMHNd8KXyIYj+/dZ2fBvqyEbzZETgRio5vHmQ8LtLMyQwSOkXbWGcNICOPTaTjBw6OkCj2tggYY8Y33yTwJSD4rrQXE5iqO/ax9ZTyhg0GlkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "base64"
+     ]
+    }
+   }
+  },
+  {
+   "name": "G20_lp_vault",
+   "_source": "getMultipleAccounts on api.mainnet-beta.solana.com at 2026-12-06T14:33:10.523Z",
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "59eeNhcULeJYx8ZyFCCADVGhCiZkE4RudaiYoJku3xQA",
+     "3EF3W7JxzVUz8w4GFrzPTz5wZLtQ55zt7E5rumx1eAqd"
+    ],
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216668
+    },
+    "value": [
+     {
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "executable": false,
+      "space": 82,
+      "data": {
+       "program": "spl-token-2022",
+       "parsed": {
+        "type": "mint",
+        "info": {
+         "decimals": 9,
+         "supply": "0",
+         "mintAuthority": "25ASAveCrGQGyLpzaGHD5dwzZhT3vkiqhv1CsqA4EfEB"
+        }
+       }
+      }
+     },
+     {
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "executable": false,
+      "space": 165,
+      "data": {
+       "program": "spl-token",
+       "parsed": {
+        "type": "account",
+        "info": {
+         "mint": "So11111111111111111111111111111111111111112",
+         "owner": "25ASAveCrGQGyLpzaGHD5dwzZhT3vkiqhv1CsqA4EfEB",
+         "tokenAmount": {
+          "amount": "2",
+          "decimals": 9,
+          "uiAmountString": "0.000000002"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "QAURA_lp_vault",
+   "_source": "getMultipleAccounts on api.mainnet-beta.solana.com at 2026-12-06T14:31:56.246Z. QAURA pool 4kvZE46s..., pulled 11:02:02 UTC",
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "2GXq3tqGg3R4wwoEzSdwg45GTpU7dHSzwjeg4smpbEyZ",
+     "BnpR4Fcw76FU8YHGAW8yPc7mfDtgZkMjJGUvwWcLJNxm"
+    ],
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216324
+    },
+    "value": [
+     {
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "executable": false,
+      "space": 82,
+      "data": {
+       "program": "spl-token-2022",
+       "parsed": {
+        "type": "mint",
+        "info": {
+         "decimals": 9,
+         "supply": "0",
+         "mintAuthority": "4kvZE46sVsy9Zo5TijS6jBkvWgtvxb6tvxvy4GsYMter"
+        }
+       }
+      }
+     },
+     {
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "executable": false,
+      "space": 165,
+      "data": {
+       "program": "spl-token",
+       "parsed": {
+        "type": "account",
+        "info": {
+         "mint": "So11111111111111111111111111111111111111112",
+         "owner": "4kvZE46sVsy9Zo5TijS6jBkvWgtvxb6tvxvy4GsYMter",
+         "tokenAmount": {
+          "amount": "1",
+          "decimals": 9,
+          "uiAmountString": "0.000000001"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "VAULT_creator_lp",
+   "_source": "getTokenAccountsByOwner on api.mainnet-beta.solana.com at 2026-12-06T14:32:46.578Z. VAULT creator's LP account, emptied by the pull",
+   "method": "getTokenAccountsByOwner",
+   "params": [
+    "8m2qGsXqUE9QC6MqfXUGjA4GASTqniWyKHTBR9SzjNit",
+    {
+     "mint": "7TXibFTEY4DYcME8dVsxXKKEBeiivcdgsCb2a5q92zf3"
+    },
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216557
+    },
+    "value": [
+     {
+      "pubkey": "8cSEBFrUEkgKbN8N5kxQtWUskseWenGGKhh1eBDgvmeH",
+      "account": {
+       "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+       "executable": false,
+       "space": 170,
+       "data": {
+        "program": "spl-token-2022",
+        "parsed": {
+         "type": "account",
+         "info": {
+          "mint": "7TXibFTEY4DYcME8dVsxXKKEBeiivcdgsCb2a5q92zf3",
+          "owner": "8m2qGsXqUE9QC6MqfXUGjA4GASTqniWyKHTBR9SzjNit",
+          "tokenAmount": {
+           "amount": "0",
+           "decimals": 9,
+           "uiAmountString": "0"
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "FmY_wallet_info",
+   "_source": "getAccountInfo on api.mainnet-beta.solana.com at 2026-12-06T14:32:10.422Z. a wallet that made 559 PumpSwap pools",
+   "method": "getAccountInfo",
+   "params": [
+    "FmYHv4LFP55r5M1Gv5nUPPT9jWP8Ur5Q6v4tn9uwNnhr",
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216388
+    },
+    "value": {
+     "owner": "11111111111111111111111111111111",
+     "executable": false,
+     "space": 0,
+     "data": [
+      "",
+      "base64"
+     ]
+    }
+   }
+  },
+  {
+   "name": "fresh_wallet_info",
+   "_source": "getAccountInfo on api.mainnet-beta.solana.com at 2026-12-06T14:32:53.781Z. a public key made for this capture and never funded: no account",
+   "method": "getAccountInfo",
+   "params": [
+    "6J8UG9dRNCyUT3SgDTWsaqjy5iyUHo5ZZS4MEGxgx6ht",
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216592
+    },
+    "value": null
+   }
+  },
+  {
+   "name": "VAULT_lp_vault",
+   "_source": "cut from one getMultipleAccounts over 40 keys (20 record pools) on api.mainnet-beta.solana.com at 2026-12-06T14:27:59.311Z. VAULT: the record still said trading at 14:14 UTC",
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "7TXibFTEY4DYcME8dVsxXKKEBeiivcdgsCb2a5q92zf3",
+     "DamP5ZmSFKiEFuBJKBrhTh3DHRqokYC3jkz2hh5NQbzB"
+    ],
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478215217
+    },
+    "value": [
+     {
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "executable": false,
+      "space": 82,
+      "data": {
+       "program": "spl-token-2022",
+       "parsed": {
+        "type": "mint",
+        "info": {
+         "decimals": 9,
+         "supply": "0",
+         "mintAuthority": "BcJF84Lnkrqu8qbdqr75GFanCpVEPJ3xmUXpkPDiPtCY"
+        }
+       }
+      }
+     },
+     {
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "executable": false,
+      "space": 165,
+      "data": {
+       "program": "spl-token",
+       "parsed": {
+        "type": "account",
+        "info": {
+         "mint": "So11111111111111111111111111111111111111112",
+         "owner": "BcJF84Lnkrqu8qbdqr75GFanCpVEPJ3xmUXpkPDiPtCY",
+         "tokenAmount": {
+          "amount": "2",
+          "decimals": 9,
+          "uiAmountString": "0.000000002"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "Jesus_lp_vault",
+   "_source": "cut from one getMultipleAccounts over 40 keys (20 record pools) on api.mainnet-beta.solana.com at 2026-12-06T14:27:59.311Z. Jesus, a pump.fun pool emptied by trading: 1.209003298 SOL left",
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "E1DJzd81fsaWER1xNTM7zB8rj8M8X8EkRTZFc9f9s5VU",
+     "GqvjYYnM5YPMMRSYRn2oEgqxzVHNh5HmzUJ5bRTQbLq6"
+    ],
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478215217
+    },
+    "value": [
+     {
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "executable": false,
+      "space": 82,
+      "data": {
+       "program": "spl-token-2022",
+       "parsed": {
+        "type": "mint",
+        "info": {
+         "decimals": 9,
+         "supply": "0",
+         "mintAuthority": "CEirCDSktbqoNDaZcX7ERqVJqUZzNP1LPT1chBtKWeUY"
+        }
+       }
+      }
+     },
+     {
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "executable": false,
+      "space": 165,
+      "data": {
+       "program": "spl-token",
+       "parsed": {
+        "type": "account",
+        "info": {
+         "mint": "So11111111111111111111111111111111111111112",
+         "owner": "CEirCDSktbqoNDaZcX7ERqVJqUZzNP1LPT1chBtKWeUY",
+         "tokenAmount": {
+          "amount": "1209003298",
+          "decimals": 9,
+          "uiAmountString": "1.209003298"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "Jesus_lp_vault_low",
+   "_source": "cut from one getMultipleAccounts over 40 keys (20 record pools) on api.mainnet-beta.solana.com at 2026-12-06T14:27:59.311Z. BUILT, not real: no pool under 0.5 SOL with its LP intact was found, so the vault balance (one field, amount and uiAmountString) was changed from 1209003298 to 209003298 lamports",
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "E1DJzd81fsaWER1xNTM7zB8rj8M8X8EkRTZFc9f9s5VU",
+     "GqvjYYnM5YPMMRSYRn2oEgqxzVHNh5HmzUJ5bRTQbLq6"
+    ],
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478215217
+    },
+    "value": [
+     {
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "executable": false,
+      "space": 82,
+      "data": {
+       "program": "spl-token-2022",
+       "parsed": {
+        "type": "mint",
+        "info": {
+         "decimals": 9,
+         "supply": "0",
+         "mintAuthority": "CEirCDSktbqoNDaZcX7ERqVJqUZzNP1LPT1chBtKWeUY"
+        }
+       }
+      }
+     },
+     {
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "executable": false,
+      "space": 165,
+      "data": {
+       "program": "spl-token",
+       "parsed": {
+        "type": "account",
+        "info": {
+         "mint": "So11111111111111111111111111111111111111112",
+         "owner": "CEirCDSktbqoNDaZcX7ERqVJqUZzNP1LPT1chBtKWeUY",
+         "tokenAmount": {
+          "amount": "209003298",
+          "decimals": 9,
+          "uiAmountString": "0.209003298"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "BG_creator_lp_part",
+   "_source": "getTokenAccountsByOwner on api.mainnet-beta.solana.com at 2026-12-06T14:31:07.711Z. BUILT, not real: no wallet-made pool with LP held outside its creator was found, so the one balance (amount and uiAmountString) was changed from 26457513110545 to 10583005244218, 40% of the LP supply",
+   "method": "getTokenAccountsByOwner",
+   "params": [
+    "9rce4Cjij9oWqmgKYW151LtuF7CKbZzZKdbZ9zLUoHbi",
+    {
+     "mint": "BJa95jY6XtqNBwVW4saijkYxAwECxQDkLdDasRfp2sPq"
+    },
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216097
+    },
+    "value": [
+     {
+      "pubkey": "5eGehB1bDDqMXgmzSxMvhqvZYtLyvWfudUJgW9f2reQr",
+      "account": {
+       "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+       "executable": false,
+       "space": 170,
+       "data": {
+        "program": "spl-token-2022",
+        "parsed": {
+         "type": "account",
+         "info": {
+          "mint": "BJa95jY6XtqNBwVW4saijkYxAwECxQDkLdDasRfp2sPq",
+          "owner": "9rce4Cjij9oWqmgKYW151LtuF7CKbZzZKdbZ9zLUoHbi",
+          "tokenAmount": {
+           "amount": "10583005244218",
+           "decimals": 9,
+           "uiAmountString": "10583.005244218"
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "Orion_lp_vault",
+   "_source": "getMultipleAccounts on api.mainnet-beta.solana.com at 2026-12-06T15:06:12.184Z (review run). Orion pool GjJRge1Y..., flagged 14:49 UTC, trading",
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "3Q9CKMnBhb5nsn5PPh2JYkBjR37nMA1WHGWS39fbWcF3",
+     "7qrv3MKEthQp1mSLLwViySTWtXRFzT9T7TM76tphc1U"
+    ],
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478225950
+    },
+    "value": [
+     {
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "executable": false,
+      "space": 82,
+      "data": {
+       "program": "spl-token-2022",
+       "parsed": {
+        "type": "mint",
+        "info": {
+         "decimals": 9,
+         "supply": "3180813202640",
+         "mintAuthority": "GjJRge1YKpkghn7ok8VyPnH4GEJ6wqkCmMthK1V72NZT"
+        }
+       }
+      }
+     },
+     {
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "executable": false,
+      "space": 165,
+      "data": {
+       "program": "spl-token",
+       "parsed": {
+        "type": "account",
+        "info": {
+         "mint": "So11111111111111111111111111111111111111112",
+         "owner": "GjJRge1YKpkghn7ok8VyPnH4GEJ6wqkCmMthK1V72NZT",
+         "tokenAmount": {
+          "amount": "117873409487",
+          "decimals": 9,
+          "uiAmountString": "117.873409487"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "Orion_creator_lp",
+   "_source": "getTokenAccountsByOwner on api.mainnet-beta.solana.com at 2026-12-06T15:06:14.286Z (review run). Orion creator's LP account",
+   "method": "getTokenAccountsByOwner",
+   "params": [
+    "Ej2yj5T7fA5THAQTwZ8P6NPvnF6dJHhLeadiAerUmRE9",
+    {
+     "mint": "3Q9CKMnBhb5nsn5PPh2JYkBjR37nMA1WHGWS39fbWcF3"
+    },
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478225960
+    },
+    "value": [
+     {
+      "pubkey": "DrstGKpPbFerHzfCEHnWtnYCMzjfLyR8b3oPe7bbEVqM",
+      "account": {
+       "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+       "executable": false,
+       "space": 170,
+       "data": {
+        "program": "spl-token-2022",
+        "parsed": {
+         "type": "account",
+         "info": {
+          "mint": "3Q9CKMnBhb5nsn5PPh2JYkBjR37nMA1WHGWS39fbWcF3",
+          "owner": "Ej2yj5T7fA5THAQTwZ8P6NPvnF6dJHhLeadiAerUmRE9",
+          "tokenAmount": {
+           "amount": "3180813202640",
+           "decimals": 9,
+           "uiAmountString": "3180.81320264"
+          }
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "WSOL_mint_info",
+   "_source": "getAccountInfo on api.mainnet-beta.solana.com at 2026-12-06T15:08:16.355Z (review run). The wrapped SOL mint",
+   "method": "getAccountInfo",
+   "params": [
+    "So11111111111111111111111111111111111111112",
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478226531
+    },
+    "value": {
+     "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "executable": false,
+     "space": 82,
+     "data": {
+      "program": "spl-token",
+      "parsed": {
+       "type": "mint",
+       "info": {
+        "decimals": 9,
+        "supply": "0",
+        "mintAuthority": null
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "FLY_lp_vault_refilled",
+   "_source": "getMultipleAccounts on api.mainnet-beta.solana.com at 2026-12-06T14:31:54.145Z. BUILT, not real: none of the 114 pulled pools in the record held 0.5 SOL or more at 15:04 UTC, so the vault balance (one field, amount and uiAmountString) was changed from 1 to 2500000000 lamports, as if SOL was sent into the pulled pool",
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "GuAd5HDBRXVv7RAQGEGvZA74qsQBqmP6ukYFxU3BbMW6",
+     "2T1N3EWhmsuHpDCMozhB1VdKbJFmfgdU8xfvja7wGUkc"
+    ],
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216313
+    },
+    "value": [
+     {
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "executable": false,
+      "space": 82,
+      "data": {
+       "program": "spl-token-2022",
+       "parsed": {
+        "type": "mint",
+        "info": {
+         "decimals": 9,
+         "supply": "0",
+         "mintAuthority": "EzXNFgRFzetj6rGqrC78DFz11oi4iP5tuN4yowxA8YUu"
+        }
+       }
+      }
+     },
+     {
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "executable": false,
+      "space": 165,
+      "data": {
+       "program": "spl-token",
+       "parsed": {
+        "type": "account",
+        "info": {
+         "mint": "So11111111111111111111111111111111111111112",
+         "owner": "EzXNFgRFzetj6rGqrC78DFz11oi4iP5tuN4yowxA8YUu",
+         "tokenAmount": {
+          "amount": "2500000000",
+          "decimals": 9,
+          "uiAmountString": "2.5"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "BG_lp_vault_burned",
+   "_source": "getMultipleAccounts on api.mainnet-beta.solana.com at 2026-12-06T14:31:05.609Z. BUILT, not real: no wallet-made pool with its LP burned was found, so the LP mint supply (one field) was changed from 26457513110545 to 0, as if the creator burned its LP tokens",
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "BJa95jY6XtqNBwVW4saijkYxAwECxQDkLdDasRfp2sPq",
+     "8XLig59JBBxkThn1vuK625zbCz52Pp5gQwMxRrsASxS5"
+    ],
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216086
+    },
+    "value": [
+     {
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "executable": false,
+      "space": 82,
+      "data": {
+       "program": "spl-token-2022",
+       "parsed": {
+        "type": "mint",
+        "info": {
+         "decimals": 9,
+         "supply": "0",
+         "mintAuthority": "9g86ugFr5WvqxVjavzey9g2acEeMzbgtFH7PUXcCuSp1"
+        }
+       }
+      }
+     },
+     {
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "executable": false,
+      "space": 165,
+      "data": {
+       "program": "spl-token",
+       "parsed": {
+        "type": "account",
+        "info": {
+         "mint": "So11111111111111111111111111111111111111112",
+         "owner": "9g86ugFr5WvqxVjavzey9g2acEeMzbgtFH7PUXcCuSp1",
+         "tokenAmount": {
+          "amount": "941088923447",
+          "decimals": 9,
+          "uiAmountString": "941.088923447"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "QXM_lp_vault_deposit",
+   "_source": "getMultipleAccounts on api.mainnet-beta.solana.com at 2026-12-06T14:31:34.836Z. BUILT, not real: the 4 pump.fun pools in the record all read LP supply 0 at 15:04 UTC, so the LP mint supply (one field) was changed from 0 to 1000000000, as if a wallet deposited into the pool and got 1 LP token",
+   "method": "getMultipleAccounts",
+   "params": [
+    [
+     "H8zgzN2D82zRNUacEQkDGMq9b3x7WeEWQ9vPEHbzXRej",
+     "7W1c9KDr7FQHqgBARUFztZjetSLFiXwv5dhuF7aXAYJX"
+    ],
+    {
+     "encoding": "jsonParsed",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 478216225
+    },
+    "value": [
+     {
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "executable": false,
+      "space": 82,
+      "data": {
+       "program": "spl-token-2022",
+       "parsed": {
+        "type": "mint",
+        "info": {
+         "decimals": 9,
+         "supply": "1000000000",
+         "mintAuthority": "hSYPiehruupYbHk9usxZWG8iZwk566qu5ePmVrknw3W"
+        }
+       }
+      }
+     },
+     {
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "executable": false,
+      "space": 165,
+      "data": {
+       "program": "spl-token",
+       "parsed": {
+        "type": "account",
+        "info": {
+         "mint": "So11111111111111111111111111111111111111112",
+         "owner": "hSYPiehruupYbHk9usxZWG8iZwk566qu5ePmVrknw3W",
+         "tokenAmount": {
+          "amount": "354029516990",
+          "decimals": 9,
+          "uiAmountString": "354.02951699"
+         }
+        }
+       }
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,517 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Tracker, addSolPoint, thinSol } from '../src/tracker.js';
+import { Store } from '../src/store.js';
+import { createApp, runningServer } from '../src/app.js';
+import { config } from '../src/config.js';
+import { classifyLiquidityTx } from '../src/chain.js';
+import { poolRow } from '../src/signals.js';
+
+// Real replies (test/fixtures/chain, check, creators and record); only the watch reads are scripted.
+const fixture = (name) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
+const QA = fixture('chain/quantum-ai.json');
+const ALM = fixture('chain/alm.json');
+const QXM = fixture('chain/qxm.json');
+const WATCH = fixture('chain/watch.json');
+const RPC = Object.fromEntries(fixture('check/rpc.json').replies.map((r) => [r.name, r]));
+const CG = Object.fromEntries(fixture('check/cg.json').replies.map((r) => [r.name, r]));
+const GPA = fixture('creators/gpa-dxxvv4et.json');
+const GPA_EMPTY = fixture('creators/gpa-empty.json');
+const V1 = fixture('record/v1-records.json').pools;
+
+const S_ = 1000;
+const MIN = 60_000;
+const quiet = { info() {}, warn() {}, error() {} };
+const at = (iso) => Date.parse(iso);
+const sigOf = (f, prefix) => f.signatures.find((s) => s.signature.startsWith(prefix)).signature;
+const classify = (f, prefix) => {
+  const sig = sigOf(f, prefix);
+  return classifyLiquidityTx(f.txs.find((t) => t.transaction.signatures[0] === sig), f.pool, f.lpSupplyBefore[sig]);
+};
+const sentAt = (r) => Date.parse(r._source.match(/at (\S+Z)/)[1]);
+const noCg = { megafilter: async () => ({ data: [] }), pools: async () => ({ data: [] }), liquidityEvents: async () => ({ data: [] }) };
+
+function folder(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'toll-tracker-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+const onDisk = (dir, pool) => JSON.parse(fs.readFileSync(path.join(dir, 'pools', `${pool}.json`), 'utf8'));
+const eventLines = (dir) => {
+  const file = path.join(dir, 'events.jsonl');
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+};
+
+// jsonParsed accounts in the shape of a saved getMultipleAccounts reply, with a scripted LP mint supply
+// and SOL vault balance.
+const mintAcc = (supply) => {
+  const a = structuredClone(WATCH.value[0]);
+  a.data.parsed.info.supply = String(supply);
+  return a;
+};
+const vaultAcc = (sol) => {
+  const a = structuredClone(WATCH.value[1]);
+  a.data.parsed.info.tokenAmount.amount = String(Math.round(sol * 1e9));
+  return a;
+};
+
+// A v2 record as adopt() leaves it, from a chain fixture's pool fields.
+function record(f, chain = {}, over = {}) {
+  const { pool, symbol, creator, lpMint, solVault, flaggedAt, solAtFlag, canonical = false } = f.pool;
+  return {
+    pool, symbol, flaggedAt, ruleVersion: 1, walletMade: !canonical, lpBurned: canonical, coldStart: false, seenEmpty: false,
+    chain: { creator, canonical, lpMint, solVault, lpSupplyAtFlag: null, lpSupplyNow: null, solAtFlag, peakSol: solAtFlag ?? null, solNow: solAtFlag, solAt: flaggedAt, lastSig: null, ...chain },
+    sol: [], liq: [], pull: null, status: 'trading', emptiedAt: null, stoppedAt: null, changedAt: flaggedAt,
+    ...over,
+  };
+}
+
+// Solana as of clock.t: each fixture's LP-mint history (signatures up to clock.t), the scripted watch
+// accounts, and saved replies for other calls.
+function fakeChain(clock, { histories = [], accounts = new Map(), saved = [], sigs = null } = {}) {
+  const calls = [];
+  const net = { failWatch: false };
+  const byMint = new Map(histories.map((f) => [f.pool.lpMint, f]));
+  const rpc = async (method, params, opts = {}) => {
+    calls.push({ method, lane: opts.lane, params, t: clock.t });
+    if (method === 'getSignaturesForAddress') {
+      if (sigs) return sigs(params);
+      const f = byMint.get(params[0]);
+      const seen = f ? f.signatures.filter((s) => s.blockTime * S_ <= clock.t) : [];
+      const { before, until, limit } = params[1];
+      let list = before ? seen.slice(seen.findIndex((s) => s.signature === before) + 1) : seen;
+      const stop = until ? list.findIndex((s) => s.signature === until) : -1;
+      if (stop >= 0) list = list.slice(0, stop);
+      return list.slice(0, limit);
+    }
+    if (method === 'getTransaction') {
+      for (const f of histories) {
+        const tx = f.txs.find((x) => x.transaction.signatures[0] === params[0]);
+        if (tx) return tx.blockTime * S_ <= clock.t ? tx : null;
+      }
+      return null;
+    }
+    const hit = saved.find((r) => r.method === method && JSON.stringify(r.params[0]) === JSON.stringify(params[0]));
+    if (hit) return hit.result;
+    if (method === 'getMultipleAccounts') {
+      if (opts.lane === 'watch' && net.failWatch) throw Object.assign(new Error('rpc getMultipleAccounts HTTP 429'), { status: 429 });
+      return { context: { slot: 1 }, value: params[0].map((k) => accounts.get(k) ?? null) };
+    }
+    if (method === 'getProgramAccounts') return params[1].filters[1].memcmp.bytes === GPA.wallet ? GPA.result : GPA_EMPTY.result;
+    throw new Error(`unexpected ${method}`);
+  };
+  return { rpc, calls, net };
+}
+
+function makeTracker(dir, clock, rpc, over = {}) {
+  const store = new Store(dir, { log: quiet });
+  const tracker = new Tracker({ store, dataDir: dir, rpc, rpcStats: () => ({}), cg: noCg, now: () => clock.t, log: quiet, config, backfillOnStart: false, ...over });
+  return { store, tracker };
+}
+
+function seed(dir, pools) {
+  const s = new Store(dir, { log: quiet });
+  for (const p of pools) s.save(p);
+}
+
+// One watch run and the liquidity reads it started.
+async function watchOnce(tracker) {
+  await tracker.watch();
+  await tracker.settle();
+}
+
+test('the watch finds a pull in a real transaction: saved at once, changedAt, events.jsonl with seenAt; then a follow-up', async (t) => {
+  const dir = folder(t);
+  const atFlag = QA.lpSupplyBefore[sigOf(QA, '4nypN5gP')];
+  seed(dir, [record(QA, { lpSupplyAtFlag: atFlag, lpSupplyNow: atFlag, lastSig: sigOf(QA, 'eCoRKSC5') })]);
+  const clock = { t: at('2026-12-06T08:00:00Z') };
+  const accounts = new Map();
+  const { rpc, calls } = fakeChain(clock, { histories: [QA], accounts });
+  const { store, tracker } = makeTracker(dir, clock, rpc);
+  tracker.start({ timers: false });
+  const read = (iso, lp, sol) => {
+    clock.t = at(iso);
+    accounts.set(QA.pool.lpMint, mintAcc(lp));
+    accounts.set(QA.pool.solVault, vaultAcc(sol));
+    return watchOnce(tracker);
+  };
+  const pull = classify(QA, '4nypN5gP');
+
+  await read('2026-12-06T08:30:30Z', atFlag, pull.solBefore); // just before the pull: no LP change
+  assert.equal(calls.filter((c) => c.method !== 'getMultipleAccounts').length, 0);
+  assert.equal(onDisk(dir, QA.pool.pool).status, 'trading');
+
+  await read('2026-12-06T08:30:44Z', 1288409872663, 2.590876842); // 10 s after the pull's block
+  const saved = onDisk(dir, QA.pool.pool); // saved at once, no flush
+  assert.equal(saved.status, 'pulled');
+  assert.deepEqual([saved.pull.sig, saved.pull.at, saved.pull.seenAt, saved.pull.source], [pull.sig, at('2026-12-06T08:30:34Z'), at('2026-12-06T08:30:44Z'), 'chain']);
+  assert.deepEqual([saved.pull.signers, saved.pull.byCreator, saved.pull.shape], [[QA.pool.creator], true, 'withdraw + sell']);
+  assert.equal(saved.changedAt, at('2026-12-06T08:30:44Z'));
+  assert.equal(saved.chain.peakSol, pull.solBefore);
+  assert.deepEqual(eventLines(dir), [{
+    type: 'pull', t: at('2026-12-06T08:30:44Z'), pool: QA.pool.pool, symbol: 'Quantum AI', sig: pull.sig, at: pull.at,
+    signers: [QA.pool.creator], byCreator: true, solOut: pull.solOut, lpShare: pull.lpShare, shape: 'withdraw + sell', seenAt: at('2026-12-06T08:30:44Z'),
+  }]);
+
+  // Pulled 2 min ago: still followed, so the last 10% of the LP removed is a follow-up.
+  await read('2026-12-06T08:32:49Z', 0, 2e-9);
+  const p = store.get(QA.pool.pool);
+  assert.deepEqual(p.pull.followUps.map((f) => [f.sig, f.at]), [[sigOf(QA, '3xVn93dw'), at('2026-12-06T08:32:39Z')]]);
+  assert.equal(p.changedAt, at('2026-12-06T08:32:49Z'));
+  assert.deepEqual(eventLines(dir).map((e) => [e.type, e.seenAt, e.at]), [['pull', at('2026-12-06T08:30:44Z'), pull.at], ['follow_up', at('2026-12-06T08:32:49Z'), at('2026-12-06T08:32:39Z')]]);
+  assert.equal(onDisk(dir, QA.pool.pool).pull.followUps.length, 0); // other changes wait for the minute flush
+  tracker.flush();
+  assert.equal(onDisk(dir, QA.pool.pool).pull.followUps.length, 1);
+  assert.equal(p.chain.lpSupplyNow, 0);
+  assert.equal(p.chain.lastSig, sigOf(QA, '3xVn93dw'));
+  assert.deepEqual(p.sol.map((x) => x[1]), [pull.solBefore, 2.590876842, 2e-9]);
+  // Every read on the watch lane; 11 min after the pull the pool is no longer read.
+  assert.ok(calls.every((c) => c.lane === 'watch'));
+  clock.t = at('2026-12-06T08:41:35Z');
+  const n = calls.length;
+  await watchOnce(tracker);
+  assert.equal(calls.length, n);
+  assert.deepEqual(tracker.stats().signers, { read: 1, pulls: 1 });
+});
+
+test('a slow liquidity read does not hold up the next watch reads; it finishes the pull when its transaction comes', async (t) => {
+  const dir = folder(t);
+  const atFlag = QA.lpSupplyBefore[sigOf(QA, '4nypN5gP')];
+  seed(dir, [record(QA, { lpSupplyAtFlag: atFlag, lpSupplyNow: atFlag, lastSig: sigOf(QA, 'eCoRKSC5') })]);
+  const clock = { t: at('2026-12-06T08:30:00Z') };
+  const accounts = new Map([[QA.pool.lpMint, mintAcc(1288409872663)], [QA.pool.solVault, vaultAcc(2.590876842)]]);
+  const chain = fakeChain(clock, { histories: [QA], accounts });
+  let release;
+  const held = new Promise((r) => { release = r; });
+  const rpc = async (method, params, opts) => {
+    if (method === 'getTransaction') await held; // the RPC is slow to return the pull
+    return chain.rpc(method, params, opts);
+  };
+  const { store, tracker } = makeTracker(dir, clock, rpc);
+  tracker.start({ timers: false });
+  clock.t = at('2026-12-06T08:30:44Z');
+  await tracker.watch();
+  assert.equal(tracker.liqReads.size, 1);
+  for (const [iso, sol] of [['2026-12-06T08:30:54Z', 2.59], ['2026-12-06T08:31:04Z', 2.58]]) {
+    clock.t = at(iso);
+    accounts.set(QA.pool.solVault, vaultAcc(sol));
+    await tracker.watch(); // returns with the read still waiting
+    assert.equal(store.get(QA.pool.pool).chain.solNow, sol);
+  }
+  assert.equal(store.get(QA.pool.pool).status, 'trading');
+  assert.equal(chain.calls.filter((c) => c.method === 'getSignaturesForAddress').length, 1); // one read per pool at a time
+  release();
+  await tracker.settle();
+  const p = onDisk(dir, QA.pool.pool);
+  assert.deepEqual([p.status, p.pull.sig, p.pull.seenAt, p.changedAt], ['pulled', sigOf(QA, '4nypN5gP'), at('2026-12-06T08:31:04Z'), at('2026-12-06T08:31:04Z')]);
+  assert.equal(tracker.liqReads.size, 0);
+});
+
+test('two low reads with no LP change mark a pump.fun pool emptied, saved at once with an event', async (t) => {
+  const dir = folder(t);
+  const newest = QXM.signatures[0].signature;
+  seed(dir, [record(QXM, { lpSupplyAtFlag: 0, lpSupplyNow: 0, lastSig: newest })]);
+  const clock = { t: at('2026-12-06T15:00:00Z') };
+  const accounts = new Map();
+  const { rpc } = fakeChain(clock, { histories: [QXM], accounts });
+  const { store, tracker } = makeTracker(dir, clock, rpc);
+  tracker.start({ timers: false });
+  const read = (time, sol) => {
+    clock.t = time;
+    accounts.set(QXM.pool.lpMint, mintAcc(0));
+    accounts.set(QXM.pool.solVault, vaultAcc(sol));
+    return watchOnce(tracker);
+  };
+  const T = at('2026-12-06T15:00:10Z');
+  await read(T, 323.443073996); // the saved watch read of QXM
+  await read(T + 10 * S_, 10.5); // under 5% of the peak: the LP history is read, nothing new
+  assert.equal(store.get(QXM.pool.pool).status, 'trading');
+  await read(T + 20 * S_, 9.9);
+  const p = onDisk(dir, QXM.pool.pool);
+  assert.deepEqual([p.status, p.emptiedAt, p.pull, p.changedAt], ['emptied', T + 10 * S_, null, T + 20 * S_]);
+  assert.deepEqual(eventLines(dir), [{ type: 'emptied', t: T + 20 * S_, pool: QXM.pool.pool, symbol: 'QXM', at: T + 10 * S_, seenAt: T + 20 * S_ }]);
+});
+
+test('after 3 failed watch reads track() reads the vault (v1 rule); the watch then reads the pull on Solana', async (t) => {
+  const dir = folder(t);
+  const atFlag = ALM.lpSupplyBefore[sigOf(ALM, '2wbky8ha')];
+  seed(dir, [record(ALM, { lpSupplyAtFlag: atFlag, lpSupplyNow: atFlag, lastSig: sigOf(ALM, '4Qy5YeVE') })]);
+  const pull = classify(ALM, '2wbky8ha');
+  const clock = { t: at('2026-12-06T05:20:00Z') };
+  const accounts = new Map([[ALM.pool.solVault, vaultAcc(pull.solAfter)]]);
+  const { rpc, calls, net } = fakeChain(clock, { histories: [ALM], accounts });
+  const { store, tracker } = makeTracker(dir, clock, rpc);
+  tracker.start({ timers: false });
+  net.failWatch = true;
+  const vaultReads = () => calls.filter((c) => c.method === 'getMultipleAccounts' && c.lane === 'bg').length;
+
+  await watchOnce(tracker);
+  clock.t += 10 * S_;
+  await watchOnce(tracker);
+  clock.t = at('2026-12-06T05:21:00Z');
+  await tracker.track();
+  assert.equal(vaultReads(), 0); // two failures are not enough
+  clock.t = at('2026-12-06T05:27:00Z');
+  await watchOnce(tracker);
+  assert.ok(tracker.problems.watch);
+  clock.t = at('2026-12-06T05:27:30Z');
+  await tracker.track();
+  assert.equal(vaultReads(), 1);
+  const p = onDisk(dir, ALM.pool.pool);
+  assert.equal(p.status, 'pulled');
+  assert.deepEqual(p.pull, { at: null, seenAt: at('2026-12-06T05:27:30Z'), sig: null, signers: null, feePayer: null, byCreator: null, solOut: null, shape: null, followUps: [], source: 'v1' });
+  assert.equal(p.changedAt, at('2026-12-06T05:27:30Z'));
+  assert.deepEqual(eventLines(dir), [{ type: 'pull', t: at('2026-12-06T05:27:30Z'), pool: ALM.pool.pool, symbol: 'ALM', at: null, signers: null, byCreator: null, solOut: null, seenAt: at('2026-12-06T05:27:30Z') }]);
+
+  // The watch works again within 10 min: the LP supply moved, so the history is read and the pull
+  // gets its transaction, time and signers; it keeps the time the vault read first saw it.
+  net.failWatch = false;
+  accounts.set(ALM.pool.lpMint, mintAcc(0));
+  clock.t = at('2026-12-06T05:28:00Z');
+  await watchOnce(tracker);
+  const after = store.get(ALM.pool.pool);
+  assert.deepEqual([after.pull.source, after.pull.sig, after.pull.at, after.pull.seenAt, after.pull.byCreator], ['chain', pull.sig, pull.at, at('2026-12-06T05:27:30Z'), true]);
+  assert.deepEqual(after.pull.signers, [ALM.pool.creator]);
+  assert.equal(onDisk(dir, ALM.pool.pool).pull.source, 'chain');
+  assert.deepEqual(eventLines(dir).map((e) => [e.type, e.seenAt, e.sig ?? null]), [['pull', at('2026-12-06T05:27:30Z'), null], ['pull', at('2026-12-06T05:28:00Z'), pull.sig]]);
+  assert.equal(tracker.problems.watch, undefined);
+});
+
+test('a good watch read in the last minute keeps track() off the vault', async (t) => {
+  const dir = folder(t);
+  const atFlag = ALM.lpSupplyBefore[sigOf(ALM, '2wbky8ha')];
+  seed(dir, [record(ALM, { lpSupplyAtFlag: atFlag, lpSupplyNow: atFlag, lastSig: sigOf(ALM, '4Qy5YeVE') })]);
+  const clock = { t: at('2026-12-06T05:00:00Z') };
+  const accounts = new Map([[ALM.pool.lpMint, mintAcc(atFlag)], [ALM.pool.solVault, vaultAcc(classify(ALM, '2wbky8ha').solBefore)]]);
+  const { rpc, calls, net } = fakeChain(clock, { histories: [ALM], accounts });
+  const { tracker } = makeTracker(dir, clock, rpc);
+  tracker.start({ timers: false });
+  net.failWatch = true;
+  for (let i = 0; i < 3; i++) {
+    await watchOnce(tracker);
+    clock.t += 10 * S_;
+  }
+  net.failWatch = false;
+  await watchOnce(tracker);
+  net.failWatch = true;
+  for (let i = 0; i < 3; i++) {
+    clock.t += 10 * S_;
+    await watchOnce(tracker);
+  }
+  clock.t += 20 * S_; // 50 s after the good read
+  await tracker.track();
+  assert.equal(calls.filter((c) => c.method === 'getMultipleAccounts' && c.lane === 'bg').length, 0);
+});
+
+// A scan at the time the Bill Gates pool's saved reply was sent, when it met the flag rule.
+function scanSetup(t, { state = null, pools = [] } = {}) {
+  const dir = folder(t);
+  seed(dir, pools);
+  if (state) fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify(state));
+  const clock = { t: sentAt(CG.BG_pool_multi) };
+  const cg = { megafilter: async () => CG.BG_pool_multi.reply, pools: async () => CG.BG_pool_multi.reply, liquidityEvents: async () => ({ data: [] }) };
+  const { rpc, calls } = fakeChain(clock, { saved: [RPC.BG_pool_info, RPC.BG_lp_vault] });
+  const queued = [];
+  const creators = { get: () => null, enqueue: (w) => queued.push(w), stop: async () => {}, flush: () => {}, stats: () => ({}) };
+  const { store, tracker } = makeTracker(dir, clock, rpc, { cg, creators });
+  return { dir, clock, store, tracker, calls, queued };
+}
+
+for (const [gapMin, late] of [[14, false], [20, true]]) {
+  test(`a scan ${gapMin} min after the previous one (a restart) marks its flags coldStart ${late}`, async (t) => {
+    const T = sentAt(CG.BG_pool_multi);
+    const s = scanSetup(t, { state: { lastScanAt: T - gapMin * MIN, lastWatchAt: T - gapMin * MIN, watchSince: T - 60 * MIN, gaps: [] } });
+    s.tracker.start({ timers: false });
+    await s.tracker.scan();
+    const pool = '9g86ugFr5WvqxVjavzey9g2acEeMzbgtFH7PUXcCuSp1';
+    const p = onDisk(s.dir, pool);
+    assert.equal(p.coldStart, late);
+    assert.deepEqual([p.walletMade, p.lpBurned, p.seenEmpty, p.status, p.flaggedAt, p.changedAt], [true, false, false, 'trading', T, T]);
+    assert.deepEqual([p.chain.lpSupplyAtFlag, p.chain.solAtFlag, p.chain.lastSig, p.chain.lpSupplyNow], [26457513110545, 941.088923447, null, null]);
+    assert.deepEqual([p.last.buys24h, p.last.sells24h, p.last.traders24h], [4535, 2588, 1956]);
+    assert.deepEqual(eventLines(s.dir), [{ type: 'flag', t: T, pool, symbol: 'Bill Gates', at: T, reasons: ['traded 25 times its liquidity in 40 minutes', '1,955 wallets bought, 15 sold'], seenAt: T }]);
+    assert.deepEqual(s.queued, ['9rce4Cjij9oWqmgKYW151LtuF7CKbZzZKdbZ9zLUoHbi']); // the creator, queued at the flag
+    assert.equal(JSON.parse(fs.readFileSync(path.join(s.dir, 'state.json'), 'utf8')).lastScanAt, T);
+    assert.ok(s.calls.every((c) => c.lane === 'bg'));
+  });
+}
+
+test('without state.json the previous scan is the newest flag or check in the folder; an empty folder\'s first scan is late', async (t) => {
+  const v1 = scanSetup(t, { pools: V1 });
+  const newest = Math.max(...V1.flatMap((p) => [p.flaggedAt, p.last.at]));
+  assert.equal(v1.tracker.previousScanAt(), newest);
+  await v1.tracker.scan();
+  assert.equal(v1.store.get('9g86ugFr5WvqxVjavzey9g2acEeMzbgtFH7PUXcCuSp1').coldStart, true); // 2.7 h after 11:46
+  assert.equal(v1.tracker.previousScanAt(), sentAt(CG.BG_pool_multi));
+
+  const empty = scanSetup(t);
+  assert.equal(empty.tracker.previousScanAt(), null);
+  await empty.tracker.scan();
+  assert.equal(empty.store.get('9g86ugFr5WvqxVjavzey9g2acEeMzbgtFH7PUXcCuSp1').coldStart, true);
+});
+
+test('adopt stores lastSig and lpSupplyNow together, or leaves both null when a transaction came in between', async (t) => {
+  const qxm = CG.QXM_token_pools.reply;
+  const inc = new Map(qxm.included.map((i) => [i.id, i.attributes]));
+  const r = poolRow(qxm.data.find((d) => d.attributes.address === QXM.pool.pool), inc);
+  const T = sentAt(CG.QXM_token_pools);
+  for (const race of [false, true]) {
+    const dir = folder(t);
+    const clock = { t: T };
+    let n = 0;
+    // getSignaturesForAddress(limit 1) before and after the supply read; in the race the newest differs.
+    const sigs = () => [race && n++ === 0 ? QXM.signatures[1] : QXM.signatures[0]];
+    const { rpc, calls } = fakeChain(clock, { saved: [RPC.QXM_pool_info, RPC.QXM_lp_vault], sigs });
+    const { tracker } = makeTracker(dir, clock, rpc);
+    const p = await tracker.adopt(r, ['test'], T, false);
+    const asked = calls.filter((c) => c.method === 'getSignaturesForAddress').map((c) => c.params[1]);
+    assert.deepEqual(asked, [{ limit: 1, commitment: 'confirmed' }, { limit: 1, commitment: 'confirmed', minContextSlot: RPC.QXM_lp_vault.result.context.slot }]);
+    assert.deepEqual([p.chain.lastSig, p.chain.lpSupplyNow], race ? [null, null] : [QXM.signatures[0].signature, 0]);
+    assert.deepEqual([p.walletMade, p.lpBurned, p.chain.canonical, p.chain.solIsBase, p.chain.lpSupplyAtFlag], [false, true, true, false, 0]);
+    assert.equal(p.chain.solAtFlag, 354.02951699);
+  }
+});
+
+test('a restart more than 60 s after the last watch read is a gap; state.json keeps lastWatchAt and watchSince', async (t) => {
+  for (const [ago, gaps] of [[20 * MIN, 1], [30 * S_, 0]]) {
+    const dir = folder(t);
+    const T = at('2026-12-06T15:00:00Z');
+    fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ lastScanAt: T - ago, lastWatchAt: T - ago, watchSince: T - 5 * MIN - ago, gaps: [] }));
+    const clock = { t: T };
+    const { rpc } = fakeChain(clock);
+    const { tracker } = makeTracker(dir, clock, rpc);
+    tracker.start({ timers: false });
+    await watchOnce(tracker); // no pool to follow: the watch still ran
+    await tracker.stop();
+    const state = JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8'));
+    assert.equal(state.lastWatchAt, T);
+    assert.equal(state.watchSince, T - 5 * MIN - ago);
+    assert.deepEqual(state.gaps, gaps ? [{ from: T - ago, to: T, why: 'restart' }] : []);
+  }
+});
+
+test('creators: queued on start when unread, and again 10 min after a pull; a changed read stamps their pools', async (t) => {
+  const dir = folder(t);
+  const qa = record(QA, {}, {
+    status: 'pulled',
+    pull: { at: at('2026-12-06T08:30:34Z'), seenAt: at('2026-12-06T08:30:44Z'), sig: sigOf(QA, '4nypN5gP'), signers: [QA.pool.creator], feePayer: QA.pool.creator, byCreator: true, solOut: 233.273172153, shape: 'withdraw + sell', followUps: [], source: 'chain' },
+  });
+  seed(dir, [qa, record(QXM)]);
+  const clock = { t: at('2026-12-06T08:35:00Z') };
+  const entries = new Map();
+  const queued = [];
+  const creators = { get: (w) => entries.get(w) ?? null, enqueue: (w) => queued.push([w, clock.t]) > 0, stop: async () => {}, flush: () => {}, stats: () => ({}) };
+  const { store, tracker } = makeTracker(dir, clock, fakeChain(clock).rpc, { creators });
+  tracker.start({ timers: false });
+  assert.deepEqual(queued, [[QA.pool.creator, clock.t]]); // QXM's creator is pump.fun's pool authority
+  entries.set(QA.pool.creator, { made: 4, withdrawn: 3, open: 1, readAt: clock.t });
+  clock.t = at('2026-12-06T08:40:00Z');
+  tracker.creatorSweep();
+  assert.equal(queued.length, 1);
+  clock.t = at('2026-12-06T08:40:35Z');
+  tracker.creatorSweep();
+  clock.t = at('2026-12-06T08:41:35Z');
+  tracker.creatorSweep(); // asked a minute ago
+  assert.deepEqual(queued.slice(1), [[QA.pool.creator, at('2026-12-06T08:40:35Z')]]);
+  entries.set(QA.pool.creator, { made: 4, withdrawn: 4, open: 0, readAt: at('2026-12-06T08:42:00Z') });
+  clock.t = at('2026-12-06T08:55:00Z');
+  tracker.creatorSweep(); // read after pull + 10 min: done
+  assert.equal(queued.length, 2);
+  tracker.creatorChanged(QA.pool.creator);
+  assert.equal(store.get(QA.pool.pool).changedAt, clock.t);
+  assert.equal(store.get(QXM.pool.pool).changedAt, QXM.pool.flaggedAt);
+});
+
+test('stop saves changed pools, creators.json and state.json and removes server.pid', async (t) => {
+  const dir = folder(t);
+  const atFlag = QA.lpSupplyBefore[sigOf(QA, '4nypN5gP')];
+  seed(dir, [record(QA, { lpSupplyAtFlag: atFlag, lpSupplyNow: atFlag, lastSig: sigOf(QA, 'eCoRKSC5') })]);
+  const clock = { t: at('2026-12-06T08:30:00Z') };
+  const accounts = new Map([[QA.pool.lpMint, mintAcc(atFlag)], [QA.pool.solVault, vaultAcc(classify(QA, '4nypN5gP').solBefore)]]);
+  const { rpc, calls } = fakeChain(clock, { histories: [QA], accounts });
+  const app = createApp({ dataDir: dir, now: () => clock.t, rpc, rpcStats: () => ({}), cg: noCg, log: quiet, config, backfillOnStart: false });
+  app.start({ timers: false });
+  assert.equal(fs.readFileSync(path.join(dir, 'server.pid'), 'utf8').trim(), String(process.pid));
+  await app.creators.drainDone; // QA's creator, unread, queued on start; the first change is saved at once
+  const creatorsFile = () => Object.keys(JSON.parse(fs.readFileSync(path.join(dir, 'creators.json'), 'utf8'))).sort();
+  assert.deepEqual(creatorsFile(), [QA.pool.creator]);
+  assert.deepEqual(calls.filter((c) => c.method === 'getProgramAccounts').map((c) => c.lane), ['bg']);
+  await watchOnce(app.tracker);
+  await app.creators.history(GPA.wallet, { lane: 'check' }); // waits for the next save
+  assert.equal(onDisk(dir, QA.pool.pool).chain.solAt, QA.pool.flaggedAt);
+  assert.deepEqual(creatorsFile(), [QA.pool.creator]);
+  const out = await app.stop();
+  assert.deepEqual(out, { pools: 1, waited: 'done' });
+  assert.equal(onDisk(dir, QA.pool.pool).chain.solAt, clock.t);
+  assert.equal(onDisk(dir, QA.pool.pool).changedAt, clock.t); // the creator's first read
+  assert.deepEqual(creatorsFile(), [QA.pool.creator, GPA.wallet].sort());
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'state.json'), 'utf8')).lastWatchAt, clock.t);
+  assert.equal(fs.existsSync(path.join(dir, 'server.pid')), false);
+});
+
+test('start refuses a folder whose server.pid names another running process', (t) => {
+  const dir = folder(t);
+  fs.writeFileSync(path.join(dir, 'server.pid'), `${process.ppid}\n`); // the test runner: running
+  const clock = { t: at('2026-12-06T08:30:00Z') };
+  const app = createApp({ dataDir: dir, now: () => clock.t, rpc: fakeChain(clock).rpc, rpcStats: () => ({}), cg: noCg, log: quiet, config, backfillOnStart: false });
+  assert.equal(runningServer(dir), process.ppid);
+  assert.throws(() => app.start({ timers: false }), /already running/);
+  assert.equal(fs.readFileSync(path.join(dir, 'server.pid'), 'utf8').trim(), String(process.ppid));
+  fs.writeFileSync(path.join(dir, 'server.pid'), 'not a pid\n');
+  assert.equal(runningServer(dir), null);
+});
+
+test('jobs run on their own timers, never overlap themselves, and a failed run does not stop the next', async (t) => {
+  const dir = folder(t);
+  const atFlag = QA.lpSupplyBefore[sigOf(QA, '4nypN5gP')];
+  seed(dir, [record(QA, { lpSupplyAtFlag: atFlag, lpSupplyNow: atFlag, lastSig: sigOf(QA, 'eCoRKSC5') })]);
+  let open = 0;
+  let most = 0;
+  let reads = 0;
+  const rpc = async (method) => {
+    if (method !== 'getMultipleAccounts') throw new Error(`unexpected ${method}`);
+    reads++;
+    most = Math.max(most, ++open);
+    await new Promise((r) => setTimeout(r, 40)); // longer than the 20 ms between watch runs
+    open--;
+    if (reads % 2) throw Object.assign(new Error('rpc getMultipleAccounts HTTP 429'), { status: 429 });
+    return { value: [mintAcc(atFlag), vaultAcc(235.864048995)] };
+  };
+  const warned = [];
+  const log = { ...quiet, warn: (...a) => warned.push(a.join(' ')) };
+  const cg = { ...noCg, megafilter: async () => { throw new Error('megafilter HTTP 500'); } };
+  const store = new Store(dir, { log });
+  const tracker = new Tracker({ store, dataDir: dir, rpc, rpcStats: () => ({}), cg, log, backfillOnStart: false, config: { ...config, watchSeconds: 0.02, scanMinutes: 600, trackMinutes: 600 } });
+  tracker.start();
+  await new Promise((r) => setTimeout(r, 400));
+  await tracker.stop();
+  const after = reads;
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(most, 1);
+  assert.ok(after >= 5, `${after} watch reads`);
+  assert.equal(reads, after); // nothing runs after stop
+  assert.ok(tracker.problems.scan);
+  assert.ok(warned.some((w) => w.startsWith('scan failed')));
+  assert.equal(store.get(QA.pool.pool).chain.solNow, 235.864048995);
+});
+
+test('SOL points: one per 0.5% move or 60 s; past 1,500 the oldest half is thinned, keeping points next to a liquidity transaction', () => {
+  const p = { sol: [], liq: [] };
+  const T = at('2026-12-06T08:00:00Z');
+  assert.equal(addSolPoint(p, T, 200), true);
+  assert.equal(addSolPoint(p, T + 10 * S_, 200.5), false); // 0.25%
+  assert.equal(addSolPoint(p, T + 20 * S_, 201), true); // 0.5%
+  assert.equal(addSolPoint(p, T + 80 * S_, 201), true); // 60 s
+  const points = Array.from({ length: 1501 }, (_, i) => [T + i * 60 * S_, 200]);
+  const liq = [{ at: T + 101.5 * 60 * S_ }]; // between points 101 and 102
+  const thin = thinSol(points, liq);
+  assert.equal(thin[0], points[0]);
+  assert.ok(thin.includes(points[101]) && thin.includes(points[102]));
+  assert.ok(!thin.includes(points[1]) && !thin.includes(points[103]));
+  assert.equal(thin.length, 1501 - 375 + 1); // 375 odd points in the oldest half, one kept
+  assert.deepEqual(thin.slice(-751), points.slice(-751));
+});

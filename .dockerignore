@@ -1,0 +1,28 @@
+# Allowlist: only what the server needs goes into the image. A folder that does not exist yet
+# (replay/, studies/) is skipped, so the build does not fail.
+*
+!package.json
+!LICENSE
+!docker-entrypoint.sh
+!src/
+!public/
+!scripts/
+!replay/
+!studies/
+
+# Never in the image, even if the allowlist above grows.
+data/
+.env*
+**/.env*
+**/*.env
+.git
+.beads
+.claude
+.codex
+.agents
+node_modules
+**/node_modules
+test/
+docs/*.png
+**/*.log
+**/.DS_Store

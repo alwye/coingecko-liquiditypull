@@ -1,0 +1,207 @@
+// The track record: which flags count, Kaplan-Meier from the flag, the summary and the CSV. Pure.
+import { firstScanAt } from './migrate.js';
+
+const MIN = 60_000;
+const WINDOW_MIN = 30;
+const MIN_AT_RISK = 10; // below this, no rate
+const TABLE_MIN = [5, 15, 30, 60, 120];
+const NEXT_MIN = [0, 15, 30, 60];
+const TOP_WALLETS = 10;
+const EPS = 1e-12;
+
+// One rule for every record figure: made by a wallet, LP not burned, flagged in an on-time
+// scan, and holding SOL when first seen.
+export const counted = (p) => p.walletMade !== false && !p.lpBurned && !p.coldStart && !p.seenEmpty;
+const countedWithLate = (p) => p.walletMade !== false && !p.lpBurned && !p.seenEmpty;
+
+// Why a pool is listed but not counted (the first reason that applies), or null if it counts.
+export function notCountedReason(p) {
+  if (p.seenEmpty) return 'seenEmpty';
+  if (p.lpBurned || p.walletMade === false) return 'lpBurned';
+  if (p.coldStart) return 'coldStart';
+  return null;
+}
+
+function censoredAt(p, now) {
+  if (p.status === 'stopped') return p.stoppedAt ?? now;
+  if (p.status === 'emptied') return p.emptiedAt ?? now;
+  return now;
+}
+
+// When a pulled pool was pulled: the block time, else (a pull found from the vault) when it was seen.
+export function pullTime(p) {
+  if (p.status !== 'pulled') return null;
+  if (Number.isFinite(p.pull?.at)) return p.pull.at;
+  return Number.isFinite(p.pull?.seenAt) ? p.pull.seenAt : null;
+}
+
+// Minutes from the flag to the pull (event) or to the time the pool stopped being at risk.
+// Counted pools only, unless another filter is given. A pull with no time at all has no place on
+// the axis (NaN), and kaplanMeier leaves it out.
+export function rowsFor(pools, now, include = counted) {
+  if (!Number.isFinite(now)) throw new TypeError('rowsFor: now must be a time in ms');
+  return pools.filter(include).map((p) => {
+    const event = p.status === 'pulled';
+    const end = event ? pullTime(p) ?? NaN : censoredAt(p, now);
+    return { pool: p.pool, minutes: Math.max(0, (end - p.flaggedAt) / MIN), event };
+  });
+}
+
+// S steps down at each distinct pull time t by the share of pools at risk at t (minutes >= t,
+// so a pool censored at t still counts) that were pulled at t. A row with no usable time (a pool
+// with no flag time) has no place on the axis and is left out; NaN would also stall the loop.
+export function kaplanMeier(rows) {
+  const sorted = rows.filter((r) => Number.isFinite(r.minutes)).sort((a, b) => a.minutes - b.minutes);
+  const steps = [];
+  let s = 1;
+  for (let i = 0, j = 0; i < sorted.length; i = j) {
+    const t = sorted[i].minutes;
+    let pulled = 0;
+    for (; j < sorted.length && sorted[j].minutes === t; j++) if (sorted[j].event) pulled++;
+    if (!pulled) continue;
+    const risk = sorted.length - i;
+    s *= 1 - pulled / risk;
+    steps.push({ t, atRisk: risk, pulled, s });
+  }
+  return { n: sorted.length, events: sorted.filter((r) => r.event).length, times: sorted.map((r) => r.minutes), steps };
+}
+
+export const atRisk = (km, t) => km.times.filter((x) => x >= t).length;
+
+export function survivalAt(km, t) {
+  let s = 1;
+  for (const step of km.steps) {
+    if (step.t > t) break;
+    s = step.s;
+  }
+  return s;
+}
+
+// 1 - S(t), or null where no pool is at risk at t: past the last observation S is not known.
+export const pulledBy = (km, t) => (atRisk(km, t) > 0 ? 1 - survivalAt(km, t) : null);
+
+export const medianMin = (km) => km.steps.find((x) => x.s <= 0.5 + EPS)?.t ?? null;
+
+// Of pools still at risk t minutes after the flag, the share pulled in the next 30 minutes.
+export function nextRisk(km, t) {
+  const s = survivalAt(km, t);
+  if (atRisk(km, t) < MIN_AT_RISK || !(s > 0)) return null;
+  return 1 - survivalAt(km, t + WINDOW_MIN) / s;
+}
+
+// The "Next 30 min" cell of a trading pool, or null when it stays blank.
+export function rowRisk(km, minutesSinceFlag) {
+  const rate = nextRisk(km, minutesSinceFlag);
+  return rate === null ? null : { rate, atRisk: atRisk(km, minutesSinceFlag) };
+}
+
+const sum = (xs) => xs.reduce((a, x) => a + (Number.isFinite(x) ? x : 0), 0);
+
+function signers(pools) {
+  const pulls = pools.filter((p) => p.status === 'pulled');
+  const read = pulls.filter((p) => Array.isArray(p.pull?.signers));
+  return {
+    pulls: pulls.length,
+    read: read.length,
+    byCreator: read.filter((p) => p.pull.byCreator === true).length,
+    otherWallet: read.filter((p) => p.pull.byCreator === false).length,
+  };
+}
+
+// Adds signed without the creator, over pools whose LP-mint history was read.
+function outsideAdds(pools) {
+  const read = pools.filter((p) => p.chain?.lastSig);
+  const adds = read.flatMap((p) => p.liq || []).filter((e) => e.kind === 'add' && e.byCreator === false);
+  return { poolsRead: read.length, adds: adds.length };
+}
+
+// Wallets that made more than one of the pools.
+function clusters(pools) {
+  const made = new Map();
+  for (const p of pools) {
+    const w = p.chain?.creator;
+    if (w) made.set(w, (made.get(w) || 0) + 1);
+  }
+  const multi = [...made].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  return {
+    pools: sum(multi.map(([, n]) => n)),
+    wallets: multi.length,
+    topWallets: multi.slice(0, TOP_WALLETS).map(([wallet, n]) => ({ wallet, pools: n })),
+  };
+}
+
+export function summary(pools, now) {
+  const inRecord = pools.filter(counted);
+  const status = (s) => inRecord.filter((p) => p.status === s).length;
+  const left = (reason) => pools.filter((p) => notCountedReason(p) === reason);
+  const seen = left('seenEmpty');
+  const burned = left('lpBurned');
+  const km = kaplanMeier(rowsFor(pools, now));
+  const late = kaplanMeier(rowsFor(pools, now, countedWithLate));
+  return {
+    from: firstScanAt(pools),
+    to: now,
+    counted: {
+      n: inRecord.length,
+      pulled: status('pulled'),
+      trading: status('trading'),
+      quiet: status('quiet'),
+      emptied: status('emptied'),
+      stopped: status('stopped'),
+      chainUnknown: inRecord.filter((p) => typeof p.walletMade !== 'boolean').length,
+    },
+    notCounted: {
+      seenEmpty: {
+        n: seen.length,
+        apiReserveUsd: sum(seen.map((p) => p.atFlag?.reserveUsd)),
+        vaultsRead: seen.filter((p) => Number.isFinite(p.chain?.solAtFlag)).length,
+      },
+      lpBurned: {
+        n: burned.length,
+        emptied: burned.filter((p) => p.status === 'emptied').length,
+        trading: burned.filter((p) => p.status === 'trading').length,
+      },
+      coldStart: { n: left('coldStart').length },
+    },
+    km: {
+      n: km.n,
+      events: km.events,
+      table: TABLE_MIN.map((t) => ({ t, pulled: pulledBy(km, t), atRisk: atRisk(km, t) })),
+      medianMin: medianMin(km),
+      next30: NEXT_MIN.map((t) => ({ t, rate: nextRisk(km, t), atRisk: atRisk(km, t) })),
+    },
+    withLate: { n: late.n, medianMin: medianMin(late) },
+    signers: signers(inRecord),
+    outsideAdds: outsideAdds(inRecord),
+    clusters: clusters(inRecord),
+  };
+}
+
+const COLUMNS = ['pool', 'mint', 'symbol', 'creator', 'flaggedAt', 'counted', 'notCountedReason', 'status', 'pulledAt', 'minutesToPull', 'signedByCreator', 'solOut', 'shape'];
+
+const iso = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
+
+// A spreadsheet runs a cell that starts with = + - or @ as a formula, and a token symbol is anyone's text.
+const text = (s) => (typeof s === 'string' && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s);
+
+function cell(v) {
+  if (v === null || v === undefined) return '';
+  const s = String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+}
+
+// One row per flagged pool, oldest flag first. Times are UTC ISO.
+export function csv(pools) {
+  const rows = [...pools]
+    .sort((a, b) => a.flaggedAt - b.flaggedAt || (a.pool < b.pool ? -1 : 1))
+    .map((p) => {
+      const pull = p.status === 'pulled' ? p.pull : null;
+      const at = pullTime(p);
+      return [
+        p.pool, p.baseMint, text(p.symbol), p.chain?.creator, iso(p.flaggedAt), counted(p), notCountedReason(p), p.status,
+        iso(at), at === null ? null : Math.round(((at - p.flaggedAt) / MIN) * 100) / 100,
+        pull?.byCreator, pull?.solOut, pull?.shape,
+      ];
+    });
+  return [COLUMNS, ...rows].map((r) => r.map(cell).join(',')).join('\n') + '\n';
+}

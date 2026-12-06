@@ -1,0 +1,129 @@
+{
+ "_source": "src/record.js summary() over all 121 pools of the same copy (migrateV1), now = 2026-12-06T14:21:34.000Z.",
+ "summary": {
+  "from": 1796532751327,
+  "to": 1796566894000,
+  "counted": {
+   "n": 90,
+   "pulled": 80,
+   "trading": 10,
+   "quiet": 0,
+   "emptied": 0,
+   "stopped": 0,
+   "chainUnknown": 0
+  },
+  "notCounted": {
+   "seenEmpty": {
+    "n": 16,
+    "apiReserveUsd": 1423948.7777999998,
+    "vaultsRead": 15
+   },
+   "lpBurned": {
+    "n": 4,
+    "emptied": 2,
+    "trading": 2
+   },
+   "coldStart": {
+    "n": 11
+   }
+  },
+  "km": {
+   "n": 90,
+   "events": 80,
+   "table": [
+    {
+     "t": 5,
+     "pulled": 0.12222222222222223,
+     "atRisk": 79
+    },
+    {
+     "t": 15,
+     "pulled": 0.2666666666666665,
+     "atRisk": 66
+    },
+    {
+     "t": 30,
+     "pulled": 0.46877394636015335,
+     "atRisk": 47
+    },
+    {
+     "t": 60,
+     "pulled": 0.6587033280745249,
+     "atRisk": 28
+    },
+    {
+     "t": 120,
+     "pulled": 0.8714109870296483,
+     "atRisk": 8
+    }
+   ],
+   "medianMin": 31.450583333333334,
+   "next30": [
+    {
+     "t": 0,
+     "rate": 0.46877394636015335,
+     "atRisk": 90
+    },
+    {
+     "t": 15,
+     "rate": 0.40257252326217896,
+     "atRisk": 66
+    },
+    {
+     "t": 30,
+     "rate": 0.3575302461410097,
+     "atRisk": 47
+    },
+    {
+     "t": 60,
+     "rate": 0.27472527472527475,
+     "atRisk": 28
+    }
+   ]
+  },
+  "withLate": {
+   "n": 101,
+   "medianMin": 35.809333333333335
+  },
+  "signers": {
+   "pulls": 80,
+   "read": 0,
+   "byCreator": 0,
+   "otherWallet": 0
+  },
+  "outsideAdds": {
+   "poolsRead": 0,
+   "adds": 0
+  },
+  "clusters": {
+   "pools": 26,
+   "wallets": 6,
+   "topWallets": [
+    {
+     "wallet": "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS",
+     "pools": 8
+    },
+    {
+     "wallet": "BuzCH4f7fLnvnNhaY5JV8ayGs7rcaZkGRRzY1mVn8S1P",
+     "pools": 5
+    },
+    {
+     "wallet": "DLYzD52an5vQ3UVpPdekfgA9uA5ZNnnB3HDvbKzaST3C",
+     "pools": 4
+    },
+    {
+     "wallet": "H9KE9q9tViKSKa9bi3ibea5GTRv4cjGzT8ccQHovvdt7",
+     "pools": 4
+    },
+    {
+     "wallet": "nvrKcRZhCSLq1JeAZcNPTpSbPUPBGkvbtMmH5qMMcUL",
+     "pools": 3
+    },
+    {
+     "wallet": "63x16oK5ncxjsYRLa4ciDQ4V5nBn2EGd4WX2tGMSwaEJ",
+     "pools": 2
+    }
+   ]
+  }
+ }
+}

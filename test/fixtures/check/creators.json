@@ -1,0 +1,45 @@
+{
+ "_source": "Creator history counts from saved getProgramAccounts replies, as src/creators.js counts them.",
+ "wallets": [
+  {
+   "wallet": "9rce4Cjij9oWqmgKYW151LtuF7CKbZzZKdbZ9zLUoHbi",
+   "_source": "getProgramAccounts (pool discriminator at 0, wallet at 11, dataSlice 203/8) on api.mainnet-beta.solana.com at 2026-12-06T14:31:12.813Z: 1 pools, 0 with lp_supply 100 or less",
+   "history": {
+    "made": 1,
+    "withdrawn": 0,
+    "open": 1,
+    "readAt": 1796567472813
+   }
+  },
+  {
+   "wallet": "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS",
+   "_source": "getProgramAccounts (pool discriminator at 0, wallet at 11, dataSlice 203/8) on api.mainnet-beta.solana.com at 2026-12-06T14:32:15.525Z: 27 pools, 27 with lp_supply 100 or less",
+   "history": {
+    "made": 27,
+    "withdrawn": 27,
+    "open": 0,
+    "readAt": 1796567535525
+   }
+  },
+  {
+   "wallet": "FmYHv4LFP55r5M1Gv5nUPPT9jWP8Ur5Q6v4tn9uwNnhr",
+   "_source": "getProgramAccounts (pool discriminator at 0, wallet at 11, dataSlice 203/8) on api.mainnet-beta.solana.com at 2026-12-06T14:32:20.627Z: 559 pools, 558 with lp_supply 100 or less",
+   "history": {
+    "made": 559,
+    "withdrawn": 558,
+    "open": 1,
+    "readAt": 1796567540627
+   }
+  },
+  {
+   "wallet": "6aMnSkHLSZoSY3XbFaPJDro9NjeZTo1mTHLuLK8s5cAi",
+   "_source": "getProgramAccounts (pool discriminator at 0, wallet at 11, dataSlice 203/8) on api.mainnet-beta.solana.com at 2026-12-06T14:32:51.679Z: 1 pools, 1 with lp_supply 100 or less",
+   "history": {
+    "made": 1,
+    "withdrawn": 1,
+    "open": 0,
+    "readAt": 1796567571679
+   }
+  }
+ ]
+}

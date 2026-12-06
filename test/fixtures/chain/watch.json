@@ -1,0 +1,19 @@
+{
+ "_source": {
+  "reply": "getMultipleAccounts([\"7BsBfkqUAggJ93egxDFT6tHZRsW8fzfCjmurfZWshdXs\",\"6uwVtD9HNaUr2HGwpEZHxq56KPBMnXyAnQieYBoMVENR\",\"H8zgzN2D82zRNUacEQkDGMq9b3x7WeEWQ9vPEHbzXRej\",\"7W1c9KDr7FQHqgBARUFztZjetSLFiXwv5dhuF7aXAYJX\",\"D9ZrpZH51a5njJGtdQC3AHMZ7DGvu5z6T575xCsd3g2v\",\"8iUh1czUt4QiHomTCWESG9Z7w53kbzaxfQgUyXx1wUFh\"], {\"encoding\":\"jsonParsed\",\"commitment\":\"confirmed\"}) from https://api.mainnet-beta.solana.com at 2026-12-06T12:29:51.424Z, slot 478182128; accounts trimmed to data.parsed (type, supply or mint, owner, tokenAmount amount and decimals), data.program and owner",
+  "pools": "lpMint and solVault from the v1 record files in runs/tollbooth-live/data2/pools/ (copied 12:27 UTC), checked against decodePool of the pool accounts (getMultipleAccounts base64 at 2026-12-06T12:29:53.625Z): ACR has WSOL as base mint, QXM (pump.fun, canonical) as quote mint, MOTES as base; MOTES's pool lp_supply read 100 (withdrawn)"
+ },
+ "pools": [
+  {"pool":"4q7oF4Sk6p4Cg3VXc9EcHhin17Zxvq23U9xvjidj8JFd","symbol":"ACR","canonical":false,"chain":{"lpMint":"7BsBfkqUAggJ93egxDFT6tHZRsW8fzfCjmurfZWshdXs","solVault":"6uwVtD9HNaUr2HGwpEZHxq56KPBMnXyAnQieYBoMVENR"},"wsol":"base"},
+  {"pool":"hSYPiehruupYbHk9usxZWG8iZwk566qu5ePmVrknw3W","symbol":"QXM","canonical":true,"chain":{"lpMint":"H8zgzN2D82zRNUacEQkDGMq9b3x7WeEWQ9vPEHbzXRej","solVault":"7W1c9KDr7FQHqgBARUFztZjetSLFiXwv5dhuF7aXAYJX"},"wsol":"quote"},
+  {"pool":"2N9e4VrCXvRyMXPRREEv8nNp1yMms7qLCUePzZjsjatb","symbol":"MOTES","canonical":false,"chain":{"lpMint":"D9ZrpZH51a5njJGtdQC3AHMZ7DGvu5z6T575xCsd3g2v","solVault":"8iUh1czUt4QiHomTCWESG9Z7w53kbzaxfQgUyXx1wUFh"},"wsol":"base"}
+ ],
+ "value": [
+  {"data":{"parsed":{"info":{"supply":"71371422852467"},"type":"mint"},"program":"spl-token-2022"},"owner":"TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"},
+  {"data":{"parsed":{"info":{"mint":"So11111111111111111111111111111111111111112","owner":"4q7oF4Sk6p4Cg3VXc9EcHhin17Zxvq23U9xvjidj8JFd","tokenAmount":{"amount":"712407250712","decimals":9}},"type":"account"},"program":"spl-token"},"owner":"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"},
+  {"data":{"parsed":{"info":{"supply":"0"},"type":"mint"},"program":"spl-token-2022"},"owner":"TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"},
+  {"data":{"parsed":{"info":{"mint":"So11111111111111111111111111111111111111112","owner":"hSYPiehruupYbHk9usxZWG8iZwk566qu5ePmVrknw3W","tokenAmount":{"amount":"323443073996","decimals":9}},"type":"account"},"program":"spl-token"},"owner":"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"},
+  {"data":{"parsed":{"info":{"supply":"0"},"type":"mint"},"program":"spl-token-2022"},"owner":"TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"},
+  {"data":{"parsed":{"info":{"mint":"So11111111111111111111111111111111111111112","owner":"2N9e4VrCXvRyMXPRREEv8nNp1yMms7qLCUePzZjsjatb","tokenAmount":{"amount":"1","decimals":9}},"type":"account"},"program":"spl-token"},"owner":"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"}
+ ]
+}

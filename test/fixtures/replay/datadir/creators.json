@@ -1,0 +1,15 @@
+{
+ "_source": "runs/tollbooth-v2-design-2026-12-06/probe/t2/summary.json: pools as made, lpLe100 as withdrawn, at as readAt",
+ "D9VrdH5hA2beXEpai9yADSw6QSFB4DxpyEB6MUEVGVUJ": {
+  "made": 1,
+  "withdrawn": 0,
+  "open": 1,
+  "readAt": 1796554645030
+ },
+ "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS": {
+  "made": 18,
+  "withdrawn": 17,
+  "open": 1,
+  "readAt": 1796554636089
+ }
+}

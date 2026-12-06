@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tollbooth</title>
+  <meta name="description" content="Solana pools where the volume is fake: who collects the fee, and when the liquidity leaves.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <h1>Tollbooth</h1>
+      <p class="tagline">Solana pools where the volume is fake. Bots trade each pool's liquidity dozens of times a day. Every trade pays a fee to whoever owns that liquidity, usually the pool's creator, who later pulls it out. This page finds these pools live and follows them until they do.</p>
+    </div>
+    <a class="attrib" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">Data by Coingecko API</a>
+  </header>
+
+  <main>
+    <div id="notice" class="notice" hidden></div>
+    <section class="stats" id="stats" aria-label="Track record"></section>
+    <p class="sub read">A pool is flagged when bots trade its liquidity many times a day. The toll is the fee each trade pays into that liquidity, which the pool's creator owns. Drained means the SOL left the pool. Figures cover pools flagged while still trading.</p>
+    <p id="scan" class="sub scan"></p>
+
+    <section class="panel" aria-label="Pools being washed now">
+      <div class="panel-head">
+        <h2>Being washed now</h2>
+        <a class="attrib" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">Data by Coingecko API</a>
+      </div>
+      <p class="sub">Pools that matched the pattern and still have their liquidity. Checked every few minutes.</p>
+      <div id="live" class="pools"></div>
+    </section>
+
+    <section class="panel" aria-label="Drained pools">
+      <div class="panel-head">
+        <h2>Drained</h2>
+      </div>
+      <p class="sub">The liquidity left. Most recent first. Grey "Already drained" cards were empty when first seen and are not counted above.</p>
+      <div id="drained" class="pools"></div>
+    </section>
+
+    <section class="panel" aria-label="Quiet pools">
+      <div class="panel-head">
+        <h2>Gone quiet or no longer followed</h2>
+      </div>
+      <div id="other" class="pools"></div>
+    </section>
+
+    <section class="panel how">
+      <h2>How it works</h2>
+      <ul>
+        <li><b>Finding them.</b> Every 10 minutes the server reads the busiest and the newest PumpSwap pools on Solana. A pool is flagged when it trades at least 20 times its liquidity a day and its wallets look like a bot fleet: hundreds or thousands of wallets buying against a handful selling, or a few wallets making dozens of trades each.</li>
+        <li><b>Who owns the liquidity.</b> The pool account on Solana says who created the pool. Liquidity events show whether anyone else ever added liquidity. Almost nobody does.</li>
+        <li><b>The toll.</b> Every trade pays a fee into the pool for its liquidity owners. The rate is read from PumpSwap's fee account on Solana: 0.25% for pools made by a wallet. Volume times rate is the toll.</li>
+        <li><b>The drain.</b> Every 5 minutes the server reads how much SOL is left in each pool's vault on Solana. When it is nearly gone, the pool counts as drained and the remove transaction is linked. The chain decides, because the API's liquidity numbers can stay stale for hours after a drain.</li>
+        <li><b>The $50 paper position.</b> What $50 of liquidity added when a pool was flagged would have earned and be worth. If it got out just before the drain, it keeps its fees. If it was still in, it would be the only liquidity left, and holders could sell their tokens into it. No real money is used.</li>
+        <li><b>Not advice.</b> This is a measurement. Pools here are run by their creators.</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <a class="attrib" href="https://www.coingecko.com/en/api" target="_blank" rel="noopener noreferrer">Data by Coingecko API</a>
+    <span>Pool and fee accounts read from Solana.</span>
+  </footer>
+
+  <template id="pool-tpl">
+    <article class="pool">
+      <div class="pool-head">
+        <span class="avatar"></span>
+        <div class="pool-name">
+          <b class="sym"></b> <code class="tag"></code>
+          <div class="when sub"></div>
+        </div>
+        <span class="badge"></span>
+      </div>
+      <ul class="lines"></ul>
+      <div class="links"></div>
+    </article>
+  </template>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

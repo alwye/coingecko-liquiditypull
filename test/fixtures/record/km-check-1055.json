@@ -1,0 +1,681 @@
+{
+ "_source": "python3 runs/tollbooth-v2-design-2026-12-06/final-spec/km_check.py <runs/tollbooth-v2-design-2026-12-06/proof-first/pools_copy> 2026-12-06T10:55:21Z. \"printed\" is its output verbatim. The other keys repeat its maths at full precision (noFirst: without the first scan; withFirst: with it), with each pool's row as [minutes, pulled], and counts in v1 terms.",
+ "now": "2026-12-06T10:55:21Z",
+ "printed": [
+  "no first scan n 58 events 49 F5=14%(risk 50) F15=28%(risk 41) F30=43%(risk 28) F60=62%(risk 18) F120=84%(risk 7) median 47.2",
+  "  next30 t0:43%/58 t15:29%/41 t30:33%/28 t60:28%/18",
+  "with first scan n 69 events 60 F5=14%(risk 59) F15=26%(risk 50) F30=40%(risk 36) F60=60%(risk 23) F120=87%(risk 7) median 43.9",
+  "  next30 t0:40%/69 t15:32%/50 t30:34%/36 t60:26%/23"
+ ],
+ "noFirst": {
+  "n": 58,
+  "events": 49,
+  "table": [
+   {
+    "t": 5,
+    "pulled": 0.13793103448275879,
+    "atRisk": 50
+   },
+   {
+    "t": 15,
+    "pulled": 0.2773946360153261,
+    "atRisk": 41
+   },
+   {
+    "t": 30,
+    "pulled": 0.4263745620067463,
+    "atRisk": 28
+   },
+   {
+    "t": 60,
+    "pulled": 0.6152077807250222,
+    "atRisk": 18
+   },
+   {
+    "t": 120,
+    "pulled": 0.8353944395323707,
+    "atRisk": 7
+   }
+  ],
+  "medianMin": 47.1602,
+  "next30": [
+   {
+    "t": 0,
+    "rate": 0.4263745620067463,
+    "atRisk": 58
+   },
+   {
+    "t": 15,
+    "rate": 0.2912236814675838,
+    "atRisk": 41
+   },
+   {
+    "t": 30,
+    "rate": 0.3291925465838509,
+    "atRisk": 28
+   },
+   {
+    "t": 60,
+    "rate": 0.2777777777777778,
+    "atRisk": 18
+   }
+  ],
+  "rows": {
+   "26fLsKpwM9vSjQpYvDYZiYC7CnAEBgBB1qHCtuLshjGx": [
+    91.33245,
+    true
+   ],
+   "2AmNoWEhDEgWXmUXGAxwAk3fuUJUpaefoMWvLVMCgpjS": [
+    26.10643333333333,
+    true
+   ],
+   "2FYRiL9qMEEqN5xveSBYiBrqPwr41eq3J8gvS5Ms1gxk": [
+    98.52553333333333,
+    true
+   ],
+   "2N9e4VrCXvRyMXPRREEv8nNp1yMms7qLCUePzZjsjatb": [
+    27.676,
+    false
+   ],
+   "2dQNbQj7HnjEJNCRvMcF66iyTbmr6yU6MfofXmaBVrw2": [
+    27.676,
+    false
+   ],
+   "3GTU9oQmYz62xwtDWiHG8CpC892JEXsZho1uAjbu4hCY": [
+    224.65766666666667,
+    true
+   ],
+   "3N6oDk8JyeU1ppeoXF3AtG1UE2xRE9GkirLxtKijSpzp": [
+    5.932566666666666,
+    true
+   ],
+   "3Nersf1cQbGBNHSdnvHYQiitTcuD4LhmfruSpjiXf2wQ": [
+    4.7991166666666665,
+    true
+   ],
+   "3Q24KXy7TdkaCZpHVV4qAvL2eBp8bz2dRVcg5ghptJex": [
+    31.450583333333334,
+    true
+   ],
+   "3dvmmRisn6sz87nYrxqqNUKbrHSC1XuSkNzxy4LsQAQH": [
+    47.1602,
+    true
+   ],
+   "3jhb2qzBpoWidzAKjjhpW2sDUKHH5fcbL9jWLtk2xRqp": [
+    52.391,
+    true
+   ],
+   "3m4fjdMdS8Sr9GFY7uBGQtzofyW9fsFwiWTQbBH5rQyS": [
+    22.542666666666666,
+    true
+   ],
+   "4kvZE46sVsy9Zo5TijS6jBkvWgtvxb6tvxvy4GsYMter": [
+    17.5946,
+    false
+   ],
+   "4yqpZyTs3bYn5fcbzogrvet3jqfPS2SrCtSk3JTLYsvt": [
+    54.0257,
+    true
+   ],
+   "53E3eJhJjDpihmrcbEqoBfHYzcV9TMpRdY3wgWzyTM3c": [
+    169.6251,
+    true
+   ],
+   "5CPa3ofuxoLMcpu4dTWksdygoKkeEcUFttkyP4Ge9eXa": [
+    82.90903333333333,
+    true
+   ],
+   "5Cj2DQnXcfAakk9qJyBcAtA6ZUeP2LpmrYKYFTAeX7ng": [
+    153.69066666666666,
+    true
+   ],
+   "5hkCxXSLAR1gYg8Pt5goaS9a7Zn8HDyNxWf9hguZBtoR": [
+    17.63245,
+    true
+   ],
+   "5oTXFwhf8VHZJrXRBJ9ugKni1mY9cFTCT1jxJtvLsXWr": [
+    82.95221666666667,
+    true
+   ],
+   "5or2uzp68H4uctAtzcu5ehmgHyXHrAthyz2kPHunGfAB": [
+    2.7134666666666667,
+    true
+   ],
+   "5ou4ZLRDvnY5XyY6Hj8eD46DZbQbi3ToB9miA2tvFUyh": [
+    7.52295,
+    false
+   ],
+   "5ri1jgAXnGto72ZuWkEZ77kXoDBwU7bxd5mGv478PzAA": [
+    30.5762,
+    true
+   ],
+   "5v1XenXJgHMbQt63rfEXccXnnNCpYyJyLB8sWNn4FY2V": [
+    224.65221666666667,
+    true
+   ],
+   "6u4KJC1tKFGjPafoXfCMdxmTTi9SskXW2GaYPyva6oDA": [
+    59.175533333333334,
+    true
+   ],
+   "83ZdN4UjTDCe8mj6mbnRt8VvxmovQLD9cc11W9YR8W84": [
+    86.86455,
+    true
+   ],
+   "9nCLXwVM2s9jC3fRG4Xmn8p8buGfamWijnQXiZWk38EA": [
+    9.631566666666666,
+    true
+   ],
+   "9xpedbr2ZUH4NUbAfJJfbd38FujbKudFDbzkxqqGmJpF": [
+    24.331566666666667,
+    true
+   ],
+   "AcaSKPtZVfYdmxZtMSMi3pHAAEDg7WtxHd9KC9fugjKu": [
+    11.256566666666666,
+    true
+   ],
+   "AjAEJDZEvFt1kCB8vWZqy4ZqxhmgciEdGAKXJdCDPJT4": [
+    1.7491166666666667,
+    true
+   ],
+   "AmBFc6htFTGQVyxFxEpLtpKPXburHgZvVbLUScc6QMxh": [
+    15.718366666666666,
+    true
+   ],
+   "BLZszmu6HkFyD2rEM2jQY2ixPJqRmKPUQjPg8YKQb1sc": [
+    5.803833333333333,
+    true
+   ],
+   "BVfKsXcGAb1QZCqfrhNSdZAQLoSeNndFfuisGRXBm4Cg": [
+    133.7654,
+    true
+   ],
+   "BpMcR8KdQHJwdEug5wt13984p7oJsqw5X6J8DMVQErD8": [
+    72.78245,
+    true
+   ],
+   "Bu9k8wyR2B2837gVC3L97yLKt5kVT6zGxH2512EBxkGs": [
+    0.7612666666666666,
+    true
+   ],
+   "BvwAn4XTzwCCmF6AyJz1otX1icau2mCVSnKV53WX2Ucs": [
+    3.8751,
+    true
+   ],
+   "Bywcccq9PohFwXKhneHQWydiTQ9Z8q7XFJFBMufbtwWZ": [
+    6.9639,
+    true
+   ],
+   "C5megDYaBY88zRYWYyRdAQYXCRcLrdn5W8wiU8bS4FSm": [
+    234.97433333333333,
+    true
+   ],
+   "C7MXjGCf6xbK3CY87aSdGWVgiHgWuSABJFCYftfdoqjP": [
+    47.8018,
+    false
+   ],
+   "CCB9Ae2DNULXg3LoQrqmLwZ6Zu1YCK2z3NyYAPgERYWF": [
+    5.798233333333333,
+    true
+   ],
+   "Ci7WtcoDBL4NBksn5UBHErPS8bQ9XG8Vc1J89PEp772d": [
+    53.768883333333335,
+    true
+   ],
+   "CnNzWhLdoqMSzeuGtU8bxhEGvwvk87CKdRRBLf1fqYtu": [
+    0.9183666666666667,
+    true
+   ],
+   "D9g7gXCaXsTTYaR3jQW19trh29qBsJGLmwjnGDxmHigu": [
+    96.49236666666667,
+    true
+   ],
+   "Duys49UHJcPwYnTbJkh8EtGXC3Y5FRuhyu58d3323BW5": [
+    98.1292,
+    false
+   ],
+   "EK8EQCWJtfoiPfi2WKzr63rsZpWZxsNevtkTA6mRcazD": [
+    3.5805666666666665,
+    true
+   ],
+   "ERiSQgW8Fh2idPcbR1UGYB3X9z7nxskKdQgUg6AoaHea": [
+    29.996933333333335,
+    true
+   ],
+   "ESdWTgiHUJ5PeuQQGeuKMCRuCbTGM3ksxt8F8sALCf67": [
+    43.948233333333334,
+    true
+   ],
+   "EjgxTsMwQvddyhQ1LfLdb7JaQ1LWDcQV86mYKMgwuxeY": [
+    327.9386333333333,
+    false
+   ],
+   "F4ZkeFnm9zd1U1xV4P6svu7xU2ttbyQqaJqYSAX9Yzux": [
+    27.676,
+    false
+   ],
+   "FA1ynMf46UxsPxnbnHH8VFJFswQY4fc3imfwSq5gM6Ey": [
+    116.80573333333334,
+    true
+   ],
+   "Ffwz5Qfd3b7vQjnKP7CFQtpNDo5yRzz62HoW3yoKHyJ6": [
+    27.676,
+    false
+   ],
+   "G85GXteV4pK9cTasCzEvQoF75QSoAaPjhUtSk5ui438Y": [
+    29.076616666666666,
+    true
+   ],
+   "Gf1nepbE1rWg1W3riyrTnZtryQ5HeixFdwpjvgPtCz6S": [
+    12.797233333333333,
+    true
+   ],
+   "GygsYwF5ttiWeoTc4GBgkFszCknnijcEtaM6VGnaneZF": [
+    20.152533333333334,
+    true
+   ],
+   "HNcbbgnE1QJpzUunqHURG8pxHEmuvRrxCokcUTezjjap": [
+    9.209533333333333,
+    true
+   ],
+   "HZTkvdZiTEYEFRdbNH13d7D1aqWv8GooL8BLTruJdPVp": [
+    56.1038,
+    true
+   ],
+   "HfpuJ7dZgWMtZyqteWYRqj9iX7RJxz27fTSH5EH6f9jc": [
+    108.3016,
+    true
+   ],
+   "Hwyomjx4zVakTMj2CUrrcLcJapwWRS3uyuACQA1gwowC": [
+    63.149566666666665,
+    true
+   ],
+   "S8jAeQfa3a8ivePDUirY1KMh6AD6FLENnADxeBP5tVF": [
+    2.9815666666666667,
+    true
+   ]
+  }
+ },
+ "withFirst": {
+  "n": 69,
+  "events": 60,
+  "table": [
+   {
+    "t": 5,
+    "pulled": 0.14492753623188392,
+    "atRisk": 59
+   },
+   {
+    "t": 15,
+    "pulled": 0.2619431025228127,
+    "atRisk": 50
+   },
+   {
+    "t": 30,
+    "pulled": 0.4004258835494535,
+    "atRisk": 36
+   },
+   {
+    "t": 60,
+    "pulled": 0.6032580003248864,
+    "atRisk": 23
+   },
+   {
+    "t": 120,
+    "pulled": 0.8706276088015934,
+    "atRisk": 7
+   }
+  ],
+  "medianMin": 43.948233333333334,
+  "next30": [
+   {
+    "t": 0,
+    "rate": 0.4004258835494535,
+    "atRisk": 69
+   },
+   {
+    "t": 15,
+    "rate": 0.32302631578947394,
+    "atRisk": 50
+   },
+   {
+    "t": 30,
+    "rate": 0.3382936507936508,
+    "atRisk": 36
+   },
+   {
+    "t": 60,
+    "rate": 0.26086956521739135,
+    "atRisk": 23
+   }
+  ],
+  "rows": {
+   "26fLsKpwM9vSjQpYvDYZiYC7CnAEBgBB1qHCtuLshjGx": [
+    91.33245,
+    true
+   ],
+   "2AmNoWEhDEgWXmUXGAxwAk3fuUJUpaefoMWvLVMCgpjS": [
+    26.10643333333333,
+    true
+   ],
+   "2BJULjbNCuuJX4PWeJXvAibe4TYeij7KecWfbppi77uo": [
+    34.12788333333334,
+    true
+   ],
+   "2FYRiL9qMEEqN5xveSBYiBrqPwr41eq3J8gvS5Ms1gxk": [
+    98.52553333333333,
+    true
+   ],
+   "2N9e4VrCXvRyMXPRREEv8nNp1yMms7qLCUePzZjsjatb": [
+    27.676,
+    false
+   ],
+   "2dQNbQj7HnjEJNCRvMcF66iyTbmr6yU6MfofXmaBVrw2": [
+    27.676,
+    false
+   ],
+   "3GTU9oQmYz62xwtDWiHG8CpC892JEXsZho1uAjbu4hCY": [
+    224.65766666666667,
+    true
+   ],
+   "3N6oDk8JyeU1ppeoXF3AtG1UE2xRE9GkirLxtKijSpzp": [
+    5.932566666666666,
+    true
+   ],
+   "3Nersf1cQbGBNHSdnvHYQiitTcuD4LhmfruSpjiXf2wQ": [
+    4.7991166666666665,
+    true
+   ],
+   "3Q24KXy7TdkaCZpHVV4qAvL2eBp8bz2dRVcg5ghptJex": [
+    31.450583333333334,
+    true
+   ],
+   "3dvmmRisn6sz87nYrxqqNUKbrHSC1XuSkNzxy4LsQAQH": [
+    47.1602,
+    true
+   ],
+   "3jhb2qzBpoWidzAKjjhpW2sDUKHH5fcbL9jWLtk2xRqp": [
+    52.391,
+    true
+   ],
+   "3jnSkRqhrYecoYgzWa3Wo29AHcsi3TAvihseXa1jGEEy": [
+    101.84455,
+    true
+   ],
+   "3m42M6hC7uUz2aEF2okYebJgEk2tKuQBvmgLmNfXPKyZ": [
+    38.69455,
+    true
+   ],
+   "3m4fjdMdS8Sr9GFY7uBGQtzofyW9fsFwiWTQbBH5rQyS": [
+    22.542666666666666,
+    true
+   ],
+   "4kvZE46sVsy9Zo5TijS6jBkvWgtvxb6tvxvy4GsYMter": [
+    17.5946,
+    false
+   ],
+   "4yqpZyTs3bYn5fcbzogrvet3jqfPS2SrCtSk3JTLYsvt": [
+    54.0257,
+    true
+   ],
+   "53E3eJhJjDpihmrcbEqoBfHYzcV9TMpRdY3wgWzyTM3c": [
+    169.6251,
+    true
+   ],
+   "5CPa3ofuxoLMcpu4dTWksdygoKkeEcUFttkyP4Ge9eXa": [
+    82.90903333333333,
+    true
+   ],
+   "5Cj2DQnXcfAakk9qJyBcAtA6ZUeP2LpmrYKYFTAeX7ng": [
+    153.69066666666666,
+    true
+   ],
+   "5hkCxXSLAR1gYg8Pt5goaS9a7Zn8HDyNxWf9hguZBtoR": [
+    17.63245,
+    true
+   ],
+   "5oTXFwhf8VHZJrXRBJ9ugKni1mY9cFTCT1jxJtvLsXWr": [
+    82.95221666666667,
+    true
+   ],
+   "5or2uzp68H4uctAtzcu5ehmgHyXHrAthyz2kPHunGfAB": [
+    2.7134666666666667,
+    true
+   ],
+   "5ou4ZLRDvnY5XyY6Hj8eD46DZbQbi3ToB9miA2tvFUyh": [
+    7.52295,
+    false
+   ],
+   "5ri1jgAXnGto72ZuWkEZ77kXoDBwU7bxd5mGv478PzAA": [
+    30.5762,
+    true
+   ],
+   "5v1XenXJgHMbQt63rfEXccXnnNCpYyJyLB8sWNn4FY2V": [
+    224.65221666666667,
+    true
+   ],
+   "6u4KJC1tKFGjPafoXfCMdxmTTi9SskXW2GaYPyva6oDA": [
+    59.175533333333334,
+    true
+   ],
+   "73ioSLg41mHzdwbXJ8QTvqPBSBADRudHA39x3bFLyrWE": [
+    101.89455,
+    true
+   ],
+   "81h9rF2iHDmHrPrWr7GWSHVs14przKaWKaaNjCiXTQjN": [
+    2.29455,
+    true
+   ],
+   "83ZdN4UjTDCe8mj6mbnRt8VvxmovQLD9cc11W9YR8W84": [
+    86.86455,
+    true
+   ],
+   "9nCLXwVM2s9jC3fRG4Xmn8p8buGfamWijnQXiZWk38EA": [
+    9.631566666666666,
+    true
+   ],
+   "9xpedbr2ZUH4NUbAfJJfbd38FujbKudFDbzkxqqGmJpF": [
+    24.331566666666667,
+    true
+   ],
+   "9xsD7uEYokCKTthxnPKUwrp2KTWQWHSfcpT2rLfYvf5E": [
+    72.71121666666667,
+    true
+   ],
+   "AcaSKPtZVfYdmxZtMSMi3pHAAEDg7WtxHd9KC9fugjKu": [
+    11.256566666666666,
+    true
+   ],
+   "AjAEJDZEvFt1kCB8vWZqy4ZqxhmgciEdGAKXJdCDPJT4": [
+    1.7491166666666667,
+    true
+   ],
+   "AmBFc6htFTGQVyxFxEpLtpKPXburHgZvVbLUScc6QMxh": [
+    15.718366666666666,
+    true
+   ],
+   "BLZszmu6HkFyD2rEM2jQY2ixPJqRmKPUQjPg8YKQb1sc": [
+    5.803833333333333,
+    true
+   ],
+   "BVfKsXcGAb1QZCqfrhNSdZAQLoSeNndFfuisGRXBm4Cg": [
+    133.7654,
+    true
+   ],
+   "BYybjxtreQLagUBXeMkdrDan77A8R2d3cPZjKW7sEyAz": [
+    18.327883333333332,
+    true
+   ],
+   "BpMcR8KdQHJwdEug5wt13984p7oJsqw5X6J8DMVQErD8": [
+    72.78245,
+    true
+   ],
+   "Bu9k8wyR2B2837gVC3L97yLKt5kVT6zGxH2512EBxkGs": [
+    0.7612666666666666,
+    true
+   ],
+   "BuDi3AGDnz2rQCocDL7yHgdkNVafZg7dpv53zSYuDPRf": [
+    108.79455,
+    true
+   ],
+   "BvwAn4XTzwCCmF6AyJz1otX1icau2mCVSnKV53WX2Ucs": [
+    3.8751,
+    true
+   ],
+   "Bywcccq9PohFwXKhneHQWydiTQ9Z8q7XFJFBMufbtwWZ": [
+    6.9639,
+    true
+   ],
+   "C5megDYaBY88zRYWYyRdAQYXCRcLrdn5W8wiU8bS4FSm": [
+    234.97433333333333,
+    true
+   ],
+   "C7MXjGCf6xbK3CY87aSdGWVgiHgWuSABJFCYftfdoqjP": [
+    47.8018,
+    false
+   ],
+   "CCB9Ae2DNULXg3LoQrqmLwZ6Zu1YCK2z3NyYAPgERYWF": [
+    5.798233333333333,
+    true
+   ],
+   "Ci7WtcoDBL4NBksn5UBHErPS8bQ9XG8Vc1J89PEp772d": [
+    53.768883333333335,
+    true
+   ],
+   "CnNzWhLdoqMSzeuGtU8bxhEGvwvk87CKdRRBLf1fqYtu": [
+    0.9183666666666667,
+    true
+   ],
+   "Cy3rdXvNfGNFHxEuqYCAbY8eE3WjqFcrYi8eRHK3qB7T": [
+    100.59455,
+    true
+   ],
+   "D9g7gXCaXsTTYaR3jQW19trh29qBsJGLmwjnGDxmHigu": [
+    96.49236666666667,
+    true
+   ],
+   "Duys49UHJcPwYnTbJkh8EtGXC3Y5FRuhyu58d3323BW5": [
+    98.1292,
+    false
+   ],
+   "EK8EQCWJtfoiPfi2WKzr63rsZpWZxsNevtkTA6mRcazD": [
+    3.5805666666666665,
+    true
+   ],
+   "ERiSQgW8Fh2idPcbR1UGYB3X9z7nxskKdQgUg6AoaHea": [
+    29.996933333333335,
+    true
+   ],
+   "ESdWTgiHUJ5PeuQQGeuKMCRuCbTGM3ksxt8F8sALCf67": [
+    43.948233333333334,
+    true
+   ],
+   "EjgxTsMwQvddyhQ1LfLdb7JaQ1LWDcQV86mYKMgwuxeY": [
+    327.9386333333333,
+    false
+   ],
+   "F4ZkeFnm9zd1U1xV4P6svu7xU2ttbyQqaJqYSAX9Yzux": [
+    27.676,
+    false
+   ],
+   "FA1ynMf46UxsPxnbnHH8VFJFswQY4fc3imfwSq5gM6Ey": [
+    116.80573333333334,
+    true
+   ],
+   "Ffwz5Qfd3b7vQjnKP7CFQtpNDo5yRzz62HoW3yoKHyJ6": [
+    27.676,
+    false
+   ],
+   "G85GXteV4pK9cTasCzEvQoF75QSoAaPjhUtSk5ui438Y": [
+    29.076616666666666,
+    true
+   ],
+   "Gf1nepbE1rWg1W3riyrTnZtryQ5HeixFdwpjvgPtCz6S": [
+    12.797233333333333,
+    true
+   ],
+   "Gk8KsJ73cZfZwEQKhMe9QoTtzF2nvcoxNWhowSD8ijFo": [
+    4.89455,
+    true
+   ],
+   "GygsYwF5ttiWeoTc4GBgkFszCknnijcEtaM6VGnaneZF": [
+    20.152533333333334,
+    true
+   ],
+   "HNcbbgnE1QJpzUunqHURG8pxHEmuvRrxCokcUTezjjap": [
+    9.209533333333333,
+    true
+   ],
+   "HZTkvdZiTEYEFRdbNH13d7D1aqWv8GooL8BLTruJdPVp": [
+    56.1038,
+    true
+   ],
+   "HfpuJ7dZgWMtZyqteWYRqj9iX7RJxz27fTSH5EH6f9jc": [
+    108.3016,
+    true
+   ],
+   "HhVhL77CZy3PUuRAti8iCcYuVKBcfjwrqGMmgtjov6jT": [
+    31.511216666666666,
+    true
+   ],
+   "Hwyomjx4zVakTMj2CUrrcLcJapwWRS3uyuACQA1gwowC": [
+    63.149566666666665,
+    true
+   ],
+   "S8jAeQfa3a8ivePDUirY1KMh6AD6FLENnADxeBP5tVF": [
+    2.9815666666666667,
+    true
+   ]
+  }
+ },
+ "counts": {
+  "files": 86,
+  "firstScanAt": 1796532751327,
+  "firstScanPools": 22,
+  "counted": 58,
+  "countedStatusV1": {
+   "drained": 49,
+   "trading": 9
+  },
+  "seenDrained": {
+   "n": 14,
+   "apiReserveUsd": 1226092.13,
+   "chainSolRead": 13
+  },
+  "canonicalNotSeenDrained": {
+   "n": 3,
+   "drained": 2,
+   "trading": 1
+  },
+  "firstScanCounted": 11,
+  "v1Status": {
+   "drained": 76,
+   "trading": 10
+  },
+  "clusters": {
+   "wallets": 5,
+   "pools": 21,
+   "top": [
+    {
+     "wallet": "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS",
+     "pools": 6
+    },
+    {
+     "wallet": "BuzCH4f7fLnvnNhaY5JV8ayGs7rcaZkGRRzY1mVn8S1P",
+     "pools": 5
+    },
+    {
+     "wallet": "DLYzD52an5vQ3UVpPdekfgA9uA5ZNnnB3HDvbKzaST3C",
+     "pools": 4
+    },
+    {
+     "wallet": "H9KE9q9tViKSKa9bi3ibea5GTRv4cjGzT8ccQHovvdt7",
+     "pools": 4
+    },
+    {
+     "wallet": "63x16oK5ncxjsYRLa4ciDQ4V5nBn2EGd4WX2tGMSwaEJ",
+     "pools": 2
+    }
+   ]
+  }
+ }
+}

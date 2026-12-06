@@ -1,0 +1,14 @@
+{
+ "_source": "Live record mirror runs/tollbooth-live/data2/pools/*.json, copied 2026-12-06 14:24 UTC: every pool with chain.creator DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS. status, drain.at and chain.lpSupplyAfter as the v1 server wrote them.",
+ "wallet": "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS",
+ "pools": [
+  {"pool":"CCB9Ae2DNULXg3LoQrqmLwZ6Zu1YCK2z3NyYAPgERYWF","symbol":"Democat","status":"drained","pulledAt":"2026-12-06T05:53:19Z","lpSupplyAfter":100},
+  {"pool":"Ci7WtcoDBL4NBksn5UBHErPS8bQ9XG8Vc1J89PEp772d","symbol":"Democat","status":"drained","pulledAt":"2026-12-06T06:59:41Z","lpSupplyAfter":100},
+  {"pool":"Bywcccq9PohFwXKhneHQWydiTQ9Z8q7XFJFBMufbtwWZ","symbol":"Democat","status":"drained","pulledAt":"2026-12-06T07:23:22Z","lpSupplyAfter":100},
+  {"pool":"5CPa3ofuxoLMcpu4dTWksdygoKkeEcUFttkyP4Ge9eXa","symbol":"Democat","status":"drained","pulledAt":"2026-12-06T08:59:27Z","lpSupplyAfter":100},
+  {"pool":"3dvmmRisn6sz87nYrxqqNUKbrHSC1XuSkNzxy4LsQAQH","symbol":"G20USA","status":"drained","pulledAt":"2026-12-06T10:14:27Z","lpSupplyAfter":100},
+  {"pool":"5ou4ZLRDvnY5XyY6Hj8eD46DZbQbi3ToB9miA2tvFUyh","symbol":"G20USA","status":"drained","pulledAt":"2026-12-06T11:32:13Z","lpSupplyAfter":100},
+  {"pool":"ANzyN5A54C4Rhfx2RxHDZaE4qumZmKmG7tiyiAvNFqVR","symbol":"G20USA","status":"drained","pulledAt":"2026-12-06T12:40:55Z","lpSupplyAfter":100},
+  {"pool":"25ASAveCrGQGyLpzaGHD5dwzZhT3vkiqhv1CsqA4EfEB","symbol":"G20USA","status":"drained","pulledAt":"2026-12-06T14:09:36Z","lpSupplyAfter":100}
+ ]
+}

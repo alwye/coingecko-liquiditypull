@@ -1,0 +1,16 @@
+{
+  "name": "tollbooth",
+  "version": "0.1.0",
+  "description": "Solana pools wash traded by their own operator: who collects the fee, and when the liquidity leaves.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.4"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test 'test/*.test.js'"
+  },
+  "license": "MIT"
+}

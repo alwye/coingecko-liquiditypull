@@ -1,0 +1,5 @@
+{
+ "_source": "creators.json as a writer other than src/creators.js saves it, with no withdrewBeforeUntil (the replay fixture test/fixtures/replay/data/creators.json has these two entries). Values from the design probe's getProgramAccounts reads, runs/tollbooth-v2-design-2026-12-06/probe/t2/summary.json: pools as made, lpLe100 as withdrawn, at as readAt (DxxVv4eT at 2026-12-06T10:57:16.089Z, D9VrdH5h at 10:57:25.030Z).",
+ "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS": { "made": 18, "withdrawn": 17, "open": 1, "readAt": 1796554636089 },
+ "D9VrdH5hA2beXEpai9yADSw6QSFB4DxpyEB6MUEVGVUJ": { "made": 1, "withdrawn": 0, "open": 1, "readAt": 1796554645030 }
+}

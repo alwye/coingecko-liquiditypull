@@ -1,0 +1,133 @@
+// The skip list for bots: /api/flags (JSON) and /api/flags.txt (mints only). Pure: built from the store.
+import { toNum } from './util.js';
+import { lpDownPct } from './chain.js';
+import { creatorWithdrewBefore } from './creators.js';
+
+export const ATTRIBUTION = Object.freeze({ text: 'Data by Coingecko API', url: 'https://www.coingecko.com/en/api' });
+
+const RULE_DEFAULTS = { maxAgeHours: 72, minReserveUsd: 20000, minVolume24hUsd: 150000, minTurnoverPerDay: 20, minBuyerSellerRatio: 20, minTradesPerWallet: 25 };
+const k = (usd) => `$${(usd / 1000).toLocaleString('en')}k`;
+
+// The flag rule as one sentence, from the thresholds in use (config.js), or the defaults.
+export function ruleText(c = RULE_DEFAULTS) {
+  const t = { ...RULE_DEFAULTS, ...c };
+  return `A PumpSwap SOL pool up to ${t.maxAgeHours} h old is flagged when it has a reserve of at least ${k(t.minReserveUsd)} and 24 h volume of at least ${k(t.minVolume24hUsd)} ($30k if under 2 h old), trades at least ${t.minTurnoverPerDay} times its liquidity a day, and in 24 h either at least 200 wallets bought with ${t.minBuyerSellerRatio} or more for each wallet that sold, or it had at least 1,000 trades at ${t.minTradesPerWallet} or more per wallet.`;
+}
+
+export const RULE = ruleText();
+
+const DAY = 86_400_000;
+const LP_DOWN_PCT = 5;
+const WSOL = 'So11111111111111111111111111111111111111112';
+const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const finite = (x) => (Number.isFinite(x) ? x : null);
+const list = (x) => (Array.isArray(x) ? x : []);
+
+// How far the LP mint supply fell since the flag, in percent rounded to 0.1 (negative if it grew), from
+// chain.js lpDownPct (a fraction). Null without both reads. The API shows this figure everywhere.
+export function lpDownPercent(p) {
+  const f = lpDownPct(p);
+  return f === null ? null : Math.round(f * 1000) / 10;
+}
+
+// updatedAt is the server time of a flag's last change (p.changedAt: status, reasons, the pull, a
+// liquidity entry, or its creator's counts). Records written before changedAt existed fall back to the
+// latest of the flag, the pull, a liq entry or follow-up (seen times where kept, else block times),
+// emptied and stopped. ?since=<ms> keeps flags with updatedAt >= since: pass your last generatedAt and
+// dedupe by pool and updatedAt.
+export function updatedAt(p) {
+  if (Number.isFinite(p.changedAt)) return p.changedAt;
+  const times = [p.flaggedAt, p.pull?.seenAt ?? p.pull?.at, p.emptiedAt, p.stoppedAt];
+  for (const l of list(p.liq)) times.push(l?.seenAt ?? l?.at);
+  for (const f of list(p.pull?.followUps)) times.push(f?.at);
+  const known = times.filter(Number.isFinite);
+  return known.length ? Math.max(...known) : null;
+}
+
+// When a pulled or emptied pool ended. A pool already empty when first seen counts from its flag.
+function endedAt(p) {
+  if (p.status === 'pulled') return p.pull?.at ?? p.pull?.seenAt ?? p.flaggedAt;
+  if (p.status === 'emptied') return p.emptiedAt ?? p.flaggedAt;
+  return null;
+}
+
+function listed(p, now, statusAll) {
+  if (p.status === 'trading' || p.status === 'quiet') return true;
+  const end = endedAt(p);
+  return statusAll && Number.isFinite(end) && now - end <= DAY;
+}
+
+// The creators.js rule on the creator's latest read. A read made after this pool's pull counts the
+// pull itself, so that one is taken off.
+function withdrewBefore(p, history) {
+  const end = p.status === 'pulled' ? p.pull?.at ?? p.pull?.seenAt : null;
+  const poolWithdrawn = Number.isFinite(end) && Number.isFinite(history?.readAt) && history.readAt >= end;
+  return creatorWithdrewBefore(history, { poolWithdrawn });
+}
+
+function reasons(p, history, lpDown) {
+  const out = [];
+  if (Number.isFinite(p.flaggedAt)) out.push('flagged');
+  if (p.status === 'pulled') out.push('pulled');
+  if (p.status === 'emptied') out.push('emptied');
+  if (lpDown !== null && lpDown >= LP_DOWN_PCT) out.push('lp_down');
+  if (p.lpBurned) out.push('lp_burned');
+  if (withdrewBefore(p, history)) out.push('creator_withdrew_before');
+  return out;
+}
+
+// creators.json entries: a plain object (Creators.snapshot()) or a Map.
+export function creatorEntry(creators, wallet) {
+  if (!wallet || !creators) return null;
+  if (creators instanceof Map) return creators.get(wallet) ?? null;
+  return Object.hasOwn(creators, wallet) ? creators[wallet] : null;
+}
+
+// A pump.fun pool's creator is pump.fun's pool authority, not a wallet: no creator line for it.
+export const creatorOf = (p) => (p.walletMade !== false && !p.chain?.canonical ? p.chain?.creator ?? null : null);
+
+function flag(p, creators) {
+  const creator = creatorOf(p);
+  const history = creatorEntry(creators, creator);
+  const lpDown = lpDownPercent(p);
+  return {
+    pool: p.pool,
+    mint: p.baseMint ?? null,
+    symbol: p.symbol ?? null,
+    creator,
+    reasons: reasons(p, history, lpDown),
+    status: p.status,
+    flaggedAt: finite(p.flaggedAt),
+    pulledAt: finite(p.pull?.at),
+    solNow: finite(p.chain?.solNow),
+    lpDownPct: lpDown,
+    creatorPools: finite(history?.made),
+    creatorWithdrawn: finite(history?.withdrawn),
+    updatedAt: updatedAt(p),
+  };
+}
+
+// Flagged pools still trading or quiet; with statusAll also pools pulled or emptied in the last 24 h.
+export function flagsPayload(pools, { creators = {}, now = Date.now(), since = null, statusAll = false, mode = 'live', rule = RULE } = {}) {
+  const after = toNum(since);
+  const flags = pools
+    .filter((p) => p && listed(p, now, statusAll))
+    .map((p) => flag(p, creators))
+    .filter((f) => after === null || (f.updatedAt !== null && f.updatedAt >= after))
+    .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || (a.pool < b.pool ? -1 : 1));
+  return { attribution: { ...ATTRIBUTION }, mode, generatedAt: now, rule, flags };
+}
+
+// Two header lines in every mode, so a reader can take every later line as a mint.
+export function flagsText(payload) {
+  const title = payload.mode === 'replay' ? '# Tollbooth skip list. Replay of recorded data. Not live.' : '# Tollbooth skip list.';
+  const lines = [
+    `${title} Data by Coingecko API (https://www.coingecko.com/en/api). Read on Solana. Not advice.`,
+    `# generated ${new Date(payload.generatedAt).toISOString()}`,
+  ];
+  const mints = new Set();
+  for (const f of payload.flags || []) {
+    if (typeof f.mint === 'string' && MINT.test(f.mint) && f.mint !== WSOL) mints.add(f.mint);
+  }
+  return [...lines, ...mints].map((l) => `${l}\n`).join('');
+}
