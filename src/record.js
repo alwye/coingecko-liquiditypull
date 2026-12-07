@@ -1,5 +1,6 @@
 // The track record: which flags count, Kaplan-Meier from the flag, the summary and the CSV. Pure.
 import { firstScanAt } from './migrate.js';
+import { historyFromCreation } from './chain.js';
 
 const MIN = 60_000;
 const WINDOW_MIN = 30;
@@ -108,9 +109,10 @@ function signers(pools) {
   };
 }
 
-// Adds signed without the creator, over pools whose LP-mint history was read.
+// Adds signed without the creator, over pools whose LP-mint history was read from their creation. A pool
+// adopted live is read from its flag on, so its adds before the flag were never seen: not counted here.
 function outsideAdds(pools) {
-  const read = pools.filter((p) => p.chain?.lastSig);
+  const read = pools.filter(historyFromCreation);
   const adds = read.flatMap((p) => p.liq || []).filter((e) => e.kind === 'add' && e.byCreator === false);
   return { poolsRead: read.length, adds: adds.length };
 }

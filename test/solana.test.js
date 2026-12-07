@@ -121,6 +121,49 @@ test('HTTP 429 is retried after 1, 2 and 4 s; retries: 0 makes one request; erro
   assert.equal(bg.lastErrorAt, seen.at(-1).t);
 });
 
+test('a call backing off after a 429 frees its lane: the 10 s watch read starts at once, and the call retries on time', LIMIT, async () => {
+  const clock = fakeClock();
+  const { fetch, seen } = fakeFetch(clock, (method, n) => (method === 'getTransaction' && n === 1 ? new Response('Too many requests', { status: 429 }) : { result: method }));
+  const { rpc } = make(clock, fetch);
+  const tx = rpc('getTransaction', ['sig'], { lane: 'watch' });
+  await clock.advance(200); // the liquidity read is in its 1 s backoff
+  const asked = clock.now();
+  const read = rpc('getMultipleAccounts', [], { lane: 'watch', first: true });
+  await clock.advance(3000);
+  assert.equal(await read, 'getMultipleAccounts');
+  assert.equal(await tx, 'getTransaction');
+  const start = (m) => seen.filter((s) => s.method === m).map((s) => s.t - T0);
+  assert.ok(start('getMultipleAccounts')[0] - (asked - T0) <= 200, `watch read started ${start('getMultipleAccounts')[0] - (asked - T0)} ms after it was asked`);
+  assert.deepEqual(start('getTransaction'), [0, 1000]);
+});
+
+test('a keyed RPC URL: the user and password go in an Authorization header, and no secret part reaches stats() or an error', LIMIT, async () => {
+  // Made-up credentials in the shapes RPC providers use, and a provider error that quotes the URL.
+  const url = 'http://SECRETUSER-rpc:SECRETPASS-0042@rpc.test/rpc-SECRETPATH-7f3a9c?api-key=SECRETQUERY-55e1d2';
+  const clock = fakeClock();
+  const asked = [];
+  const fetch = async (u, init) => {
+    asked.push({ url: u, auth: init.headers.authorization });
+    const { method } = JSON.parse(init.body);
+    if (method === 'getBalance') throw new TypeError(`fetch failed for ${u}`);
+    return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, error: { code: -32600, message: `Invalid request to ${u} (method ${method})` } }), { status: 200 });
+  };
+  const { rpc, stats } = make(clock, fetch, { url });
+  const errors = [];
+  for (const [method, lane] of [['getMultipleAccounts', 'watch'], ['getAccountInfo', 'check'], ['getBalance', 'bg']]) {
+    const call = rpc(method, [], { lane, retries: 0 }).catch((e) => e);
+    await clock.advance(100);
+    errors.push(await call);
+  }
+  assert.deepEqual(asked.map((a) => a.url), Array(3).fill('http://rpc.test/rpc-SECRETPATH-7f3a9c?api-key=SECRETQUERY-55e1d2'));
+  assert.deepEqual(asked.map((a) => a.auth), Array(3).fill(`Basic ${Buffer.from('SECRETUSER-rpc:SECRETPASS-0042').toString('base64')}`));
+  const out = JSON.stringify([stats(), errors.map((e) => e.message)]);
+  for (const part of ['SECRETUSER', 'SECRETPASS', 'SECRETPATH', 'SECRETQUERY']) assert.equal(out.includes(part), false, part);
+  assert.equal(stats().lanes.watch.lastError, 'rpc getMultipleAccounts: Invalid request to http://rpc.test***?api-key=*** (method getMultipleAccounts)');
+  assert.equal(errors[0].code, -32600);
+  assert.equal(errors[2].network, true);
+});
+
 test('a JSON-RPC error is not retried and carries .code; 5xx and network errors are retried', LIMIT, async () => {
   const clock = fakeClock();
   let n = 0;

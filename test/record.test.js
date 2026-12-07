@@ -25,11 +25,13 @@ const eight = [
   pool('A', 100, pulled(100, 3, { signers: ['W1'], byCreator: true, solOut: 12.5, shape: 'withdraw + sell' })),
   pool('B', 100, pulled(100, 10, { signers: ['W2', 'W1'], byCreator: true })),
   pool('C', 90, pulled(90, 10, { signers: ['W3'], byCreator: false })),
-  pool('D', 12, { chain: { creator: 'W2', lastSig: 's1' }, liq: [{ kind: 'add', byCreator: true }, { kind: 'add', byCreator: false }, { kind: 'remove', byCreator: false }] }),
-  pool('E', 80, { ...pulled(80, 25), chain: { creator: 'W2' }, liq: [{ kind: 'add', byCreator: false }] }),
+  pool('D', 12, { chain: { creator: 'W2', lastSig: 's1', historyFrom: 'creation' }, liq: [{ kind: 'add', byCreator: true }, { kind: 'add', byCreator: false }, { kind: 'remove', byCreator: false }] }),
+  // Adopted live: its LP history is read from the flag on, so its outside adds are not counted.
+  pool('E', 80, { ...pulled(80, 25), chain: { creator: 'W2', lastSig: 's3' }, liq: [{ kind: 'add', byCreator: false, at: NOW - 70 * MIN }] }),
   pool('F', 80, { status: 'stopped', stoppedAt: NOW - 55 * MIN, chain: { creator: 'W3' } }),
   pool('G', 70, { ...pulled(70, 40), walletMade: null, chain: null }),
-  pool('H', 60, { status: 'emptied', emptiedAt: NOW - 5 * MIN, chain: { creator: 'W2' } }),
+  // Read from creation before historyFrom was kept: its history holds the add that made it.
+  pool('H', 60, { status: 'emptied', emptiedAt: NOW - 5 * MIN, chain: { creator: 'W2', lastSig: 's4' }, liq: [{ kind: 'add', byCreator: true, at: NOW - 90 * MIN }] }),
 ];
 // Listed, not counted.
 const left = [
@@ -135,8 +137,8 @@ test('summary on hand-made pools', () => {
   // With the late flag X3 (pulled 1 min in): S = 8/9, 7/9, 5/9, then 5/12 at 25.
   assert.deepEqual(s.withLate, { n: 9, medianMin: 25 });
   assert.deepEqual(s.signers, { pulls: 5, read: 3, byCreator: 2, otherWallet: 1 });
-  // Only D's history was read among counted pools; E's add is not in a read history.
-  assert.deepEqual(s.outsideAdds, { poolsRead: 1, adds: 1 });
+  // D and H were read from their creation; E only from its flag, so its outside add is left out.
+  assert.deepEqual(s.outsideAdds, { poolsRead: 2, adds: 1 });
   assert.deepEqual(s.clusters, { pools: 6, wallets: 2, topWallets: [{ wallet: 'W1', pools: 3 }, { wallet: 'W2', pools: 3 }] });
   const empty = summary([], NOW);
   assert.deepEqual([empty.from, empty.counted.n, empty.km.medianMin, empty.withLate.n], [null, 0, null, 0]);

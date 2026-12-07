@@ -1,0 +1,41 @@
+{
+ "_source": "runs/tollbooth-research-2026-12-06/execution/cache/rpc/187e0a033b0843e16dc0336fbf8913c1aa8b8246.json (getMultipleAccounts, base64, dataSlice 0/0, confirmed, public RPC, 2026-12-06 09:41:22 UTC). Trimmed: 4 of 45 accounts (2 closed), owner and space only.",
+ "params": [
+  [
+   "BTPo69BE6XJdKg6wthiQ4UBXR2KttQdAFdKdsm7vSpzV",
+   "BQmu4visSZiiqNDFBdcUChjL8NfBDdbjJXXXQ1NeWyBp",
+   "BuzCH4f7fLnvnNhaY5JV8ayGs7rcaZkGRRzY1mVn8S1P",
+   "H9KE9q9tViKSKa9bi3ibea5GTRv4cjGzT8ccQHovvdt7"
+  ],
+  {
+   "encoding": "base64",
+   "dataSlice": {
+    "offset": 0,
+    "length": 0
+   },
+   "commitment": "confirmed"
+  }
+ ],
+ "reply": {
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+   "context": {
+    "apiVersion": "4.5.0-rc.1",
+    "slot": 478134801
+   },
+   "value": [
+    null,
+    null,
+    {
+     "owner": "11111111111111111111111111111111",
+     "space": 0
+    },
+    {
+     "owner": "11111111111111111111111111111111",
+     "space": 0
+    }
+   ]
+  }
+ }
+}

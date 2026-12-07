@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Creators, creatorPoolsParams, creatorWithdrewBefore, decodeCreatorPools } from '../src/creators.js';
-import { PUMP_AMM, b58decode } from '../src/solana.js';
+import { PUMP_AMM, b58decode, b58encode } from '../src/solana.js';
 
 const fixture = (name) => JSON.parse(fs.readFileSync(new URL(`./fixtures/creators/${name}`, import.meta.url), 'utf8'));
 const GPA = fixture('gpa-dxxvv4et.json');
@@ -527,4 +527,68 @@ test('stop() empties the queue and waits for the lookup in progress; enqueue is 
   assert.equal(calls.length, 1);
   assert.equal(c.stats().queued, 0);
   assert.equal(c.enqueue(QUEUE[5]), false);
+});
+
+// Queue fillers: only the order of their lookups matters.
+const filler = (n) => Array.from({ length: n }, (_, i) => b58encode(Buffer.alloc(32, i + 1)));
+
+test('a new flag\'s creator is read before 100 wallets queued at start, then the queue goes on in order', LIMIT, async () => {
+  const clock = fakeClock();
+  const { rpc, calls } = fakeRpc(clock);
+  const c = make(clock, rpc);
+  const backlog = filler(100);
+  for (const w of backlog) assert.equal(c.enqueue(w), true);
+  await flush();
+  assert.equal(c.enqueue(DXX, { first: true }), true);
+  assert.equal(c.enqueue(DXX, { first: true }), false); // already first
+  await clock.advance(9_000);
+  const bg = calls.filter((x) => x.lane === 'bg').map((x) => x.wallet);
+  // The lookup in progress and the next one, already waiting its 3 s turn, go first.
+  assert.deepEqual(bg, [backlog[0], backlog[1], DXX, backlog[2]]);
+  assert.equal(c.stats().queued, 97);
+  // A wallet already queued and then flagged moves to the front.
+  assert.equal(c.enqueue(backlog[50], { first: true }), true);
+  await clock.advance(6_000);
+  assert.deepEqual(calls.slice(-2).map((x) => x.wallet), [backlog[3], backlog[50]]);
+  const stopped = c.stop();
+  await clock.advance(3_000); // the lookup waiting its turn ends, and no other starts
+  await stopped;
+});
+
+test('wallets outside the record, read for checks, stay in memory: not saved, the oldest dropped past the cap', LIMIT, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'toll-creators-'));
+  try {
+    const file = path.join(dir, 'creators.json');
+    const clock = fakeClock();
+    const { rpc } = fakeRpc(clock);
+    const record = new Set([DXX]);
+    const c = make(clock, rpc, { file, keep: (w) => record.has(w), passingMax: 3 });
+    const checked = filler(4);
+    for (const w of [DXX, ...checked]) await c.history(w, { lane: 'check' });
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(file, 'utf8'))), [DXX]);
+    assert.deepEqual([...c.entries().keys()], [DXX]);
+    assert.equal(c.get(checked[0]), null); // dropped: the oldest of 4 past a cap of 3
+    assert.equal(c.get(checked[3]).made, 0);
+    // A checked wallet that makes a record pool is saved from then on.
+    record.add(checked[3]);
+    assert.equal(c.enqueue(checked[3]), false); // fresh: not read again
+    c.flush({ force: true });
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(file, 'utf8'))).sort(), [DXX, checked[3]].sort());
+    // On start, entries for wallets outside the record are not loaded.
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), [checked[1]]: { made: 0, withdrawn: 0, readAt: T0 } }));
+    assert.deepEqual([...make(clock, rpc, { file, keep: (w) => record.has(w) }).entries().keys()].sort(), [DXX, checked[3]].sort());
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('checks that run late queue at most 50 wallets at a time', LIMIT, async () => {
+  const clock = fakeClock();
+  const { rpc } = fakeRpc(clock);
+  const c = make(clock, rpc);
+  const many = filler(60);
+  const queued = many.map((w) => c.enqueue(w, { fromCheck: true }));
+  assert.equal(queued.filter(Boolean).length, 50);
+  assert.equal(c.enqueue(DXX), true); // the record's own lookups are not held by that cap
+  await c.stop();
 });

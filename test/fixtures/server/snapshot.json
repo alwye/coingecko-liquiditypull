@@ -1,0 +1,2518 @@
+{
+ "_source": "Built by buildSnapshot (src/replay.js, now 2026-12-06T15:10:00Z, no migrate) from other real fixtures: the 3 pools, creators.json, events.jsonl, newpools/2026-12-06.jsonl and state.json of test/fixtures/replay/datadir, the 14 pools of test/fixtures/check/record.json and the creator counts of test/fixtures/check/creators.json. Values unchanged; MOTES and ACR stay v1 records.",
+ "attribution": {
+  "text": "Data by Coingecko API",
+  "url": "https://www.coingecko.com/en/api"
+ },
+ "meta": {
+  "from": 1796532751327,
+  "to": 1796568868890,
+  "exportedAt": 1796569800000,
+  "version": 1
+ },
+ "pools": [
+  {
+   "pool": "F4VwAx9TpXPnmMLSi9Ktf9wmwQHK7dtkptKqjR3Z3UAo",
+   "name": "MOTES / SOL",
+   "symbol": "MOTES",
+   "baseMint": "QKUy2Qky6Zt4mX4SpiRrkUUwvoWe1BAMJr84Fgb1ZDP",
+   "createdAt": 1796516808000,
+   "flaggedAt": 1796532751327,
+   "reasons": [
+    "traded 8 times its liquidity in 4.4 hours",
+    "518 wallets bought, 23 sold"
+   ],
+   "status": "drained",
+   "lastTradeAt": 1796529151327,
+   "atFlag": {
+    "turnoverDay": 40.66238522819605,
+    "turnoverLastHour": 0,
+    "buyers": 518,
+    "sellers": 23,
+    "tradesPerWallet": 6.121621621621622,
+    "reserveUsd": 131634.2009,
+    "liquidityUsd": 0.005698796079060014,
+    "solSideUsd": 2.361637293834755e-7,
+    "ageHours": 4.428701944444445
+   },
+   "rates": {
+    "lpBps": 25,
+    "protocolBps": 5,
+    "creatorBps": 0,
+    "tier": "flat"
+   },
+   "volume": {
+    "lifeUsd": 987703.978161146,
+    "exact": true
+   },
+   "last": {
+    "at": 1796532751327,
+    "reserveUsd": 131634.2009,
+    "liquidityUsd": 0.005698796079060014,
+    "solSideUsd": 2.361637293834755e-7,
+    "solOnChain": false,
+    "quotePriceUsd": 57.43342512731872,
+    "volH1": 0,
+    "volH24": 987703.978161146,
+    "buyers24h": 518,
+    "sellers24h": 23
+   },
+   "chain": {
+    "creator": "GYtYtYTa76kAbNrEEYKdwLxawvkhR7o52xYh1rfU5fXk",
+    "canonical": false,
+    "lpMint": "C4pvyFJPxAijWqAMZqeaKjGPFRFs2v5i9s3nFjA8E93U",
+    "solVault": "4vddWLeGZW94kDdsXQmizSZzN917an4yWo1C3jpBPmse",
+    "coinCreator": "11111111111111111111111111111111",
+    "lpSupply": 100,
+    "sol": null
+   },
+   "series": [
+    [
+     1796532751000,
+     0,
+     0.0000686292,
+     987704
+    ]
+   ],
+   "seenDrained": true,
+   "drain": {
+    "at": 1796517809000,
+    "tx": "46kJ87nZCadpCqEdpQc87eV9qxb1TRztcM8HfjWQo6dvbZqPNdSDbVbKJzj1cgURu2GdAcURermaB5EiGzWnLuTr",
+    "how": "pulled"
+   }
+  },
+  {
+   "pool": "CCB9Ae2DNULXg3LoQrqmLwZ6Zu1YCK2z3NyYAPgERYWF",
+   "name": "Democat / SOL",
+   "symbol": "Democat",
+   "baseMint": "Ftq7RZMxYdQ2Bj6pQgJHrb9f8rkmqTF3gJQ17EmQgA6t",
+   "createdAt": 1796535061000,
+   "flaggedAt": 1796536051106,
+   "reasons": [
+    "traded 2 times its liquidity in 17 minutes",
+    "2,054 wallets bought, 40 sold"
+   ],
+   "ruleVersion": 1,
+   "walletMade": true,
+   "lpBurned": false,
+   "coldStart": false,
+   "seenEmpty": false,
+   "status": "pulled",
+   "emptiedAt": null,
+   "stoppedAt": null,
+   "lastTradeAt": 1796536164696,
+   "atFlag": {
+    "turnoverDay": 39.062144612163785,
+    "turnoverLastHour": 39.062144612163785,
+    "buyers": 2054,
+    "sellers": 40,
+    "tradesPerWallet": 1.269941634241245,
+    "reserveUsd": 25219.7484,
+    "liquidityUsd": 25219.748400000884,
+    "solSideUsd": 12738.60707162428,
+    "ageHours": 0.27502944444444444
+   },
+   "last": {
+    "at": 1796536466945,
+    "reserveUsd": 0.000390964705,
+    "liquidityUsd": 0.00039096470500091034,
+    "solSideUsd": 5.8812361839279846e-8,
+    "solOnChain": true,
+    "quotePriceUsd": 58.812361839279845,
+    "volH1": 57385.0689584024,
+    "volH24": 57385.0689584024,
+    "buyers24h": 2059,
+    "sellers24h": 48
+   },
+   "chain": {
+    "creator": "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS",
+    "canonical": false,
+    "lpMint": "57GjkXPo5oyFoppmwPQCfFPmHZnVp8GXGVaZuP6k295p",
+    "solVault": "FaPwuD1AdiRntT79zEnVqwo7vUERmghSQd6RaxmGdUrT",
+    "solIsBase": null,
+    "coinCreator": "11111111111111111111111111111111",
+    "lpSupplyAtFlag": 12884098726625,
+    "lpSupplyNow": null,
+    "solAtFlag": 216.922699536,
+    "peakSol": 216.922699536,
+    "solNow": null,
+    "solAt": null,
+    "lastSig": null
+   },
+   "liq": [],
+   "pull": {
+    "at": 1796536399000,
+    "seenAt": null,
+    "sig": "2EBtDEbQHcQoRjP5PMRmPTXvayXEAGN8evZUc4Mn8kCfeQLgotu5ifbUQGZy1EpGipHS5YdQSPnVYkPZ7JZ4kfRL",
+    "signers": null,
+    "feePayer": null,
+    "byCreator": null,
+    "solOut": null,
+    "shape": null,
+    "source": "v1",
+    "followUps": []
+   },
+   "sol": []
+  },
+  {
+   "pool": "CEirCDSktbqoNDaZcX7ERqVJqUZzNP1LPT1chBtKWeUY",
+   "name": "Jesus / SOL",
+   "symbol": "Jesus",
+   "baseMint": "3CWHCbTn6YWP3Hw2dkP661RkmiYSPuXkjwnXLm3Wpump",
+   "createdAt": 1796533255000,
+   "flaggedAt": 1796537154867,
+   "reasons": [
+    "traded 2.4 times its liquidity in 65 minutes",
+    "68 trades per wallet"
+   ],
+   "ruleVersion": 1,
+   "walletMade": false,
+   "lpBurned": true,
+   "coldStart": false,
+   "seenEmpty": false,
+   "status": "emptied",
+   "emptiedAt": 1796537306593,
+   "stoppedAt": null,
+   "lastTradeAt": 1796537154867,
+   "atFlag": {
+    "turnoverDay": 52.07771720614537,
+    "turnoverLastHour": 52.38190388341076,
+    "buyers": 363,
+    "sellers": 357,
+    "tradesPerWallet": 67.69533169533169,
+    "reserveUsd": 20805.9343,
+    "liquidityUsd": 20805.934300000008,
+    "solSideUsd": 10268.839160990037,
+    "ageHours": 1.083296388888889
+   },
+   "last": {
+    "at": 1796537458318,
+    "reserveUsd": 1252.7638,
+    "liquidityUsd": 1252.7638000029385,
+    "solSideUsd": 107.4573367956354,
+    "solOnChain": true,
+    "quotePriceUsd": 58.90591007098027,
+    "volH1": 55140.4554665421,
+    "volH24": 60323.4022745757,
+    "buyers24h": 391,
+    "sellers24h": 1351
+   },
+   "chain": {
+    "creator": "8G7t7DhNPVGhKbAErsLzZmdTqp9FaD1LjQvjzZLcsEzK",
+    "canonical": true,
+    "lpMint": "E1DJzd81fsaWER1xNTM7zB8rj8M8X8EkRTZFc9f9s5VU",
+    "solVault": "GqvjYYnM5YPMMRSYRn2oEgqxzVHNh5HmzUJ5bRTQbLq6",
+    "solIsBase": null,
+    "coinCreator": "6HnQMGTz3kyHdGmzmLKeQ4JewyHotyhTks26aTjk2SgZ",
+    "lpSupplyAtFlag": 0,
+    "lpSupplyNow": null,
+    "solAtFlag": 174.161861675,
+    "peakSol": 174.161861675,
+    "solNow": null,
+    "solAt": null,
+    "lastSig": null
+   },
+   "liq": [],
+   "pull": null,
+   "sol": []
+  },
+  {
+   "pool": "Ci7WtcoDBL4NBksn5UBHErPS8bQ9XG8Vc1J89PEp772d",
+   "name": "Democat / SOL",
+   "symbol": "Democat",
+   "baseMint": "412iCF3zyFTtBMXcMY61jKGJCxKK5JKVSeNRcAW73w15",
+   "createdAt": 1796536430000,
+   "flaggedAt": 1796537154867,
+   "reasons": [
+    "traded 1.1 times its liquidity in 12 minutes",
+    "1,599 wallets bought, 33 sold"
+   ],
+   "ruleVersion": 1,
+   "walletMade": true,
+   "lpBurned": false,
+   "coldStart": false,
+   "seenEmpty": false,
+   "status": "pulled",
+   "emptiedAt": null,
+   "stoppedAt": null,
+   "lastTradeAt": 1796540174969,
+   "atFlag": {
+    "turnoverDay": 26.986642438174908,
+    "turnoverLastHour": 26.986642438174908,
+    "buyers": 1599,
+    "sellers": 33,
+    "tradesPerWallet": 1.2492192379762648,
+    "reserveUsd": 27545.6474,
+    "liquidityUsd": 27640.8879722181,
+    "solSideUsd": 13429.531341202986,
+    "ageHours": 0.20135194444444443
+   },
+   "last": {
+    "at": 1796540478582,
+    "reserveUsd": 4.155140363e-7,
+    "liquidityUsd": 4.1551403632817854e-7,
+    "solSideUsd": 0.001172209666236717,
+    "solOnChain": true,
+    "quotePriceUsd": 58.607552934189144,
+    "volH1": 159480.235729836,
+    "volH24": 176330.563522365,
+    "buyers24h": 2067,
+    "sellers24h": 58
+   },
+   "chain": {
+    "creator": "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS",
+    "canonical": false,
+    "lpMint": "8bnmfqABPqejVjrsRo5zDJXkLRcdp5ReRkqciid9pwMS",
+    "solVault": "FvVRaaekFZzwVwATKcpbgUtZpAonpkDyv9Mit11eU5VF",
+    "solIsBase": null,
+    "coinCreator": "11111111111111111111111111111111",
+    "lpSupplyAtFlag": 12884098726625,
+    "lpSupplyNow": null,
+    "solAtFlag": 227.767924216,
+    "peakSol": 227.767924216,
+    "solNow": null,
+    "solAt": null,
+    "lastSig": null
+   },
+   "liq": [],
+   "pull": {
+    "at": 1796540381000,
+    "seenAt": null,
+    "sig": "2qJuviS9iCV7z5fknLnn4TYAAHRjNNCZHYCff87xVyAkFPz1jg7NjGDvSqTY1f8oEQ78tJsyjmrXzA1qqLo7rNt1",
+    "signers": null,
+    "feePayer": null,
+    "byCreator": null,
+    "solOut": null,
+    "shape": null,
+    "source": "v1",
+    "followUps": []
+   },
+   "sol": []
+  },
+  {
+   "pool": "Bywcccq9PohFwXKhneHQWydiTQ9Z8q7XFJFBMufbtwWZ",
+   "name": "Democat / SOL",
+   "symbol": "Democat",
+   "baseMint": "26zCuLg2mtexsm9246fWDmU343kePpjTW9N1wvWpHCC4",
+   "createdAt": 1796540407000,
+   "flaggedAt": 1796541384166,
+   "reasons": [
+    "traded 1.5 times its liquidity in 16 minutes",
+    "2,061 wallets bought, 50 sold"
+   ],
+   "ruleVersion": 1,
+   "walletMade": true,
+   "lpBurned": false,
+   "coldStart": false,
+   "seenEmpty": false,
+   "status": "pulled",
+   "emptiedAt": null,
+   "stoppedAt": null,
+   "lastTradeAt": 1796541687648,
+   "atFlag": {
+    "turnoverDay": 35.37826987238856,
+    "turnoverLastHour": 35.37826987238856,
+    "buyers": 2061,
+    "sellers": 50,
+    "tradesPerWallet": 1.2641783809985458,
+    "reserveUsd": 28395.9522,
+    "liquidityUsd": 28395.952199999985,
+    "solSideUsd": 14436.188921506753,
+    "ageHours": 0.271435
+   },
+   "last": {
+    "at": 1796541988292,
+    "reserveUsd": 0.000001243521135,
+    "liquidityUsd": 0.0000012435211347344837,
+    "solSideUsd": 5.87227413686948e-8,
+    "solOnChain": true,
+    "quotePriceUsd": 58.7227413686948,
+    "volH1": 62361.4740575677,
+    "volH24": 62361.4740575677,
+    "buyers24h": 2062,
+    "sellers24h": 52
+   },
+   "chain": {
+    "creator": "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS",
+    "canonical": false,
+    "lpMint": "8zEWKm5Esotd3QmUGt88i2d5U51F7DJvnVf8zSMoX1R",
+    "solVault": "8YjG6YdBK4xcetRm9f2mkuyp3a5fsAU8L4SMH4tY4kfZ",
+    "solIsBase": null,
+    "coinCreator": "11111111111111111111111111111111",
+    "lpSupplyAtFlag": 12884098726625,
+    "lpSupplyNow": null,
+    "solAtFlag": 245.597531914,
+    "peakSol": 245.597531914,
+    "solNow": null,
+    "solAt": null,
+    "lastSig": null
+   },
+   "liq": [],
+   "pull": {
+    "at": 1796541802000,
+    "seenAt": null,
+    "sig": "3KfS9ZfjSSEgqJ3ymwk4DMeArjUGojXnh4n5cizKQ87vqERQbhzgjhDdQbn3M8yajSkZawvQ5z4z74unPmjiTYWv",
+    "signers": null,
+    "feePayer": null,
+    "byCreator": null,
+    "solOut": null,
+    "shape": null,
+    "source": "v1",
+    "followUps": []
+   },
+   "sol": []
+  },
+  {
+   "pool": "5CPa3ofuxoLMcpu4dTWksdygoKkeEcUFttkyP4Ge9eXa",
+   "name": "Democat / SOL",
+   "symbol": "Democat",
+   "baseMint": "CfD2x4F4eidus84aNaHQek8tJHyZwEJPeZeXVQV6ghFb",
+   "createdAt": 1796541832000,
+   "flaggedAt": 1796542592458,
+   "reasons": [
+    "traded 1.4 times its liquidity in 13 minutes",
+    "1,661 wallets bought, 46 sold"
+   ],
+   "ruleVersion": 1,
+   "walletMade": true,
+   "lpBurned": false,
+   "coldStart": false,
+   "seenEmpty": false,
+   "status": "pulled",
+   "emptiedAt": null,
+   "stoppedAt": null,
+   "lastTradeAt": 1796547425657,
+   "atFlag": {
+    "turnoverDay": 32.429637788181886,
+    "turnoverLastHour": 32.429637788181886,
+    "buyers": 1661,
+    "sellers": 46,
+    "tradesPerWallet": 1.256317689530686,
+    "reserveUsd": 25118.7739,
+    "liquidityUsd": 25118.773900000007,
+    "solSideUsd": 12855.038805697166,
+    "ageHours": 0.21123833333333333
+   },
+   "last": {
+    "at": 1796547728729,
+    "reserveUsd": 0.000143615737153855,
+    "liquidityUsd": 0.00014361573715385498,
+    "solSideUsd": 5.9019496085517015e-8,
+    "solOnChain": true,
+    "quotePriceUsd": 59.01949608551701,
+    "volH1": 162283.702417584,
+    "volH24": 261260.449420321,
+    "buyers24h": 2066,
+    "sellers24h": 59
+   },
+   "chain": {
+    "creator": "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS",
+    "canonical": false,
+    "lpMint": "8hdrpEKBtUqjnBZGd8tWXFgrwDgYaQpuNq7mgiNuNWeg",
+    "solVault": "HM4KmWmqzomYXiiW71GeNBsvLJCQNPqY18y1KimCP8Ur",
+    "solIsBase": null,
+    "coinCreator": "11111111111111111111111111111111",
+    "lpSupplyAtFlag": 12884098726625,
+    "lpSupplyNow": null,
+    "solAtFlag": 217.956247104,
+    "peakSol": 217.956247104,
+    "solNow": null,
+    "solAt": null,
+    "lastSig": null
+   },
+   "liq": [],
+   "pull": {
+    "at": 1796547567000,
+    "seenAt": null,
+    "sig": "2BrJdbHwkEUsmZjm8DyGceFXgKKejayxGipMoGH1ZGrM9bixQE8Wog2QQuZjqnqT8JsPYJAfTerLQ3RVerUQc3Aq",
+    "signers": null,
+    "feePayer": null,
+    "byCreator": null,
+    "solOut": null,
+    "shape": null,
+    "source": "v1",
+    "followUps": []
+   },
+   "sol": []
+  },
+  {
+   "pool": "3dvmmRisn6sz87nYrxqqNUKbrHSC1XuSkNzxy4LsQAQH",
+   "name": "G20USA / SOL",
+   "symbol": "G20USA",
+   "baseMint": "APQDEUzof5YRzH5xso2jppWVAs9yWYNkYn6T7C4FmkV7",
+   "createdAt": 1796548447000,
+   "flaggedAt": 1796549237388,
+   "reasons": [
+    "traded 1.4 times its liquidity in 13 minutes",
+    "1,819 wallets bought, 58 sold"
+   ],
+   "ruleVersion": 1,
+   "walletMade": true,
+   "lpBurned": false,
+   "coldStart": false,
+   "seenEmpty": false,
+   "status": "pulled",
+   "emptiedAt": null,
+   "stoppedAt": null,
+   "lastTradeAt": 1796551955087,
+   "atFlag": {
+    "turnoverDay": 32.92475530519789,
+    "turnoverLastHour": 32.92475530519789,
+    "buyers": 1819,
+    "sellers": 58,
+    "tradesPerWallet": 1.241625480505217,
+    "reserveUsd": 24523.0533,
+    "liquidityUsd": 24523.05329999999,
+    "solSideUsd": 12040.815232875922,
+    "ageHours": 0.21955222222222223
+   },
+   "last": {
+    "at": 1796552255761,
+    "reserveUsd": 0.006,
+    "liquidityUsd": 2.0966615088419824,
+    "solSideUsd": 0.0011926803157553503,
+    "solOnChain": true,
+    "quotePriceUsd": 59.631034236055704,
+    "volH1": 161678.983713138,
+    "volH24": 163797.750530513,
+    "buyers24h": 2073,
+    "sellers24h": 63
+   },
+   "chain": {
+    "creator": "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS",
+    "canonical": false,
+    "lpMint": "FEZm3UCJz9f6E1tbNEewDrVKzmA3tHcsvCy9eC6ATcSZ",
+    "solVault": "ogWi57UNpdPWhDua5A2c3NPGVaG9odZGarLbBgymFL5",
+    "solIsBase": null,
+    "coinCreator": "11111111111111111111111111111111",
+    "lpSupplyAtFlag": 12884098726625,
+    "lpSupplyNow": null,
+    "solAtFlag": 204.173134588,
+    "peakSol": 204.173134588,
+    "solNow": null,
+    "solAt": null,
+    "lastSig": null
+   },
+   "liq": [],
+   "pull": {
+    "at": 1796552067000,
+    "seenAt": null,
+    "sig": "3CooUZGEHzB3qSGrHbQoTmy67uTNrhMu1a1YQZydyy2WvHDx3KiqaRxLsRsuKEZpGojBUtMMzib34zciuw3w3Dkf",
+    "signers": null,
+    "feePayer": null,
+    "byCreator": null,
+    "solOut": null,
+    "shape": null,
+    "source": "v1",
+    "followUps": []
+   },
+   "sol": []
+  },
+  {
+   "pool": "2dQNbQj7HnjEJNCRvMcF66iyTbmr6yU6MfofXmaBVrw2",
+   "name": "クマ / SOL",
+   "symbol": "クマ",
+   "baseMint": "HAw2FEpWLreGTZV3EZ7JvCouienZvSbo7XZPVFoce8e",
+   "createdAt": 1796551734000,
+   "flaggedAt": 1796552860440,
+   "reasons": [
+    "traded 15 times its liquidity in 19 minutes",
+    "529 wallets bought, 24 sold"
+   ],
+   "ruleVersion": 1,
+   "walletMade": true,
+   "lpBurned": false,
+   "coldStart": false,
+   "seenEmpty": false,
+   "status": "pulled",
+   "emptiedAt": null,
+   "stoppedAt": null,
+   "lastTradeAt": 1796556185094,
+   "atFlag": {
+    "turnoverDay": 349.65185394269986,
+    "turnoverLastHour": 349.65185394269986,
+    "buyers": 529,
+    "sellers": 24,
+    "tradesPerWallet": 5.954631379962192,
+    "reserveUsd": 78648.9921,
+    "liquidityUsd": 78648.9920999997,
+    "solSideUsd": 39134.79412467028,
+    "ageHours": 0.3129
+   },
+   "rates": {
+    "lpBps": 25,
+    "protocolBps": 5,
+    "creatorBps": 0,
+    "tier": "flat"
+   },
+   "volume": {
+    "lifeUsd": 5162760.7926467,
+    "exact": true
+   },
+   "last": {
+    "at": 1796556485510,
+    "reserveUsd": 8.182893368e-8,
+    "liquidityUsd": 8.182893369986341e-8,
+    "solSideUsd": 6.005021479882532e-8,
+    "solOnChain": true,
+    "quotePriceUsd": 60.05021479882531,
+    "volH1": 4181214.57054597,
+    "volH24": 5162760.7926467,
+    "buyers24h": 2009,
+    "sellers24h": 24
+   },
+   "chain": {
+    "creator": "D9VrdH5hA2beXEpai9yADSw6QSFB4DxpyEB6MUEVGVUJ",
+    "canonical": false,
+    "lpMint": "D9zsvbPh3dV2yFGwXDvFeBW6nUf8eCVYaYPx3pvUyo3u",
+    "solVault": "BcQfV9iA3UDyXiRdrA4zeEfQ7mWjsUEBhJSa81opqqn7",
+    "solIsBase": null,
+    "coinCreator": "11111111111111111111111111111111",
+    "lpSupplyAtFlag": 232883747822713,
+    "lpSupplyNow": 0,
+    "solAtFlag": 652.743731924,
+    "peakSol": 840.97079177,
+    "solNow": 1e-9,
+    "solAt": 1796556230866,
+    "lastSig": "26GQ2hPvxabhrgzGR6dc9Yc9yXcoSDCZXdnt3use5i2DVSgv5XNvxBJLggokDFNq4dZ4qjCKX2c6cPD1xoFkCLdG"
+   },
+   "liq": [
+    {
+     "sig": "26GQ2hPvxabhrgzGR6dc9Yc9yXcoSDCZXdnt3use5i2DVSgv5XNvxBJLggokDFNq4dZ4qjCKX2c6cPD1xoFkCLdG",
+     "at": 1796556230000,
+     "seenAt": 1796556230866,
+     "kind": "remove",
+     "signers": [
+      "D9VrdH5hA2beXEpai9yADSw6QSFB4DxpyEB6MUEVGVUJ"
+     ],
+     "feePayer": "D9VrdH5hA2beXEpai9yADSw6QSFB4DxpyEB6MUEVGVUJ",
+     "byCreator": true,
+     "lpDelta": -232883747822713,
+     "lpShare": 1,
+     "solBefore": 840.97079177,
+     "solAfter": 1e-9,
+     "solOut": 840.970791769,
+     "sellInTx": false
+    }
+   ],
+   "pull": {
+    "at": 1796556230000,
+    "seenAt": 1796556230866,
+    "sig": "26GQ2hPvxabhrgzGR6dc9Yc9yXcoSDCZXdnt3use5i2DVSgv5XNvxBJLggokDFNq4dZ4qjCKX2c6cPD1xoFkCLdG",
+    "signers": [
+     "D9VrdH5hA2beXEpai9yADSw6QSFB4DxpyEB6MUEVGVUJ"
+    ],
+    "feePayer": "D9VrdH5hA2beXEpai9yADSw6QSFB4DxpyEB6MUEVGVUJ",
+    "byCreator": true,
+    "solOut": 840.970791769,
+    "shape": "withdraw",
+    "source": "chain",
+    "followUps": []
+   },
+   "sol": [
+    [
+     1796555930000,
+     824.377
+    ],
+    [
+     1796555931000,
+     824.555
+    ],
+    [
+     1796555931000,
+     824.566
+    ],
+    [
+     1796555932000,
+     824.576
+    ],
+    [
+     1796555932000,
+     824.586
+    ],
+    [
+     1796555933000,
+     824.606
+    ],
+    [
+     1796555934000,
+     824.626
+    ],
+    [
+     1796555935000,
+     824.779
+    ],
+    [
+     1796555935000,
+     824.79
+    ],
+    [
+     1796555937000,
+     824.8
+    ],
+    [
+     1796555937000,
+     824.81
+    ],
+    [
+     1796555938000,
+     824.82
+    ],
+    [
+     1796555938000,
+     824.83
+    ],
+    [
+     1796555939000,
+     825.033
+    ],
+    [
+     1796555939000,
+     825.043
+    ],
+    [
+     1796555940000,
+     825.053
+    ],
+    [
+     1796555941000,
+     825.064
+    ],
+    [
+     1796555941000,
+     825.064
+    ],
+    [
+     1796555941000,
+     825.074
+    ],
+    [
+     1796555943000,
+     825.274
+    ],
+    [
+     1796555943000,
+     825.285
+    ],
+    [
+     1796555944000,
+     825.295
+    ],
+    [
+     1796555945000,
+     825.305
+    ],
+    [
+     1796555946000,
+     825.315
+    ],
+    [
+     1796555946000,
+     825.325
+    ],
+    [
+     1796555946000,
+     825.52
+    ],
+    [
+     1796555947000,
+     825.54
+    ],
+    [
+     1796555949000,
+     825.56
+    ],
+    [
+     1796555949000,
+     825.57
+    ],
+    [
+     1796555950000,
+     825.58
+    ],
+    [
+     1796555950000,
+     825.785
+    ],
+    [
+     1796555951000,
+     825.795
+    ],
+    [
+     1796555952000,
+     825.796
+    ],
+    [
+     1796555952000,
+     825.806
+    ],
+    [
+     1796555952000,
+     825.816
+    ],
+    [
+     1796555953000,
+     825.826
+    ],
+    [
+     1796555954000,
+     825.856
+    ],
+    [
+     1796555955000,
+     826.039
+    ],
+    [
+     1796555955000,
+     826.039
+    ],
+    [
+     1796555956000,
+     826.049
+    ],
+    [
+     1796555957000,
+     826.059
+    ],
+    [
+     1796555957000,
+     826.06
+    ],
+    [
+     1796555958000,
+     826.07
+    ],
+    [
+     1796555958000,
+     826.08
+    ],
+    [
+     1796555959000,
+     826.245
+    ],
+    [
+     1796555960000,
+     826.245
+    ],
+    [
+     1796555960000,
+     826.265
+    ],
+    [
+     1796555961000,
+     826.275
+    ],
+    [
+     1796555962000,
+     826.286
+    ],
+    [
+     1796555962000,
+     826.296
+    ],
+    [
+     1796555963000,
+     826.497
+    ],
+    [
+     1796555963000,
+     826.507
+    ],
+    [
+     1796555964000,
+     826.517
+    ],
+    [
+     1796555964000,
+     826.527
+    ],
+    [
+     1796555965000,
+     826.537
+    ],
+    [
+     1796555966000,
+     826.548
+    ],
+    [
+     1796555966000,
+     826.558
+    ],
+    [
+     1796555966000,
+     826.568
+    ],
+    [
+     1796555967000,
+     826.578
+    ],
+    [
+     1796555967000,
+     826.78
+    ],
+    [
+     1796555968000,
+     826.781
+    ],
+    [
+     1796555968000,
+     826.801
+    ],
+    [
+     1796555969000,
+     826.811
+    ],
+    [
+     1796555970000,
+     826.821
+    ],
+    [
+     1796555970000,
+     826.831
+    ],
+    [
+     1796555972000,
+     827.004
+    ],
+    [
+     1796555972000,
+     827.024
+    ],
+    [
+     1796555973000,
+     827.034
+    ],
+    [
+     1796555973000,
+     827.044
+    ],
+    [
+     1796555974000,
+     827.045
+    ],
+    [
+     1796555974000,
+     827.055
+    ],
+    [
+     1796555975000,
+     827.231
+    ],
+    [
+     1796555976000,
+     827.232
+    ],
+    [
+     1796555976000,
+     827.242
+    ],
+    [
+     1796555978000,
+     827.252
+    ],
+    [
+     1796555979000,
+     827.457
+    ],
+    [
+     1796555980000,
+     827.467
+    ],
+    [
+     1796555980000,
+     827.477
+    ],
+    [
+     1796555981000,
+     827.497
+    ],
+    [
+     1796555982000,
+     827.507
+    ],
+    [
+     1796555983000,
+     827.693
+    ],
+    [
+     1796555983000,
+     827.713
+    ],
+    [
+     1796555984000,
+     827.723
+    ],
+    [
+     1796555984000,
+     827.733
+    ],
+    [
+     1796555985000,
+     827.743
+    ],
+    [
+     1796555987000,
+     827.929
+    ],
+    [
+     1796555989000,
+     827.949
+    ],
+    [
+     1796555989000,
+     827.969
+    ],
+    [
+     1796555991000,
+     828.139
+    ],
+    [
+     1796555992000,
+     828.149
+    ],
+    [
+     1796555993000,
+     828.159
+    ],
+    [
+     1796555993000,
+     828.169
+    ],
+    [
+     1796555993000,
+     828.179
+    ],
+    [
+     1796555995000,
+     828.366
+    ],
+    [
+     1796555996000,
+     828.376
+    ],
+    [
+     1796555999000,
+     828.573
+    ],
+    [
+     1796556000000,
+     828.593
+    ],
+    [
+     1796556000000,
+     828.603
+    ],
+    [
+     1796556001000,
+     828.613
+    ],
+    [
+     1796556002000,
+     828.623
+    ],
+    [
+     1796556002000,
+     828.633
+    ],
+    [
+     1796556003000,
+     828.816
+    ],
+    [
+     1796556004000,
+     828.826
+    ],
+    [
+     1796556004000,
+     828.836
+    ],
+    [
+     1796556005000,
+     828.846
+    ],
+    [
+     1796556005000,
+     828.866
+    ],
+    [
+     1796556006000,
+     828.876
+    ],
+    [
+     1796556007000,
+     828.896
+    ],
+    [
+     1796556007000,
+     829.068
+    ],
+    [
+     1796556008000,
+     829.088
+    ],
+    [
+     1796556009000,
+     829.098
+    ],
+    [
+     1796556009000,
+     829.108
+    ],
+    [
+     1796556010000,
+     829.128
+    ],
+    [
+     1796556011000,
+     829.138
+    ],
+    [
+     1796556011000,
+     829.328
+    ],
+    [
+     1796556012000,
+     829.348
+    ],
+    [
+     1796556013000,
+     829.368
+    ],
+    [
+     1796556014000,
+     829.378
+    ],
+    [
+     1796556014000,
+     829.388
+    ],
+    [
+     1796556015000,
+     829.398
+    ],
+    [
+     1796556015000,
+     829.408
+    ],
+    [
+     1796556015000,
+     829.59
+    ],
+    [
+     1796556016000,
+     829.6
+    ],
+    [
+     1796556017000,
+     829.61
+    ],
+    [
+     1796556018000,
+     829.62
+    ],
+    [
+     1796556021000,
+     829.837
+    ],
+    [
+     1796556022000,
+     829.847
+    ],
+    [
+     1796556024000,
+     830.035
+    ],
+    [
+     1796556024000,
+     830.055
+    ],
+    [
+     1796556025000,
+     830.075
+    ],
+    [
+     1796556026000,
+     830.085
+    ],
+    [
+     1796556027000,
+     830.289
+    ],
+    [
+     1796556028000,
+     830.299
+    ],
+    [
+     1796556029000,
+     830.319
+    ],
+    [
+     1796556030000,
+     830.339
+    ],
+    [
+     1796556032000,
+     830.558
+    ],
+    [
+     1796556034000,
+     830.568
+    ],
+    [
+     1796556035000,
+     830.762
+    ],
+    [
+     1796556036000,
+     830.772
+    ],
+    [
+     1796556036000,
+     830.792
+    ],
+    [
+     1796556037000,
+     830.812
+    ],
+    [
+     1796556039000,
+     830.822
+    ],
+    [
+     1796556039000,
+     831.011
+    ],
+    [
+     1796556040000,
+     831.021
+    ],
+    [
+     1796556040000,
+     831.031
+    ],
+    [
+     1796556041000,
+     831.061
+    ],
+    [
+     1796556042000,
+     831.071
+    ],
+    [
+     1796556043000,
+     831.263
+    ],
+    [
+     1796556045000,
+     831.273
+    ],
+    [
+     1796556045000,
+     831.283
+    ],
+    [
+     1796556046000,
+     831.293
+    ],
+    [
+     1796556047000,
+     831.313
+    ],
+    [
+     1796556047000,
+     831.495
+    ],
+    [
+     1796556047000,
+     831.505
+    ],
+    [
+     1796556052000,
+     831.737
+    ],
+    [
+     1796556053000,
+     831.757
+    ],
+    [
+     1796556054000,
+     831.777
+    ],
+    [
+     1796556055000,
+     831.797
+    ],
+    [
+     1796556055000,
+     831.988
+    ],
+    [
+     1796556057000,
+     831.998
+    ],
+    [
+     1796556058000,
+     832.018
+    ],
+    [
+     1796556060000,
+     832.169
+    ],
+    [
+     1796556060000,
+     832.179
+    ],
+    [
+     1796556061000,
+     832.199
+    ],
+    [
+     1796556063000,
+     832.42
+    ],
+    [
+     1796556064000,
+     832.43
+    ],
+    [
+     1796556065000,
+     832.44
+    ],
+    [
+     1796556066000,
+     832.46
+    ],
+    [
+     1796556067000,
+     832.47
+    ],
+    [
+     1796556067000,
+     832.48
+    ],
+    [
+     1796556067000,
+     832.671
+    ],
+    [
+     1796556068000,
+     832.691
+    ],
+    [
+     1796556069000,
+     832.701
+    ],
+    [
+     1796556070000,
+     832.711
+    ],
+    [
+     1796556071000,
+     832.927
+    ],
+    [
+     1796556072000,
+     832.937
+    ],
+    [
+     1796556073000,
+     832.947
+    ],
+    [
+     1796556074000,
+     832.957
+    ],
+    [
+     1796556075000,
+     832.967
+    ],
+    [
+     1796556076000,
+     833.122
+    ],
+    [
+     1796556076000,
+     833.142
+    ],
+    [
+     1796556078000,
+     833.152
+    ],
+    [
+     1796556078000,
+     833.162
+    ],
+    [
+     1796556079000,
+     833.172
+    ],
+    [
+     1796556081000,
+     833.372
+    ],
+    [
+     1796556082000,
+     833.392
+    ],
+    [
+     1796556082000,
+     833.402
+    ],
+    [
+     1796556084000,
+     833.595
+    ],
+    [
+     1796556087000,
+     833.615
+    ],
+    [
+     1796556088000,
+     833.791
+    ],
+    [
+     1796556089000,
+     833.801
+    ],
+    [
+     1796556092000,
+     834.015
+    ],
+    [
+     1796556092000,
+     834.025
+    ],
+    [
+     1796556093000,
+     834.035
+    ],
+    [
+     1796556096000,
+     834.196
+    ],
+    [
+     1796556098000,
+     834.216
+    ],
+    [
+     1796556098000,
+     834.226
+    ],
+    [
+     1796556100000,
+     834.423
+    ],
+    [
+     1796556103000,
+     834.443
+    ],
+    [
+     1796556104000,
+     834.604
+    ],
+    [
+     1796556104000,
+     834.614
+    ],
+    [
+     1796556105000,
+     834.624
+    ],
+    [
+     1796556106000,
+     834.634
+    ],
+    [
+     1796556108000,
+     834.832
+    ],
+    [
+     1796556108000,
+     834.852
+    ],
+    [
+     1796556109000,
+     834.862
+    ],
+    [
+     1796556110000,
+     834.872
+    ],
+    [
+     1796556111000,
+     834.882
+    ],
+    [
+     1796556111000,
+     835.076
+    ],
+    [
+     1796556113000,
+     835.096
+    ],
+    [
+     1796556114000,
+     835.106
+    ],
+    [
+     1796556115000,
+     835.116
+    ],
+    [
+     1796556115000,
+     835.316
+    ],
+    [
+     1796556118000,
+     835.336
+    ],
+    [
+     1796556120000,
+     835.505
+    ],
+    [
+     1796556120000,
+     835.515
+    ],
+    [
+     1796556124000,
+     835.69
+    ],
+    [
+     1796556124000,
+     835.7
+    ],
+    [
+     1796556126000,
+     835.71
+    ],
+    [
+     1796556126000,
+     835.72
+    ],
+    [
+     1796556128000,
+     835.899
+    ],
+    [
+     1796556128000,
+     835.919
+    ],
+    [
+     1796556130000,
+     835.929
+    ],
+    [
+     1796556131000,
+     835.939
+    ],
+    [
+     1796556134000,
+     836.113
+    ],
+    [
+     1796556135000,
+     836.123
+    ],
+    [
+     1796556136000,
+     836.329
+    ],
+    [
+     1796556137000,
+     836.339
+    ],
+    [
+     1796556139000,
+     836.359
+    ],
+    [
+     1796556140000,
+     836.538
+    ],
+    [
+     1796556141000,
+     836.548
+    ],
+    [
+     1796556142000,
+     836.558
+    ],
+    [
+     1796556144000,
+     836.721
+    ],
+    [
+     1796556144000,
+     836.741
+    ],
+    [
+     1796556146000,
+     836.761
+    ],
+    [
+     1796556147000,
+     836.771
+    ],
+    [
+     1796556148000,
+     836.936
+    ],
+    [
+     1796556149000,
+     836.956
+    ],
+    [
+     1796556150000,
+     836.966
+    ],
+    [
+     1796556151000,
+     836.976
+    ],
+    [
+     1796556152000,
+     837.158
+    ],
+    [
+     1796556152000,
+     837.168
+    ],
+    [
+     1796556154000,
+     837.188
+    ],
+    [
+     1796556155000,
+     837.198
+    ],
+    [
+     1796556156000,
+     837.372
+    ],
+    [
+     1796556157000,
+     837.382
+    ],
+    [
+     1796556159000,
+     837.402
+    ],
+    [
+     1796556160000,
+     837.561
+    ],
+    [
+     1796556160000,
+     837.571
+    ],
+    [
+     1796556161000,
+     837.581
+    ],
+    [
+     1796556162000,
+     837.591
+    ],
+    [
+     1796556164000,
+     837.79
+    ],
+    [
+     1796556164000,
+     837.81
+    ],
+    [
+     1796556167000,
+     837.83
+    ],
+    [
+     1796556168000,
+     837.997
+    ],
+    [
+     1796556170000,
+     838.017
+    ],
+    [
+     1796556171000,
+     838.027
+    ],
+    [
+     1796556171000,
+     838.037
+    ],
+    [
+     1796556172000,
+     838.198
+    ],
+    [
+     1796556173000,
+     838.208
+    ],
+    [
+     1796556175000,
+     838.228
+    ],
+    [
+     1796556176000,
+     838.405
+    ],
+    [
+     1796556177000,
+     838.415
+    ],
+    [
+     1796556180000,
+     838.634
+    ],
+    [
+     1796556180000,
+     838.644
+    ],
+    [
+     1796556181000,
+     838.654
+    ],
+    [
+     1796556183000,
+     838.664
+    ],
+    [
+     1796556184000,
+     838.868
+    ],
+    [
+     1796556185000,
+     838.888
+    ],
+    [
+     1796556186000,
+     838.898
+    ],
+    [
+     1796556187000,
+     838.908
+    ],
+    [
+     1796556188000,
+     839.099
+    ],
+    [
+     1796556190000,
+     839.119
+    ],
+    [
+     1796556192000,
+     839.32
+    ],
+    [
+     1796556195000,
+     839.34
+    ],
+    [
+     1796556196000,
+     839.54
+    ],
+    [
+     1796556197000,
+     839.55
+    ],
+    [
+     1796556200000,
+     839.739
+    ],
+    [
+     1796556200000,
+     839.759
+    ],
+    [
+     1796556201000,
+     839.769
+    ],
+    [
+     1796556202000,
+     839.779
+    ],
+    [
+     1796556204000,
+     839.789
+    ],
+    [
+     1796556204000,
+     839.981
+    ],
+    [
+     1796556207000,
+     840.011
+    ],
+    [
+     1796556208000,
+     840.021
+    ],
+    [
+     1796556208000,
+     840.171
+    ],
+    [
+     1796556210000,
+     840.191
+    ],
+    [
+     1796556212000,
+     840.201
+    ],
+    [
+     1796556212000,
+     840.351
+    ],
+    [
+     1796556212000,
+     840.361
+    ],
+    [
+     1796556216000,
+     840.381
+    ],
+    [
+     1796556216000,
+     840.55
+    ],
+    [
+     1796556217000,
+     840.56
+    ],
+    [
+     1796556220000,
+     840.735
+    ],
+    [
+     1796556221000,
+     840.755
+    ],
+    [
+     1796556222000,
+     840.765
+    ],
+    [
+     1796556222000,
+     840.775
+    ],
+    [
+     1796556224000,
+     840.785
+    ],
+    [
+     1796556224000,
+     840.971
+    ],
+    [
+     1796556231000,
+     0
+    ]
+   ]
+  },
+  {
+   "pool": "4kvZE46sVsy9Zo5TijS6jBkvWgtvxb6tvxvy4GsYMter",
+   "name": "QAURA / SOL",
+   "symbol": "QAURA",
+   "baseMint": "71YVMnoMZYuQtRkTr88VR6mrmnQPkw3d7z3DREDr4nhV",
+   "createdAt": 1796551479000,
+   "flaggedAt": 1796553465324,
+   "reasons": [
+    "traded 30 times its liquidity in 33 minutes",
+    "408 wallets bought, 17 sold"
+   ],
+   "ruleVersion": 1,
+   "walletMade": true,
+   "lpBurned": false,
+   "coldStart": false,
+   "seenEmpty": false,
+   "status": "pulled",
+   "emptiedAt": null,
+   "stoppedAt": null,
+   "lastTradeAt": 1796554673013,
+   "atFlag": {
+    "turnoverDay": 718.0614918380675,
+    "turnoverLastHour": 718.0614918380675,
+    "buyers": 408,
+    "sellers": 17,
+    "tradesPerWallet": 14.987745098039216,
+    "reserveUsd": 122644.5054,
+    "liquidityUsd": 122644.5054000002,
+    "solSideUsd": 61060.260306823046,
+    "ageHours": 0.5517566666666667
+   },
+   "last": {
+    "at": 1796554975796,
+    "reserveUsd": 0.006,
+    "liquidityUsd": 0.006000000000000002,
+    "solSideUsd": 6.003275812109407e-8,
+    "solOnChain": true,
+    "quotePriceUsd": 60.03275812109407,
+    "volH1": 6419178.62934786,
+    "volH24": 6458911.24848642,
+    "buyers24h": 412,
+    "sellers24h": 17
+   },
+   "chain": {
+    "creator": "JA4sutRBM3edxX5kX6ETkjT8A1DrZhf679Bfk8igdi9w",
+    "canonical": false,
+    "lpMint": "2GXq3tqGg3R4wwoEzSdwg45GTpU7dHSzwjeg4smpbEyZ",
+    "solVault": "BnpR4Fcw76FU8YHGAW8yPc7mfDtgZkMjJGUvwWcLJNxm",
+    "solIsBase": null,
+    "coinCreator": "11111111111111111111111111111111",
+    "lpSupplyAtFlag": 26832815729897,
+    "lpSupplyNow": null,
+    "solAtFlag": 1018.18647339,
+    "peakSol": 1018.18647339,
+    "solNow": null,
+    "solAt": null,
+    "lastSig": null
+   },
+   "liq": [],
+   "pull": {
+    "at": 1796554922000,
+    "seenAt": null,
+    "sig": "6ukwcxjab2iWMnuerr6m2WUBWgKESyVZr6fijuhdPiAryk29MYEy9qZMtvbAb61KK5FnpYaMr6XZtQpZmAYn1x2",
+    "signers": [
+     "JA4sutRBM3edxX5kX6ETkjT8A1DrZhf679Bfk8igdi9w"
+    ],
+    "feePayer": "JA4sutRBM3edxX5kX6ETkjT8A1DrZhf679Bfk8igdi9w",
+    "byCreator": true,
+    "solOut": 1129.078380854,
+    "shape": "withdraw",
+    "source": "chain",
+    "followUps": []
+   },
+   "sol": []
+  },
+  {
+   "pool": "5ou4ZLRDvnY5XyY6Hj8eD46DZbQbi3ToB9miA2tvFUyh",
+   "name": "G20USA / SOL",
+   "symbol": "G20USA",
+   "baseMint": "F7aZRJHDhexcnbYUZFYxh7ZF695tTZczZds4S3RAEMHy",
+   "createdAt": 1796552928000,
+   "flaggedAt": 1796554069623,
+   "reasons": [
+    "traded 2.0 times its liquidity in 19 minutes",
+    "2,060 wallets bought, 57 sold"
+   ],
+   "ruleVersion": 1,
+   "walletMade": true,
+   "lpBurned": false,
+   "coldStart": false,
+   "seenEmpty": false,
+   "status": "pulled",
+   "emptiedAt": null,
+   "stoppedAt": null,
+   "lastTradeAt": 1796556485510,
+   "atFlag": {
+    "turnoverDay": 48.36274414229406,
+    "turnoverLastHour": 48.36274414229406,
+    "buyers": 2060,
+    "sellers": 57,
+    "tradesPerWallet": 1.2985942801745032,
+    "reserveUsd": 23765.8432,
+    "liquidityUsd": 23765.843200000032,
+    "solSideUsd": 11992.086890620763,
+    "ageHours": 0.3171175
+   },
+   "last": {
+    "at": 1796556789225,
+    "reserveUsd": 0.006,
+    "liquidityUsd": 0.005999999999740127,
+    "solSideUsd": 6.030440899633678e-8,
+    "solOnChain": true,
+    "quotePriceUsd": 60.30440899633677,
+    "volH1": 152051.72031968,
+    "volH24": 169156.341507889,
+    "buyers24h": 2064,
+    "sellers24h": 62
+   },
+   "chain": {
+    "creator": "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS",
+    "canonical": false,
+    "lpMint": "95S8Ru1DEZQyw2FBeBSHLnrKT3RjFLR2xnwpjU3mjivY",
+    "solVault": "8AbQbpE9Hf716ZH6MUxVgaMsEyoKDPkSiq9FWZJLXkHu",
+    "solIsBase": null,
+    "coinCreator": "11111111111111111111111111111111",
+    "lpSupplyAtFlag": 12884098726625,
+    "lpSupplyNow": null,
+    "solAtFlag": 200.798067871,
+    "peakSol": 200.798067871,
+    "solNow": null,
+    "solAt": null,
+    "lastSig": null
+   },
+   "liq": [],
+   "pull": {
+    "at": 1796556733000,
+    "seenAt": null,
+    "sig": "3TAhhZQ3niFyHgbQPyEBage2LNV8fHywkvSozxT9SC2RAw9QFosaDVDk3Db7DoBeFHVVKRvdB6irpXECQYMGNb2M",
+    "signers": null,
+    "feePayer": null,
+    "byCreator": null,
+    "solOut": null,
+    "shape": null,
+    "source": "v1",
+    "followUps": []
+   },
+   "sol": []
+  },
+  {
+   "pool": "hSYPiehruupYbHk9usxZWG8iZwk566qu5ePmVrknw3W",
+   "name": "QXM / SOL",
+   "symbol": "QXM",
+   "baseMint": "HwmurLFF9M1YxjMKQPKpnQirvVKTZxgoh9Pdo7H9pump",
+   "createdAt": 1796501158000,
+   "flaggedAt": 1796556486592,
+   "reasons": [
+    "traded 27 times its liquidity in 15.4 hours",
+    "25 trades per wallet"
+   ],
+   "ruleVersion": 1,
+   "walletMade": false,
+   "lpBurned": true,
+   "coldStart": false,
+   "seenEmpty": false,
+   "status": "trading",
+   "emptiedAt": null,
+   "stoppedAt": null,
+   "lastTradeAt": 1796566451287,
+   "atFlag": {
+    "turnoverDay": 42.155776494721124,
+    "turnoverLastHour": 20.44000074815663,
+    "buyers": 5301,
+    "sellers": 3475,
+    "tradesPerWallet": 25.120323369054333,
+    "reserveUsd": 39923.8827,
+    "liquidityUsd": 39923.882699999696,
+    "solSideUsd": 19383.634894808034,
+    "ageHours": 15.369053333333333
+   },
+   "last": {
+    "at": 1796566451287,
+    "reserveUsd": 40821.6121,
+    "liquidityUsd": 40821.61210000096,
+    "solSideUsd": 19946.14074388459,
+    "solOnChain": true,
+    "quotePriceUsd": 61.120257533449085,
+    "volH1": 82220.7011529062,
+    "volH24": 1265077.72660392,
+    "buyers24h": 5462,
+    "sellers24h": 4387
+   },
+   "chain": {
+    "creator": "6s2xofUTmkX11DAmrhKu4vmM8fASNk8XjDDmUvRUTDGv",
+    "canonical": true,
+    "lpMint": "H8zgzN2D82zRNUacEQkDGMq9b3x7WeEWQ9vPEHbzXRej",
+    "solVault": "7W1c9KDr7FQHqgBARUFztZjetSLFiXwv5dhuF7aXAYJX",
+    "solIsBase": null,
+    "coinCreator": "939WMBHvyL8QNManyYQcHuCuy8gzqgqjEZfraxQWnkGt",
+    "lpSupplyAtFlag": 0,
+    "lpSupplyNow": null,
+    "solAtFlag": 321.919308873,
+    "peakSol": 321.919308873,
+    "solNow": null,
+    "solAt": null,
+    "lastSig": null
+   },
+   "liq": [],
+   "pull": null,
+   "sol": []
+  },
+  {
+   "pool": "ANzyN5A54C4Rhfx2RxHDZaE4qumZmKmG7tiyiAvNFqVR",
+   "name": "G20USA / SOL",
+   "symbol": "G20USA",
+   "baseMint": "SGCHyKLFQJoqzKsmtpTpQ3VM34iiznewGE3jcAYeAE5",
+   "createdAt": 1796558859000,
+   "flaggedAt": 1796560108701,
+   "reasons": [
+    "traded 1.6 times its liquidity in 21 minutes",
+    "2,057 wallets bought, 59 sold"
+   ],
+   "ruleVersion": 1,
+   "walletMade": true,
+   "lpBurned": false,
+   "coldStart": false,
+   "seenEmpty": false,
+   "status": "pulled",
+   "emptiedAt": null,
+   "stoppedAt": null,
+   "lastTradeAt": 1796560712485,
+   "atFlag": {
+    "turnoverDay": 39.054616165822175,
+    "turnoverLastHour": 39.054616165822175,
+    "buyers": 2057,
+    "sellers": 59,
+    "tradesPerWallet": 1.3370568237008256,
+    "reserveUsd": 27758.6522,
+    "liquidityUsd": 27758.652200000008,
+    "solSideUsd": 13800.211128272094,
+    "ageHours": 0.34713916666666667
+   },
+   "last": {
+    "at": 1796561015946,
+    "reserveUsd": 46808.9706,
+    "liquidityUsd": 46808.97059999998,
+    "solSideUsd": 6.175773518770489e-8,
+    "solOnChain": true,
+    "quotePriceUsd": 61.75773518770488,
+    "volH1": 77266.6088656169,
+    "volH24": 77266.6088656169,
+    "buyers24h": 2058,
+    "sellers24h": 62
+   },
+   "chain": {
+    "creator": "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS",
+    "canonical": false,
+    "lpMint": "3Qk29ezHmzRF3Vghct6h4YPHh5M3gHZ2DFRV4Dqdjee4",
+    "solVault": "EYctdzFnjEXgABsgakfkweVpf1ipqDS9MY24YYhSwHRV",
+    "solIsBase": null,
+    "coinCreator": "11111111111111111111111111111111",
+    "lpSupplyAtFlag": 12884098726625,
+    "lpSupplyNow": null,
+    "solAtFlag": 228.180578437,
+    "peakSol": 228.180578437,
+    "solNow": null,
+    "solAt": null,
+    "lastSig": null
+   },
+   "liq": [],
+   "pull": {
+    "at": 1796560855000,
+    "seenAt": null,
+    "sig": "4e2Q3ioo75NZQSwRtjS2hia6eu6HijDAeddhRSHtiZqhPtQSLxbjsYWRRMaEB7R1KcwrqNbobRwFgbsrhtsBiMhd",
+    "signers": null,
+    "feePayer": null,
+    "byCreator": null,
+    "solOut": null,
+    "shape": null,
+    "source": "v1",
+    "followUps": []
+   },
+   "sol": []
+  },
+  {
+   "pool": "BcJF84Lnkrqu8qbdqr75GFanCpVEPJ3xmUXpkPDiPtCY",
+   "name": "VAULT / SOL",
+   "symbol": "VAULT",
+   "baseMint": "G5s39pVC5NCjFMx51wWAVFwoSHrodgfSHPYMhvxTa39",
+   "createdAt": 1796562274000,
+   "flaggedAt": 1796563128733,
+   "reasons": [
+    "traded 12 times its liquidity in 14 minutes",
+    "729 wallets bought, 22 sold"
+   ],
+   "ruleVersion": 1,
+   "walletMade": true,
+   "lpBurned": false,
+   "coldStart": false,
+   "seenEmpty": false,
+   "status": "trading",
+   "emptiedAt": null,
+   "stoppedAt": null,
+   "lastTradeAt": 1796566451287,
+   "atFlag": {
+    "turnoverDay": 277.8140708713249,
+    "turnoverLastHour": 277.8140708713249,
+    "buyers": 729,
+    "sellers": 22,
+    "tradesPerWallet": 3.6762688614540466,
+    "reserveUsd": 70868.5558,
+    "liquidityUsd": 70868.55580000016,
+    "solSideUsd": 35252.97484600947,
+    "ageHours": 0.23742583333333334
+   },
+   "last": {
+    "at": 1796566451287,
+    "reserveUsd": 86210.5783,
+    "liquidityUsd": 86210.57829999785,
+    "solSideUsd": 42997.44562236931,
+    "solOnChain": true,
+    "quotePriceUsd": 61.120257533449085,
+    "volH1": 2921515.54742315,
+    "volH24": 3566719.93165299,
+    "buyers24h": 2007,
+    "sellers24h": 23
+   },
+   "chain": {
+    "creator": "8m2qGsXqUE9QC6MqfXUGjA4GASTqniWyKHTBR9SzjNit",
+    "canonical": false,
+    "lpMint": "7TXibFTEY4DYcME8dVsxXKKEBeiivcdgsCb2a5q92zf3",
+    "solVault": "DamP5ZmSFKiEFuBJKBrhTh3DHRqokYC3jkz2hh5NQbzB",
+    "solIsBase": null,
+    "coinCreator": "11111111111111111111111111111111",
+    "lpSupplyAtFlag": 69957987392334,
+    "lpSupplyNow": null,
+    "solAtFlag": 574.391834397,
+    "peakSol": 574.391834397,
+    "solNow": null,
+    "solAt": null,
+    "lastSig": null
+   },
+   "liq": [],
+   "pull": null,
+   "sol": []
+  },
+  {
+   "pool": "4qep2w5SvkuQ5kZZ5U5H6EahzDbQQ5PRyEYqsxv93SGP",
+   "name": "ACR / SOL",
+   "symbol": "ACR",
+   "baseMint": "GZp7zxbQXwJKnEa3rXndFHVJzp91BjZFY3MFLfNyEwR1",
+   "createdAt": 1796564441000,
+   "flaggedAt": 1796564940161,
+   "reasons": [
+    "traded 6.6 times its liquidity in 8 minutes",
+    "984 wallets bought, 49 sold"
+   ],
+   "status": "trading",
+   "lastTradeAt": 1796566451287,
+   "atFlag": {
+    "turnoverDay": 158.11145116022644,
+    "turnoverLastHour": 158.11145116022644,
+    "buyers": 984,
+    "sellers": 49,
+    "tradesPerWallet": 1.9827235772357723,
+    "reserveUsd": 81864.9735,
+    "liquidityUsd": 81864.97350000028,
+    "solSideUsd": 40860.425288853825,
+    "ageHours": 0.13865583333333334
+   },
+   "rates": {
+    "lpBps": 25,
+    "protocolBps": 5,
+    "creatorBps": 0,
+    "tier": "flat"
+   },
+   "volume": {
+    "lifeUsd": 2229293.11638696,
+    "exact": true
+   },
+   "last": {
+    "at": 1796566451287,
+    "reserveUsd": 100938.1987,
+    "liquidityUsd": 100938.19869999983,
+    "solSideUsd": 50261.63979597524,
+    "solOnChain": true,
+    "quotePriceUsd": 61.120257533449085,
+    "volH1": 2229293.11638696,
+    "volH24": 2229293.11638696,
+    "buyers24h": 2907,
+    "sellers24h": 51
+   },
+   "chain": {
+    "creator": "AHe46iobjd3sJ5s7ew1FtvUEh7Nq3PW35gThGHSYJWaY",
+    "canonical": false,
+    "lpMint": "AkPxMjzj7o5AQMrxvKiw2NA1ZZYYtAXXW6TpfyDNR7jC",
+    "solVault": "4UNYY41F4UGQYwEZA6K5B4LEwoXJVyu2eENYxT2t5kqW",
+    "coinCreator": "11111111111111111111111111111111",
+    "lpSupply": 22360679774997,
+    "sol": 674.714057193
+   },
+   "series": [
+    [
+     1796564940000,
+     40860,
+     0.0000544859,
+     539325
+    ],
+    [
+     1796565244000,
+     42619,
+     0.0000566971,
+     705646
+    ],
+    [
+     1796565545000,
+     44595,
+     0.0000616628,
+     1215234
+    ],
+    [
+     1796565848000,
+     46488,
+     0.0000658415,
+     1532017
+    ],
+    [
+     1796566149000,
+     47816,
+     0.0000677474,
+     1889360
+    ],
+    [
+     1796566451000,
+     50262,
+     0.0000733719,
+     2229293
+    ]
+   ],
+   "seenDrained": false,
+   "solSeenAt": 1796566451287,
+   "drain": null
+  },
+  {
+   "pool": "25ASAveCrGQGyLpzaGHD5dwzZhT3vkiqhv1CsqA4EfEB",
+   "name": "G20USA / SOL",
+   "symbol": "G20USA",
+   "baseMint": "CAZqLKTnc3hfDoAqDCS98ZiS5yhUjxs9o9G1hMYZ9jBS",
+   "createdAt": 1796564106000,
+   "flaggedAt": 1796565544953,
+   "reasons": [
+    "traded 1.7 times its liquidity in 24 minutes",
+    "2,108 wallets bought, 102 sold"
+   ],
+   "ruleVersion": 1,
+   "walletMade": true,
+   "lpBurned": false,
+   "coldStart": false,
+   "seenEmpty": false,
+   "status": "pulled",
+   "emptiedAt": null,
+   "stoppedAt": null,
+   "lastTradeAt": 1796566148932,
+   "atFlag": {
+    "turnoverDay": 40.22044488886125,
+    "turnoverLastHour": 40.22044488886125,
+    "buyers": 2108,
+    "sellers": 102,
+    "tradesPerWallet": 1.353080568720379,
+    "reserveUsd": 27641.9155,
+    "liquidityUsd": 27641.91549999999,
+    "solSideUsd": 13834.840646411907,
+    "ageHours": 0.39970916666666667
+   },
+   "last": {
+    "at": 1796566451287,
+    "reserveUsd": 0.002166193096,
+    "liquidityUsd": 0.0021661930960757774,
+    "solSideUsd": 1.2205768992207234e-7,
+    "solOnChain": true,
+    "quotePriceUsd": 61.028844961036164,
+    "volH1": 68700.5466704996,
+    "volH24": 68700.5466704996,
+    "buyers24h": 2110,
+    "sellers24h": 107
+   },
+   "chain": {
+    "creator": "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS",
+    "canonical": false,
+    "lpMint": "59eeNhcULeJYx8ZyFCCADVGhCiZkE4RudaiYoJku3xQA",
+    "solVault": "3EF3W7JxzVUz8w4GFrzPTz5wZLtQ55zt7E5rumx1eAqd",
+    "solIsBase": null,
+    "coinCreator": "11111111111111111111111111111111",
+    "lpSupplyAtFlag": 14142135623630,
+    "lpSupplyNow": null,
+    "solAtFlag": 227.398200873,
+    "peakSol": 227.398200873,
+    "solNow": null,
+    "solAt": null,
+    "lastSig": null
+   },
+   "liq": [],
+   "pull": {
+    "at": 1796566176000,
+    "seenAt": null,
+    "sig": "656sej67ojpBcHHcmb9dxXP6FBKRy2HJU7FfTFbYXLzeNVqS367asTwXqrFBRwxPUGXYaivs8xmRVgRoUucXfGp",
+    "signers": null,
+    "feePayer": null,
+    "byCreator": null,
+    "solOut": null,
+    "shape": null,
+    "source": "v1",
+    "followUps": []
+   },
+   "sol": []
+  },
+  {
+   "pool": "9g86ugFr5WvqxVjavzey9g2acEeMzbgtFH7PUXcCuSp1",
+   "name": "Bill Gates / SOL",
+   "symbol": "Bill Gates",
+   "baseMint": "41vBvTXYj6k4nUEZNWv6KEQiDo1J6GjJ2D6Yq3BiVYVR",
+   "createdAt": 1796565048000,
+   "flaggedAt": 1796565544953,
+   "reasons": [
+    "traded 5.4 times its liquidity in 8 minutes",
+    "414 wallets bought, 14 sold"
+   ],
+   "ruleVersion": 1,
+   "walletMade": true,
+   "lpBurned": false,
+   "coldStart": false,
+   "seenEmpty": false,
+   "status": "trading",
+   "emptiedAt": null,
+   "stoppedAt": null,
+   "lastTradeAt": 1796566451287,
+   "atFlag": {
+    "turnoverDay": 130.06850091113918,
+    "turnoverLastHour": 130.06850091113918,
+    "buyers": 414,
+    "sellers": 14,
+    "tradesPerWallet": 3.4578313253012047,
+    "reserveUsd": 97240.4723,
+    "liquidityUsd": 97240.47229999988,
+    "solSideUsd": 48635.906496668744,
+    "ageHours": 0.1380425
+   },
+   "last": {
+    "at": 1796566451287,
+    "reserveUsd": 106053.9221,
+    "liquidityUsd": 106053.9221,
+    "solSideUsd": 52883.38553267406,
+    "solOnChain": true,
+    "quotePriceUsd": 61.120280552229616,
+    "volH1": 1598171.17286781,
+    "volH24": 1598171.17286781,
+    "buyers24h": 1147,
+    "sellers24h": 14
+   },
+   "chain": {
+    "creator": "9rce4Cjij9oWqmgKYW151LtuF7CKbZzZKdbZ9zLUoHbi",
+    "canonical": false,
+    "lpMint": "BJa95jY6XtqNBwVW4saijkYxAwECxQDkLdDasRfp2sPq",
+    "solVault": "8XLig59JBBxkThn1vuK625zbCz52Pp5gQwMxRrsASxS5",
+    "solIsBase": null,
+    "coinCreator": "11111111111111111111111111111111",
+    "lpSupplyAtFlag": 26457513110545,
+    "lpSupplyNow": null,
+    "solAtFlag": 799.411797833,
+    "peakSol": 799.411797833,
+    "solNow": null,
+    "solAt": null,
+    "lastSig": null
+   },
+   "liq": [],
+   "pull": null,
+   "sol": []
+  },
+  {
+   "pool": "GjJRge1YKpkghn7ok8VyPnH4GEJ6wqkCmMthK1V72NZT",
+   "name": "Orion / SOL",
+   "symbol": "Orion",
+   "baseMint": "AUTovSQpFgUs1PpMut9u9PUMhT9rMGpNGkMzYUK2a9XL",
+   "createdAt": 1796567613000,
+   "flaggedAt": 1796568565054,
+   "reasons": [
+    "traded 9.9 times its liquidity in 16 minutes",
+    "51 trades per wallet"
+   ],
+   "ruleVersion": 1,
+   "walletMade": true,
+   "lpBurned": false,
+   "coldStart": false,
+   "seenEmpty": false,
+   "status": "trading",
+   "emptiedAt": null,
+   "stoppedAt": null,
+   "lastTradeAt": 1796568868890,
+   "atFlag": {
+    "turnoverDay": 238.87517627348325,
+    "turnoverLastHour": 238.87517627348325,
+    "buyers": 153,
+    "sellers": 150,
+    "tradesPerWallet": 51.25625,
+    "reserveUsd": 29146.4858,
+    "liquidityUsd": 29857.47382176351,
+    "solSideUsd": 15169.192487238435,
+    "ageHours": 0.26445944444444447
+   },
+   "last": {
+    "at": 1796568868890,
+    "reserveUsd": 26645.1802,
+    "liquidityUsd": 26645.180199999206,
+    "solSideUsd": 13214.678166426855,
+    "solOnChain": true,
+    "quotePriceUsd": 61.112238011404074,
+    "volH1": 386736.199554363,
+    "volH24": 386736.199554363,
+    "buyers24h": 159,
+    "sellers24h": 155
+   },
+   "chain": {
+    "creator": "Ej2yj5T7fA5THAQTwZ8P6NPvnF6dJHhLeadiAerUmRE9",
+    "canonical": false,
+    "lpMint": "3Q9CKMnBhb5nsn5PPh2JYkBjR37nMA1WHGWS39fbWcF3",
+    "solVault": "7qrv3MKEthQp1mSLLwViySTWtXRFzT9T7TM76tphc1U",
+    "solIsBase": null,
+    "coinCreator": "11111111111111111111111111111111",
+    "lpSupplyAtFlag": 3311967099790,
+    "lpSupplyNow": null,
+    "solAtFlag": 248.305118656,
+    "peakSol": 248.305118656,
+    "solNow": null,
+    "solAt": null,
+    "lastSig": null
+   },
+   "liq": [],
+   "pull": null,
+   "sol": []
+  }
+ ],
+ "creators": {
+  "9rce4Cjij9oWqmgKYW151LtuF7CKbZzZKdbZ9zLUoHbi": {
+   "made": 1,
+   "withdrawn": 0,
+   "open": 1,
+   "readAt": 1796567472813
+  },
+  "D9VrdH5hA2beXEpai9yADSw6QSFB4DxpyEB6MUEVGVUJ": {
+   "made": 1,
+   "withdrawn": 0,
+   "open": 1,
+   "readAt": 1796554645030
+  },
+  "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS": {
+   "made": 27,
+   "withdrawn": 27,
+   "open": 0,
+   "readAt": 1796567535525
+  }
+ },
+ "events": [
+  {
+   "type": "flag",
+   "t": 1796552860440,
+   "pool": "2dQNbQj7HnjEJNCRvMcF66iyTbmr6yU6MfofXmaBVrw2",
+   "symbol": "クマ"
+  },
+  {
+   "type": "flag",
+   "t": 1796564940161,
+   "pool": "4qep2w5SvkuQ5kZZ5U5H6EahzDbQQ5PRyEYqsxv93SGP",
+   "symbol": "ACR"
+  },
+  {
+   "type": "pull",
+   "t": 1796556230866,
+   "pool": "2dQNbQj7HnjEJNCRvMcF66iyTbmr6yU6MfofXmaBVrw2",
+   "symbol": "クマ",
+   "sig": "26GQ2hPvxabhrgzGR6dc9Yc9yXcoSDCZXdnt3use5i2DVSgv5XNvxBJLggokDFNq4dZ4qjCKX2c6cPD1xoFkCLdG",
+   "at": 1796556230000,
+   "signers": [
+    "D9VrdH5hA2beXEpai9yADSw6QSFB4DxpyEB6MUEVGVUJ"
+   ],
+   "byCreator": true,
+   "solOut": 840.970791769,
+   "lpShare": 1,
+   "shape": "withdraw"
+  }
+ ],
+ "newpools": {
+  "days": [
+   {
+    "day": "2026-12-06",
+    "pools": 2,
+    "walletMade": 1,
+    "rereads": 2
+   }
+  ]
+ },
+ "state": {
+  "watchSince": null,
+  "gaps": []
+ }
+}

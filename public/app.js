@@ -1,173 +1,442 @@
-import * as f from './format.js';
+// Routes by location.pathname: the board on '/', and check.js or record.js on /check/<address> and
+// /record. Every page gets the shell from ui.js (replay banner, top bar, check row, footer) and a status
+// line fed from /api/board every 10 s. A page module exports render(root, ctx), called once per load with
+// ctx = { path, address (on /check/, else null), api (ui.fetchJson), ui (the ui.js module) }.
+import * as ui from '/ui.js';
 
-const $ = (s) => document.querySelector(s);
-const REFRESH_MS = 30_000;
-const tpl = $('#pool-tpl');
+const { el, DASH } = ui;
+const MIN = 60_000;
+const REFRESH_MS = 10_000;
+const NEW_ROW_MS = 10_000;
+const VERDICT = 'Busy new PumpSwap pools where bots make the volume and the wallet that made the pool holds all the liquidity. Tollbooth follows each one on Solana until the liquidity leaves.';
 
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
-
-function link(href, text) {
-  const a = el('a', '', text);
-  a.href = href;
-  a.target = '_blank';
-  a.rel = 'noopener noreferrer';
-  return a;
-}
-
-const solscan = (kind, id) => `https://solscan.io/${kind}/${encodeURIComponent(id)}`;
-const gecko = (pool) => `https://www.geckoterminal.com/solana/pools/${encodeURIComponent(pool)}`;
-
-function avatar(p) {
-  const span = el('span', 'avatar', (p.symbol || '?').slice(0, 1).toUpperCase());
-  if (p.image) {
-    const img = new Image();
-    img.alt = '';
-    img.referrerPolicy = 'no-referrer';
-    img.onload = () => { span.textContent = ''; span.append(img); };
-    img.src = p.image;
+function decode(s) {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
   }
-  return span;
 }
 
-function tollLine(p) {
-  if (!p.toll || !p.rates) return 'Fee rate unknown for this pool';
-  const at = p.volumeExact ? '' : 'at least ';
-  return `LP fees paid by its volume: ${at}${f.usd(p.toll.lpUsd)} (${(p.rates.lpBps / 100).toFixed(2)}% of ${at}${f.usd(p.volumeUsd)})`;
+function route(path) {
+  if (path === '/') return { name: 'board', address: null };
+  if (path === '/record') return { name: 'record', address: null };
+  if (path === '/check' || path === '/check/') return { name: 'empty', address: null };
+  if (path.startsWith('/check/')) return { name: 'check', address: decode(path.slice('/check/'.length)) };
+  return { name: 'missing', address: null };
 }
 
-function ownerLine(p, now) {
-  if (p.canonical === true) return 'A pump.fun pool: its first liquidity came from the launch';
-  const o = p.owner;
-  if (!o) return 'Liquidity owner unknown';
-  const asOf = p.status === 'drained' ? '' : ` (checked ${f.ago(p.ownerAt, now)})`;
-  if (!o.outsideWallets) return `Liquidity: all from the pool's creator. No other wallet added any${asOf}`;
-  return `Liquidity: from the creator, plus ${f.usd(o.outsideUsd)} from ${f.plural(o.outsideWallets, 'other wallet')}${asOf}`;
-}
-
-function paperLine(p, now) {
-  if (!p.paper) return null;
-  const stake = f.usd(p.paper.usd);
-  if (p.paperResult) {
-    const best = p.paperResult.best === null ? '–' : f.signedCents(p.paperResult.best);
-    return `${stake} paper position: ${best} if out at the last check before the drain (fees ${f.cents(p.paperResult.feesUsd)}), ${f.signedCents(p.paperResult.worst)} if still in`;
+async function page(r, root, path) {
+  ui.setTitle(r.name === 'record' ? 'Track record' : `Check ${ui.short(r.address)}`);
+  try {
+    const mod = await import(`/${r.name}.js`);
+    await mod.render(root, { path, address: r.address, api: ui.fetchJson, ui });
+  } catch (e) {
+    if (!(e instanceof ui.ApiError)) console.error(e);
+    root.replaceChildren(ui.stateLine(`This page could not be shown. ${e?.message || ''}`.trim(), { error: true }));
   }
-  if (p.paperNow) return `${stake} paper position from ${f.ago(p.paper.at, now)}: ${f.signedCents(p.paperNow.pnlUsd)} now (fees ${f.cents(p.paperNow.feesUsd)})`;
-  return null;
 }
 
-function drainLine(p) {
-  const d = p.drain;
-  if (!d) return null;
-  const age = p.createdAt && d.at ? ` ${f.duration(d.at - p.createdAt)} after the pool was made` : '';
-  if (d.how === 'pulled') {
-    const who = d.byCreator ? 'The creator' : 'A wallet';
-    const steps = d.removes > 1 ? ` in ${d.removes} transactions` : '';
-    return `${who} pulled ${f.usd(d.usd)} of liquidity${steps}${age}`;
-  }
-  if (!d.at) return 'The SOL side was already empty when we first read it';
-  return `The SOL side emptied${age}. ${d.pending ? 'Looking for the remove transaction.' : 'No remove transaction found: sold out, or pulled in small pieces.'}`;
-}
-
-function card(p, now) {
-  const node = tpl.content.firstElementChild.cloneNode(true);
-  node.querySelector('.avatar').replaceWith(avatar(p));
-  node.querySelector('.sym').textContent = p.symbol || p.name;
-  node.querySelector('.tag').textContent = f.tag(p.mint);
-  node.querySelector('.tag').title = p.mint || '';
-  let when = `Flagged ${f.ago(p.flaggedAt, now)}${p.createdAt ? `, pool made ${f.ago(p.createdAt, now)}` : ''}`;
-  if (p.status === 'drained' && p.drain) {
-    if (!p.drain.at) when = `Flagged ${f.ago(p.flaggedAt, now)}; drained before that, time unknown`;
-    else when = `Drained ${f.ago(p.drain.at, now)}${p.seenDrained ? '' : `, ${f.duration(p.drain.at - p.flaggedAt)} after we flagged it`}`;
-  }
-  node.querySelector('.when').textContent = when;
-
-  const badge = node.querySelector('.badge');
-  const badges = { trading: ['Washing', 'b-live'], drained: ['Drained', 'b-drained'], quiet: ['Quiet', 'b-quiet'], stopped: ['Not followed', 'b-quiet'] };
-  const [label, cls] = p.seenDrained ? ['Already drained', 'b-quiet'] : badges[p.status] || ['', ''];
-  badge.textContent = label;
-  badge.className = `badge ${cls}`;
-
-  const lines = node.querySelector('.lines');
-  const add = (text, cls) => { if (text) lines.append(el('li', cls || '', text)); };
-  if (p.status === 'drained') add(drainLine(p), 'strong');
-  add((p.reasons || []).join(', '));
-  if (p.status !== 'drained' && p.last) {
-    const sol = Number.isFinite(p.last.solSideUsd) ? `, ${f.usd(p.last.solSideUsd)} of it SOL${p.last.solOnChain ? ' (read on chain)' : ''}` : '';
-    add(`Liquidity at the last check, ${f.ago(p.last.at, now)}: ${f.usd(p.last.liquidityUsd ?? p.last.reserveUsd)}${sol}`);
-  }
-  add(ownerLine(p, now));
-  add(tollLine(p));
-  add(paperLine(p, now));
-
-  const links = node.querySelector('.links');
-  links.append(link(gecko(p.pool), 'Pool'));
-  if (p.creator && p.canonical === false) links.append(link(solscan('account', p.creator), 'Creator'));
-  if (p.drain?.tx) links.append(link(solscan('tx', p.drain.tx), 'Drain transaction'));
-  return node;
-}
-
-function tile(value, label, note) {
-  const t = el('div', 'tile');
-  t.append(el('div', 'tile-v', value), el('div', 'tile-l', label));
-  if (note) t.append(el('div', 'tile-n', note));
-  return t;
-}
-
-function renderStats(b) {
-  const s = b.stats;
-  const pp = s.paper;
-  const paperTile = pp.closed
-    ? tile(`${f.signedCents(pp.closedBestUsd)} / ${f.signedCents(pp.closedWorstUsd)}`, `${f.usd(b.settings.paperLpUsd)} paper positions closed by a drain: best / worst case`, `${pp.closed} closed. ${pp.open} open: ${f.signedCents(pp.openNowUsd)} now, ${f.usd(pp.openStakedUsd)} at risk`)
-    : tile(pp.open ? f.signedCents(pp.openNowUsd) : '–', `${f.usd(b.settings.paperLpUsd)} paper positions, value now`, pp.open ? `${pp.open} open, ${f.usd(pp.openStakedUsd)} at risk if pulled` : null);
-  const tiles = [
-    tile(String(s.trading), 'being washed now'),
-    tile(String(s.drained), 'drained since we flagged them', s.counted ? `of ${s.counted} flagged while still trading` : null),
-    tile(s.medianFlagToDrainMin === null ? '–' : f.duration(s.medianFlagToDrainMin * 60_000), 'median time from flag to drain', s.medianAgeAtDrainMin === null ? null : `pools were ${f.duration(s.medianAgeAtDrainMin * 60_000)} old at the drain`),
-    tile(f.usd(s.lpFeesUsd), 'LP fees on the volume of flagged pools', `paid into liquidity the creator owns; the protocol kept ${f.usd(s.protocolFeesUsd)}`),
-    tile(f.usd(s.outsideLiquidityUsd), 'liquidity added by anyone but the creator'),
-    paperTile,
-  ];
-  $('#stats').replaceChildren(...tiles);
-}
-
-function renderList(sel, pools, now, empty) {
-  const box = $(sel);
-  if (!pools.length) {
-    box.replaceChildren(el('p', 'empty', empty));
+function main() {
+  const path = location.pathname;
+  const r = route(path);
+  const root = ui.shell({ path, address: r.address });
+  if (r.name === 'board') return board(root);
+  ui.poll('/api/board', { every: REFRESH_MS, onData: ui.setStatus, onError: ui.setStatusError });
+  if (r.name === 'missing') {
+    ui.setTitle('Not found');
+    root.replaceChildren(ui.stateLine('No page here. The board is at /.'));
     return;
   }
-  box.replaceChildren(...pools.map((p) => card(p, now)));
+  if (r.name === 'empty') {
+    ui.setTitle('Check');
+    root.replaceChildren(ui.stateLine('Paste a token, pool or wallet address above to check it.'));
+    return;
+  }
+  page(r, root, path);
 }
 
-function render(b) {
-  const now = b.now;
-  $('#notice').hidden = !b.notice;
-  $('#notice').textContent = b.notice || '';
-  renderStats(b);
-  let scan = b.scanFailed && !b.lastScan ? 'The first scan failed. Retrying.' : 'First scan running. It takes a minute.';
-  if (b.lastScan) scan = `Last scan ${f.ago(b.lastScan.at, now)}: ${b.lastScan.candidates} busy pools read, ${f.plural(b.lastScan.washPools, 'new pool')} matched.`;
-  if (b.lastCheckAt) scan += ` Followed pools last checked ${f.ago(b.lastCheckAt, now)}.`;
-  $('#scan').textContent = scan;
-  renderList('#live', b.live, now, 'None right now.');
-  renderList('#drained', b.drained, now, 'None yet.');
-  renderList('#other', b.other, now, 'None.');
+// ---------------------------------------------------------------- the board
+
+function board(root) {
+  ui.setTitle();
+  const view = boardView();
+  let shown = false;
+  ui.poll('/api/board', {
+    every: REFRESH_MS,
+    onData(body) {
+      ui.setStatus(body);
+      const keep = scrollAnchors();
+      if (!shown) {
+        root.replaceChildren(view.el);
+        shown = true;
+      }
+      view.update(body);
+      keepScroll(keep);
+    },
+    onError(e) {
+      ui.setStatusError(e);
+      if (!shown) root.replaceChildren(ui.stateLine(`The board could not be read. ${e.message} Trying again in ${ui.duration(ui.retryWait(e, REFRESH_MS))}.`, { error: true }));
+    },
+  });
 }
 
-async function refresh() {
-  try {
-    const res = await fetch('/api/board', { cache: 'no-store' });
-    if (!res.ok) throw new Error(String(res.status));
-    render(await res.json());
-  } catch {
-    $('#notice').hidden = false;
-    $('#notice').textContent = 'Could not reach the server. Retrying.';
+// 'live' or 'replay', from the last body. In replay nothing more will be read, so a blank is 'not read'.
+let mode = 'live';
+const notRead = (title = null) => el('span', { class: 'muted', title }, mode === 'replay' ? 'not read' : 'not read yet');
+const V1_PULL = "Found by v1 in the API's liquidity events. Its transaction was not read on Solana.";
+
+// The board's sections, built once; update(body) rewrites what changed. Open panels, the check row's
+// text, focus and the scroll position stay as they are.
+function boardView() {
+  const recordLine = el('p', 'record-line');
+  const tiles = [0, 1, 2, 3].map(() => {
+    const fig = el('span', 'tile-fig');
+    const label = el('span', 'tile-label');
+    const note = el('span', 'tile-note');
+    return { el: el('a', { href: '/record', class: 'tile' }, fig, label, note), fig, label, note };
+  });
+
+  let open = false;
+  const proofText = el('span');
+  const SHOW_WHAT = 'pools already empty on Solana when first seen';
+  const showBtn = el('button', { type: 'button', class: 'show-btn', 'aria-expanded': 'false', 'aria-controls': 'already-empty', 'aria-label': `Show ${SHOW_WHAT}` }, 'Show');
+  const proof = el('p', 'proof', proofText, ' ', showBtn);
+  const emptyTable = ui.table({ columns: EMPTY_COLUMNS, key: (r) => r.pool, href: (r) => ui.checkHref(r.pool), label: 'Pools already empty on Solana when first seen', empty: 'None.', className: 't-empty' });
+  const panel = el('div', { class: 'proof-panel', id: 'already-empty', hidden: true }, emptyTable.el);
+  let lastEmpty = [];
+  showBtn.addEventListener('click', () => {
+    open = !open;
+    panel.hidden = !open;
+    showBtn.textContent = open ? 'Hide' : 'Show';
+    showBtn.setAttribute('aria-expanded', String(open));
+    showBtn.setAttribute('aria-label', `${open ? 'Hide' : 'Show'} ${SHOW_WHAT}`);
+    if (open) emptyTable.update(lastEmpty);
+  });
+
+  const summary = el('section', { class: 'summary', 'aria-label': 'The record so far' },
+    el('h1', 'verdict', VERDICT),
+    recordLine,
+    el('div', 'tiles', tiles.map((t) => t.el)),
+    proof,
+    panel,
+    ui.caption('pulls, signers, vaults and liquidity adds read on Solana'));
+
+  const tradingSub = el('p', 'sub');
+  const trading = ui.table({
+    columns: TRADING_COLUMNS, key: (r) => r.pool, href: (r) => ui.checkHref(r.pool), fold: 'lines',
+    label: 'Flagged pools trading now', empty: 'No flagged pool is trading now.', className: 't-trading',
+  });
+  const footnote = el('p', 'footnote');
+  const tradingSec = el('section', { class: 'sec', 'aria-labelledby': 'trading-h' },
+    el('h2', { id: 'trading-h' }, 'Trading now'), tradingSub, trading.el, footnote, ui.caption('SOL and LP read on Solana'));
+
+  const pulledSub = el('p', 'sub');
+  const pulls = ui.table({
+    columns: PULL_COLUMNS, key: (r) => `${r.pool}:${r.time}`, href: (r) => ui.checkHref(r.pool), fold: 'lines',
+    label: 'Pulled in the last 24 hours', empty: 'No pulls in the last 24 hours.', className: 't-pulls',
+    rowClass: (r) => (r.kind === 'pull' ? 'is-pull' : null),
+  });
+  const more = el('p', 'more', 'All pulls: ', ui.link('/record', 'Record'), ' · ', ui.link('/api/record.csv', 'CSV', { download: 'tollbooth-record.csv' }));
+  const pulledSec = el('section', { class: 'sec', 'aria-labelledby': 'pulled-h' },
+    el('h2', { id: 'pulled-h' }, 'Pulled in the last 24 hours'), pulledSub, pulls.el, more, ui.caption('pulls and signers read on Solana'));
+
+  const seen = new Map(); // pull row key → when this page first saw it (0: there at the first load)
+  let loaded = false;
+
+  function update(b) {
+    mode = b.mode === 'replay' ? 'replay' : 'live';
+    const rec = b.record || {};
+    recordLine.textContent = recordText(rec);
+    tileTexts(b).forEach((t, i) => {
+      tiles[i].fig.textContent = t.fig;
+      tiles[i].label.textContent = t.label;
+      tiles[i].note.textContent = t.note;
+    });
+
+    const se = rec.notCounted?.seenEmpty;
+    lastEmpty = Array.isArray(b.alreadyEmpty) ? b.alreadyEmpty : [];
+    proof.hidden = !(se?.n > 0);
+    if (se?.n > 0) proofText.textContent = proofLine(se);
+    if (open) emptyTable.update(lastEmpty);
+
+    const every = Number.isFinite(b.settings?.watchSeconds) ? b.settings.watchSeconds : 10;
+    const tradingRows = Array.isArray(b.trading) ? b.trading : [];
+    // A recording with no Solana reads of these pools (one made before v2) does not claim them.
+    tradingSub.textContent = mode === 'replay' && tradingRows.length && !tradingRows.some((r) => Number.isFinite(r.solNow))
+      ? 'Flagged pools still trading when the recording ended. This recording has no Solana reads of them.'
+      : `Flagged pools that still hold their SOL. Read on Solana every ${every} seconds.`;
+    trading.update(tradingRows);
+    footnote.textContent = `Next 30 min: of flagged pools still trading this long after their flag, how many were pulled in the next 30 minutes. Record since ${since(rec.from)}. An average, not a forecast for this pool. A dash: fewer than 10 were at risk, so there is no rate.`;
+
+    const p = b.pulled || {};
+    const rows = Array.isArray(p.rows) ? p.rows : [];
+    pulledSub.textContent = pulledLine(p, rows.length);
+    pulls.update(rows);
+    markNew(pulls.table, seen, loaded);
+    loaded = true;
+  }
+
+  return { el: el('div', 'board', summary, tradingSec, pulledSec), update };
+}
+
+// A pull row that was not there before is highlighted for 10 s, through redraws.
+function markNew(table, seen, loaded) {
+  const now = Date.now();
+  for (const tr of table.tBodies[0].rows) {
+    const k = tr.dataset.key;
+    if (!seen.has(k)) seen.set(k, loaded ? now : 0);
+    const at = seen.get(k);
+    const age = now - at;
+    const fresh = at > 0 && age < NEW_ROW_MS;
+    tr.classList.toggle('is-new', fresh);
+    if (fresh) {
+      tr.style.setProperty('--new-delay', `${-age}ms`);
+      setTimeout(() => tr.classList.remove('is-new'), NEW_ROW_MS - age);
+    }
   }
 }
 
-refresh();
-setInterval(refresh, REFRESH_MS);
+// ---------------------------------------------------------------- board text
+
+const since = (from) => (Number.isFinite(from) ? `${ui.utcDay(from)} ${ui.utcClock(from)} UTC` : 'its start');
+
+function recordText(rec) {
+  const c = rec.counted || {};
+  const km = rec.km || {};
+  const start = Number.isFinite(rec.from) ? `Since ${ui.utcDay(rec.from, { year: true })} ${ui.utcClock(rec.from)} UTC` : 'So far';
+  if (!(c.n > 0)) return `${start}: no pools flagged while trading yet.`;
+  const m = km.medianMin;
+  const mins = Number.isFinite(m) ? Math.round(m) : null;
+  const half = mins === null ? 'Fewer than half were pulled so far' : m < 0.5 ? 'Half were pulled within a minute of the flag' : `Half were pulled within ${mins} ${ui.plural(mins, 'minute')} of the flag`;
+  return `${start}: ${ui.int(c.n)} ${ui.plural(c.n, 'pool')} flagged while trading, ${ui.int(c.pulled)} pulled. ${half} (Kaplan-Meier, n=${ui.int(km.n)}).`;
+}
+
+function tileTexts(b) {
+  const rec = b.record || {};
+  const s = rec.signers || {};
+  const km = rec.km || {};
+  const row = (t) => (km.table || []).find((x) => x.t === t);
+  const share = (t, words) => {
+    const x = row(t)?.pulled;
+    return Number.isFinite(x) ? `${ui.percent(x)} within ${words}` : `none followed ${words} yet`;
+  };
+  const m = km.medianMin;
+  const rows = Array.isArray(b.trading) ? b.trading : [];
+  const trading = rows.length;
+  // From the rows the figure counts, quiet pools included (the record's lpBurned.trading leaves them out).
+  const burned = rows.filter((r) => r.lpBurned || r.walletMade === false).length;
+  const adds = rec.outsideAdds || {};
+  return [
+    {
+      fig: s.read > 0 ? `${ui.int(s.byCreator)} of ${ui.int(s.read)}` : DASH,
+      label: 'pulls signed by the wallet that made the pool',
+      note: s.read > 0 && s.read < s.pulls ? `Read from each pull transaction on Solana. ${ui.int(s.read)} of ${ui.int(s.pulls)} read so far.` : s.read > 0 ? 'Read from each pull transaction on Solana.' : 'No pull transaction read on Solana yet.',
+    },
+    {
+      fig: !Number.isFinite(m) ? DASH : m < 0.5 ? '<1 min' : `${Math.round(m)} min`,
+      label: Number.isFinite(m) ? 'half of flagged pools pulled by then' : 'fewer than half of flagged pools pulled so far',
+      note: `${share(30, '30 min')}, ${share(120, '2 h')}. Pools still trading count as not yet pulled.`,
+    },
+    {
+      fig: ui.int(trading),
+      label: `flagged ${ui.plural(trading, 'pool')} trading now`,
+      note: burned > 0 ? `${ui.int(burned)} ${ui.plural(burned, 'is a pump.fun pool', 'are pump.fun pools')} with burned LP.` : 'None are pump.fun pools with burned LP.',
+    },
+    {
+      fig: ui.int(adds.adds),
+      label: ui.plural(adds.adds, 'liquidity add by another wallet', 'liquidity adds by other wallets'),
+      note: `in ${ui.int(adds.poolsRead)} ${ui.plural(adds.poolsRead, 'pool')} whose liquidity history was read on Solana.`,
+    },
+  ];
+}
+
+function proofLine(se) {
+  return `${ui.int(se.n)} more ${ui.plural(se.n, 'pool was', 'pools were')} already empty on Solana when first seen, while the API still showed ${ui.usd(se.apiReserveUsd)} of reserve (${ui.int(se.vaultsRead)} of ${ui.int(se.n)} vaults read). Not counted.`;
+}
+
+function pulledLine(p, shown) {
+  const parts = [`${ui.int(p.pulls)} ${ui.plural(p.pulls, 'pull')}`];
+  if (p.emptied > 0) parts.push(`${ui.int(p.emptied)} ${ui.plural(p.emptied, 'pool')} emptied by selling`);
+  // v1's pulls from the API's liquidity events, never read on Solana (only bodies that count them say so)
+  const apiOnly = p.apiOnly > 0 ? ` ${ui.int(p.apiOnly)} of the pulls ${p.apiOnly === 1 ? 'was' : 'were'} found by v1 in the API's liquidity events and not read on Solana.` : '';
+  const newest = p.last24h > shown ? ` The ${ui.int(shown)} newest:` : '';
+  return `${parts.join(' and ')} in the last 24 hours.${apiOnly}${newest}`;
+}
+
+// ---------------------------------------------------------------- cells
+
+const symbolLink = (r) => ui.link(ui.checkHref(r.pool), r.symbol || ui.short(r.mint || r.pool), { class: 'sym', title: [r.name, r.mint && `Mint ${r.mint}`].filter(Boolean).join(' · ') || null });
+
+function tokenCell(r) {
+  return el('div', 'tok', symbolLink(r), r.mint ? ui.addr(r.mint, { what: 'mint' }) : null);
+}
+
+function flaggedCell(r) {
+  return [
+    el('span', 'brk mono wide', ui.utcTime(r.flaggedAt)),
+    el('span', 'brk muted', ui.agoSpan(r.flaggedAt), Number.isFinite(r.createdAt) ? el('span', 'wide pool-age', ' · ', ui.agoSpan(r.createdAt, { prefix: 'pool ', suffix: ' old' })) : null, r.status === 'quiet' ? ' · quiet' : null),
+  ];
+}
+
+const perWallet = (x) => `${ui.int(x)} ${Math.round(x) === 1 ? 'trade' : 'trades'} per wallet`;
+
+function whyCell(r) {
+  const a = r.atFlag;
+  const reasons = (Array.isArray(r.reasons) ? r.reasons : []).filter((x) => typeof x === 'string');
+  const title = reasons.length ? `Flagged: ${reasons.join('; ')}` : null;
+  if (!a || !Number.isFinite(a.turnoverDay)) return el('span', { title }, reasons.join(' · ') || DASH);
+  const wallets = [];
+  if (reasons.some((x) => x.includes('bought')) || !reasons.some((x) => x.includes('per wallet'))) {
+    if (Number.isFinite(a.buyers)) wallets.push(`${ui.int(a.buyers)} bought, ${ui.int(a.sellers)} sold`);
+  }
+  if (reasons.some((x) => x.includes('per wallet')) && Number.isFinite(a.tradesPerWallet)) wallets.push(perWallet(a.tradesPerWallet));
+  return el('span', { class: 'why', title },
+    el('span', 'brk', `${ui.times(a.turnoverDay)}x liquidity a day`),
+    wallets.length ? [el('span', 'brk-sep', ' · '), el('span', 'brk muted-2', ui.join(wallets))] : null);
+}
+
+function solCell(r) {
+  const pts = Array.isArray(r.spark) ? r.spark : [];
+  const label = pts.length >= 2
+    ? `SOL in the pool, read on Solana ${ui.utcTime(pts[0][0])} to ${ui.utcTime(pts.at(-1)[0])}: ${ui.sol(pts[0][1])} to ${ui.sol(pts.at(-1)[1])}`
+    : 'No SOL read since the flag yet';
+  const now = Number.isFinite(r.solNow)
+    ? el('span', { class: 'mono fig', title: Number.isFinite(r.solAt) ? `Read on Solana at ${ui.utcTime(r.solAt, { seconds: true })}` : null }, ui.sol(r.solNow))
+    : notRead();
+  const change = Number.isFinite(r.solChangePct) ? el('span', 'sol-sub muted', `${ui.signedPct(r.solChangePct)} since flag`) : null;
+  const lp = Number.isFinite(r.lpDownPct) && r.lpDownPct !== 0
+    ? el('span', `sol-lp ${r.lpDownPct > 0 ? 'red' : 'muted'}`, `LP ${r.lpDownPct > 0 ? 'down' : 'up'} ${ui.pctValue(r.lpDownPct)}`)
+    : null;
+  return el('span', 'solc', ui.sparkline(pts, { label, max: r.solAtFlag }), now, change, lp);
+}
+
+const NOT_COUNTED = { lpBurned: 'LP burned', coldStart: 'late flag', seenEmpty: 'empty when first seen' };
+
+// On phones the label sits inside the cell, beside the first line only, so the cell stays narrow. Under 10
+// pools at risk the rate is blank (a dash, as the footnote says) and the count at risk says why.
+function nextCell(r) {
+  const n = r.next30 || {};
+  const label = el('span', 'phone muted', 'Next 30 min ');
+  if (Number.isFinite(n.rate) || n.why === 'fewAtRisk') {
+    const rate = Number.isFinite(n.rate)
+      ? el('span', { class: 'mono fig', title: `${ui.percent(n.rate)} of the ${ui.int(n.atRisk)} pools at risk were pulled in the next 30 min` }, ui.inTen(n.rate))
+      : el('span', { class: 'mono muted', title: 'No rate: fewer than 10 pools were still trading this long after their flag' }, DASH);
+    return [
+      el('span', 'brk', label, rate),
+      el('span', 'brk-sep', ' · '),
+      el('span', 'brk mono muted', Number.isFinite(n.atRisk) ? `${ui.int(n.atRisk)} at risk` : 'too few at risk'),
+    ];
+  }
+  return [label, el('span', 'muted', NOT_COUNTED[n.why] ?? DASH)];
+}
+
+function creatorCell(r) {
+  const c = r.creator;
+  if (!c) return r.lpBurned || r.walletMade === false ? el('span', 'muted', 'pump.fun pool') : notRead();
+  const title = `Wallet ${c.wallet}${Number.isFinite(c.readAt) ? `, read on Solana at ${ui.utcTime(c.readAt)}` : ''}`;
+  if (!Number.isFinite(c.made)) return notRead(title);
+  const here = (show) => (show ? [el('span', 'brk-sep', ' · '), el('span', 'brk muted', `${ui.int(c.flaggedHere)} flagged here, ${ui.int(c.pulledHere)} pulled`)] : null);
+  // A read from before this pool was made, or one that counts fewer pools than this record has from the
+  // wallet, is out of date: its counts leave this pool out and would call it the first.
+  const stale = (Number.isFinite(c.readAt) && Number.isFinite(r.createdAt) && c.readAt < r.createdAt) || c.flaggedHere > c.made;
+  if (stale) return el('span', { class: 'creator', title }, el('span', 'brk muted', 'Wallet read before this pool'), here(c.flaggedHere > 0));
+  const first = c.made <= 1 && !(c.withdrawn > 0);
+  const made = first
+    ? el('span', 'brk muted', 'First pool')
+    : el('span', 'brk', el('span', 'nowrap', `${ui.int(c.made)} `, el('span', 'wide', 'PumpSwap '), `${ui.plural(c.made, 'pool')} made,`), ' ',
+      el('span', c.withdrawn > 0 ? 'red nowrap' : 'nowrap', `${ui.int(c.withdrawn)} withdrawn`));
+  return el('span', { class: 'creator', title }, made, here(c.flaggedHere > 1));
+}
+
+function flagToPull(r) {
+  const m = r.minutesToPull;
+  const main = !Number.isFinite(m) ? el('span', 'muted', DASH) : m < 0 ? el('span', 'words ftp-before', 'before the flag') : el('span', 'mono', ui.duration(m * MIN));
+  const why = NOT_COUNTED[r.notCountedReason];
+  return [main, why ? el('span', { class: 'muted words', title: `Not counted in the record: ${why}` }, ' · not counted') : null];
+}
+
+// Who signed the pull. A pull v1 found in the API's liquidity events was never read on Solana, and the
+// tracker does not read it later: 'not read', with the reason in the title.
+function signedBy(r) {
+  if (r.kind === 'emptied') return null;
+  if (r.byCreator === true) return 'creator';
+  if (r.byCreator === false) return 'other wallet';
+  return r.source === 'v1' ? el('span', { class: 'muted', title: V1_PULL }, 'not read') : notRead();
+}
+
+const SHAPES = { withdraw: 'Withdraw', 'withdraw + sell': 'Withdraw + sell', 'in steps': 'In steps', 'sold out': 'Sold out' };
+
+// How long after the block the pull was seen: seconds up to 10 min.
+function seenAfter(ms) {
+  const s = Math.max(0, ms) / 1000;
+  return s < 599.5 ? `${Math.round(s)}${ui.NBSP}s` : ui.duration(ms);
+}
+
+// The pull time; phones leave out the seconds. A v1 pull's time comes from the API's liquidity events.
+function pulledCell(r) {
+  const title = `${ui.utcTime(r.time, { seconds: true, day: 'always' })}${r.source === 'v1' ? `. ${V1_PULL}` : ''}`;
+  return [el('span', { class: 'wide', title }, ui.utcTime(r.time, { seconds: true, utc: false })), el('span', { class: 'phone', title }, ui.utcTime(r.time))];
+}
+
+const PULL_COLUMNS = [
+  { label: 'Token', line: 1, cls: 'c-tok', cell: symbolLink },
+  { label: 'Made', line: 0, num: true, cls: 'c-made', cell: (r) => ui.utcTime(r.createdAt) },
+  { label: 'Flagged', line: 0, num: true, cls: 'c-flagged', cell: (r) => ui.utcTime(r.flaggedAt) },
+  { label: 'Pulled (UTC)', line: 1, num: true, cls: 'c-pulled', cell: pulledCell },
+  { label: 'Flag to pull', line: 2, num: true, cls: 'c-ftp', phoneLabel: true, cell: flagToPull },
+  {
+    label: 'SOL out', line: 1, num: true,
+    cell: (r) => (Number.isFinite(r.solOut) ? el('span', 'mono', ui.sol(r.solOut), el('span', 'phone', ' out')) : null),
+  },
+  { label: 'Signed by', line: 2, phoneLabel: true, cls: 'c-signer', cell: signedBy },
+  { label: 'How', line: 2, cell: (r) => (r.shape ? SHAPES[r.shape] ?? r.shape : null) },
+  {
+    label: 'Seen', line: 0,
+    cell: (r) => (Number.isFinite(r.seenAfterMs) ? el('span', 'mono', `${seenAfter(r.seenAfterMs)} after the block`) : null),
+  },
+  { label: 'Tx', line: 1, end: true, cell: (r) => (r.sig ? ui.solscanLink('tx', r.sig, 'Solscan', { class: 'tx', title: `Transaction ${r.sig} on Solscan` }) : null) },
+];
+
+const TRADING_COLUMNS = [
+  { label: 'Token', line: 1, cls: 'c-tok', cell: tokenCell },
+  { label: 'Flagged', line: 2, cls: 'c-flag', phoneLabel: true, cell: flaggedCell },
+  { label: 'Why flagged', line: 2, cls: 'c-why', cell: whyCell },
+  { label: 'SOL in pool', line: 1, end: true, cls: 'c-sol', cell: solCell },
+  { label: 'Next 30 min', line: 3, end: true, cls: 'c-next', cell: nextCell },
+  { label: 'Creator', line: 3, cls: 'c-creator', cell: creatorCell },
+];
+
+const EMPTY_COLUMNS = [
+  { label: 'Token', cls: 'c-tok', cell: tokenCell },
+  { label: 'API reserve at first sight', num: true, cell: (r) => ui.usd(r.apiReserveUsd) },
+  { label: 'SOL in vault', num: true, cell: (r) => (Number.isFinite(r.solInVault) ? ui.sol(r.solInVault) : el('span', 'muted', 'not read')) },
+  { label: 'First seen (UTC)', num: true, cell: (r) => ui.utcTime(r.firstSeenAt, { utc: false }) },
+];
+
+// ---------------------------------------------------------------- scroll
+
+// The redraw keeps what the reader looks at in place: the first heading, tile row or table row still
+// on screen is measured before and after, and the page scrolls by the difference.
+function scrollAnchors() {
+  if (window.scrollY <= 0) return null;
+  const out = [];
+  for (const e of document.querySelectorAll('#page h2, #page .tiles, #page .proof, #page tr[data-key]')) {
+    const r = e.getBoundingClientRect();
+    if (r.bottom > 0 && r.height > 0) out.push({ e, key: e.dataset.key ?? null, body: e.parentElement, top: r.top });
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+
+function keepScroll(anchors) {
+  for (const a of anchors || []) {
+    const e = a.e.isConnected ? a.e : a.key && a.body?.isConnected ? [...a.body.children].find((x) => x.dataset.key === a.key) : null;
+    if (!e) continue;
+    const d = e.getBoundingClientRect().top - a.top;
+    if (Math.abs(d) >= 1) window.scrollBy(0, d);
+    return;
+  }
+}
+
+main();

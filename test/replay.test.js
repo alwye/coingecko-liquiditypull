@@ -7,9 +7,14 @@ import http, { request as namedRequest } from 'node:http';
 import https from 'node:https';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
+import dgram from 'node:dgram';
+import dns from 'node:dns';
+import { spawn } from 'node:child_process';
+import { Worker } from 'node:worker_threads';
 import {
-  snapshotFromDir, buildSnapshot, thin, writeSnapshot, encodeSnapshot, fitSnapshot, loadSnapshot, ReplayStore, blockNetwork, SNAPSHOT_MAX_BYTES,
+  snapshotFromDir, buildSnapshot, thin, writeSnapshot, encodeSnapshot, fitSnapshot, loadSnapshot, ReplayStore, blockNetwork, blockedCalls, SNAPSHOT_MAX_BYTES,
 } from '../src/replay.js';
+import { migrateV1, firstScanAt } from '../src/migrate.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // A data folder from the 6 Dec record: two v1 records as written, one v2 record and creators,
@@ -37,7 +42,8 @@ function withTempDir(fn) {
 
 test('a snapshot keeps the fields the pages read and nothing else', () => {
   const snap = snapshotFromDir(FIXTURE, { now: NOW });
-  assert.deepEqual(Object.keys(snap), ['attribution', 'meta', 'pools', 'creators', 'events', 'newpools']);
+  // state: the watch's start and gaps, which /api/record shows (D7), in replay too.
+  assert.deepEqual(Object.keys(snap), ['attribution', 'meta', 'pools', 'creators', 'events', 'newpools', 'state']);
   assert.deepEqual(snap.attribution, { text: 'Data by Coingecko API', url: 'https://www.coingecko.com/en/api' });
   assert.deepEqual(snap.pools.map((p) => p.pool), [MOTES, KUMA, ACR]); // oldest flag first
   for (const p of snap.pools) {
@@ -69,10 +75,10 @@ test('the SOL series is cut to 300 points around the pull; the USD series stays 
   const kuma = find(snap, KUMA);
   assert.equal(before.length, 330);
   assert.equal(kuma.sol.length, 300);
-  // Times to the second and SOL to 0.001.
+  // Times to the second and SOL to 0.001; an amount under 0.0005 that is not 0 keeps 2 digits.
   assert.deepEqual(kuma.sol[0], [Math.round(before[0][0] / 1000) * 1000, Number(before[0][1].toFixed(3))]);
   assert.deepEqual(kuma.sol.at(-2), [1796556224000, 840.971]); // the peak, the last read before the pull
-  assert.deepEqual(kuma.sol.at(-1), [1796556231000, 0]); // the first read after it
+  assert.deepEqual(kuma.sol.at(-1), [1796556231000, 1e-9]); // the first read after it: 1 lamport, not 0
   assert.ok(kuma.sol.every((x, i) => i === 0 || x[0] >= kuma.sol[i - 1][0]));
   assert.equal('series' in kuma, false);
   assert.equal(find(snap, ACR).series.length, raw(ACR).series.length);
@@ -160,7 +166,16 @@ test('writeSnapshot gzips, loadSnapshot reads it back and rejects an unknown ver
     assert.deepEqual(loadSnapshot(file), snap);
     const v2 = path.join(dir, 'v2.json.gz');
     writeSnapshot({ ...snap, meta: { ...snap.meta, version: 2 } }, v2);
-    assert.throws(() => loadSnapshot(v2), /unknown snapshot version 2/);
+    assert.throws(() => loadSnapshot(v2), /unknown snapshot version 2 \(this server reads version 1\)/);
+    const text = path.join(dir, 'text-version.json.gz');
+    writeSnapshot({ ...snap, meta: { ...snap.meta, version: '1' } }, text);
+    assert.throws(() => loadSnapshot(text), /unknown snapshot version "1"/);
+    const holes = path.join(dir, 'holes.json.gz');
+    writeSnapshot({ ...snap, pools: [snap.pools[0], null] }, holes);
+    assert.throws(() => loadSnapshot(holes), /pool 1 is not a pool record/);
+    const endless = path.join(dir, 'endless.json.gz');
+    writeSnapshot({ ...snap, meta: { ...snap.meta, to: null } }, endless);
+    assert.throws(() => loadSnapshot(endless), /no end time/);
     const plain = path.join(dir, 'plain.json');
     fs.writeFileSync(plain, JSON.stringify(snap));
     assert.equal(loadSnapshot(plain).pools.length, 3);
@@ -176,6 +191,37 @@ test('ReplayStore reads like Store and refuses to save', () => {
   assert.throws(() => store.save(store.get(KUMA)), /read-only/);
   assert.equal(store.meta.to, 1796566451287);
   assert.deepEqual(Object.keys(store.creators), [CREATOR]);
+  assert.deepEqual(store.creator(CREATOR), { made: 1, withdrawn: 0, open: 1, readAt: store.creators[CREATOR].readAt });
+  assert.equal(store.creator('nope'), null);
+});
+
+test('ReplayStore migrates records left as v1, as Store does on load', () => {
+  // The snapshot was built without migrate: MOTES and ACR are v1 records as written.
+  const snap = snapshotFromDir(FIXTURE, { now: NOW });
+  assert.equal(find(snap, MOTES).ruleVersion, undefined);
+  const store = new ReplayStore(snap);
+  const ctx = { firstScanAt: firstScanAt(snap.pools) };
+  for (const pool of [MOTES, ACR]) assert.deepEqual(store.get(pool), migrateV1(find(snap, pool), ctx));
+  assert.equal(store.get(MOTES).ruleVersion, 1);
+  assert.notEqual(store.get(MOTES).status, 'drained');
+  assert.equal(store.get(KUMA), find(snap, KUMA)); // v2 records are served as recorded
+  assert.deepEqual(store.unmigrated, []);
+});
+
+test('the snapshot keeps the watch start and its gaps, and nothing else of state.json', () => {
+  const snap = snapshotFromDir(FIXTURE, { now: NOW });
+  const state = JSON.parse(fs.readFileSync(path.join(FIXTURE, 'state.json'), 'utf8'));
+  assert.deepEqual(Object.keys(snap.state), ['watchSince', 'gaps']);
+  assert.equal(snap.state.watchSince, Number.isFinite(state.watchSince) ? state.watchSince : null);
+  assert.deepEqual(snap.state.gaps, (state.gaps || []).map(({ from, to, why }) => ({ from, to, why })));
+  assert.deepEqual(new ReplayStore(snap).state, snap.state);
+});
+
+test('the gzip bytes are the same on every platform', () => {
+  const snap = snapshotFromDir(FIXTURE, { now: NOW });
+  const gz = encodeSnapshot(snap);
+  assert.equal(gz[9], 255);
+  assert.deepEqual(encodeSnapshot(snap), gz);
 });
 
 test('after blockNetwork no call goes out, and restore puts the originals back', async () => {
@@ -215,6 +261,29 @@ test('after blockNetwork no call goes out, and restore puts the originals back',
 
 const replayDir = path.join(here, '..', 'replay');
 const committed = fs.existsSync(replayDir) ? fs.readdirSync(replayDir).filter((f) => f.endsWith('.json.gz')) : [];
+
+test('after blockNetwork UDP, DNS names, child processes and workers fail too, and each attempt is counted', async () => {
+  const before = blockedCalls().attempts;
+  const restore = blockNetwork();
+  try {
+    assert.throws(() => dgram.createSocket('udp4'), /replay: no network/);
+    assert.throws(() => dns.lookup('api.mainnet-beta.solana.com', () => {}), /replay: no network/);
+    assert.throws(() => dns.resolve4('api.mainnet-beta.solana.com', () => {}), /replay: no network/);
+    assert.throws(() => dns.promises.lookup('api.mainnet-beta.solana.com'), /replay: no network/);
+    assert.throws(() => spawn('curl', ['https://api.mainnet-beta.solana.com']), /replay: no network/);
+    assert.throws(() => new Worker('process.exit(0)', { eval: true }), /replay: no network/);
+    // An IP literal is answered without a query, so a server can still listen on 127.0.0.1.
+    const ip = await new Promise((resolve, reject) => dns.lookup('127.0.0.1', (e, a) => (e ? reject(e) : resolve(a))));
+    assert.equal(ip, '127.0.0.1');
+    await assert.rejects(fetch('https://api.mainnet-beta.solana.com'), /replay: no network/);
+    const after = blockedCalls();
+    assert.equal(after.attempts - before, 7);
+    assert.equal(after.last, 'fetch');
+  } finally {
+    restore();
+  }
+  dgram.createSocket('udp4').close(); // put back
+});
 
 test('committed replay snapshots are under 5 MB', { skip: committed.length ? false : 'no snapshot in replay/ yet' }, () => {
   for (const f of committed) {

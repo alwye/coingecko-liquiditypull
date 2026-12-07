@@ -7,12 +7,12 @@ import { config as defaultConfig } from './config.js';
 import { log as defaultLog } from './log.js';
 import { api, BudgetError } from './cg.js';
 import { rpc as defaultRpc, rpcStats as defaultRpcStats, readFeeConfig, readPool, solBalances, solVault, WSOL } from './solana.js';
-import { poolRow, isSolPair, washReasons, turnover, walletPattern, solSideUsd, looksDrained } from './signals.js';
+import { poolRow, isSolPair, washReasons, turnover, walletPattern, solSideUsd, looksDrained, meetsFloors } from './signals.js';
 import { feeRates, volumeStep, ownership, parseEvents, drainEvent } from './lp.js';
 import { chunk } from './util.js';
-import { watchKeys, decodeWatch, needsRead, emptiedCheck, applyLiquidity, readLiquidity } from './chain.js';
+import { watchKeys, decodeWatch, needsRead, emptiedCheck, applyLiquidity, readLiquidity, pullBeforeFlag } from './chain.js';
 import { counted } from './record.js';
-import { backfill, backfillTargets, followed } from './backfill.js';
+import { backfill, backfillLine, backfillTargets, followed, readWhole } from './backfill.js';
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -26,6 +26,7 @@ const MAX_GAPS = 500;
 const WATCH_CHUNK = 50; // pools per getMultipleAccounts (two keys each)
 const API_CHUNK = 50; // pools per pools/multi call
 const REBUILDS_AT_ONCE = 3; // histories read from creation at the same time; the rest wait for a later run
+const TXS_PER_READ = 100; // transactions per liquidity read; the next read goes on from there
 const SOL_MOVE = 0.005;
 const SOL_EVERY_MS = 60 * SEC;
 const SOL_MAX = 1500;
@@ -43,9 +44,15 @@ const STOP_WAIT_MS = 10 * SEC;
 const FEES_EVERY_MS = 6 * HOUR;
 const WARN_EVERY_MS = MIN;
 const LOCKED_LP = 100;
+const BACKFILL_RETRY_MS = 15 * MIN;
+const BACKFILL_PASSES = 4; // the start-up pass and up to 3 more for pools whose read failed
 
 const included = (res) => new Map((res?.included || []).map((i) => [i.id, i.attributes || {}]));
 const finite = (x) => (Number.isFinite(x) ? x : null);
+const NOT_READ = Object.freeze({ at: null, seenAt: null, sig: null, signers: null, feePayer: null, byCreator: null, solOut: null, shape: null, followUps: [], source: 'v1' });
+// Withdrawn before its flag, and its history not read yet: the pull has no time.
+const unreadWithdrawn = (p) => p.status === 'pulled' && p.seenEmpty && p.walletMade === true && p.chain?.lpMint
+  && p.pull?.source !== 'chain' && p.pull?.at == null && p.pull?.seenAt == null && p.chain.historyFrom !== 'creation';
 
 function liquidityUsd(row) {
   const c = row.composition;
@@ -93,9 +100,9 @@ function readState(file, log) {
 export class Tracker {
   constructor({
     store, creators = null, newPools = null, dataDir = store.root, cg = api, rpc = defaultRpc, rpcStats = defaultRpcStats,
-    now = Date.now, log = defaultLog, config = defaultConfig, backfillOnStart = true,
+    now = Date.now, log = defaultLog, config = defaultConfig, backfillOnStart = true, backfillRetryMs = BACKFILL_RETRY_MS,
   }) {
-    Object.assign(this, { store, creators, newPools, dataDir, cg, rpc, rpcStats, now, log, config, backfillOnStart });
+    Object.assign(this, { store, creators, newPools, dataDir, cg, rpc, rpcStats, now, log, config, backfillOnStart, backfillRetryMs });
     this.stateFile = path.join(dataDir, 'state.json');
     this.eventsFile = path.join(dataDir, 'events.jsonl');
     const { found, state } = readState(this.stateFile, log);
@@ -119,13 +126,14 @@ export class Tracker {
     this.fails = new Map();
     this.backoff = new Map();
     this.stale = new Map();
+    this.steady = new Map(); // pool -> {slot, lastSig}: the last watch read with the LP supply unchanged
     this.liqReads = new Map(); // pool -> {job, fromStart}: liquidity reads in progress
     this.creatorAsked = new Map();
     this.watchedThisRun = false;
     this.lastWatch = null;
     this.lastScan = null;
     this.lastTrack = null;
-    this.backfillState = { queued: 0, done: 0, read: 0, changed: 0, failed: 0, partial: 0, running: false, startedAt: null, finishedAt: null, report: null };
+    this.backfillState = { pass: 0, queued: 0, done: 0, read: 0, changed: 0, failed: 0, partial: 0, running: false, startedAt: null, finishedAt: null, nextAt: null, report: null };
   }
 
   // timers: false starts nothing on a clock (tests call the jobs themselves).
@@ -238,9 +246,11 @@ export class Tracker {
     const run = { read: 0, failedCalls: 0, lpReads: 0, rebuilds: 0 };
     for (const part of chunk(pools, WATCH_CHUNK)) {
       let reads = null;
+      let slot = null;
       try {
         const res = await this.rpc('getMultipleAccounts', [watchKeys(part), { encoding: 'jsonParsed', commitment: 'confirmed' }], { lane: 'watch', first: true });
         reads = decodeWatch(res?.value, part);
+        slot = finite(res?.context?.slot);
       } catch (e) {
         run.failedCalls++;
         this.warn('watch', 'watch read failed', e);
@@ -254,7 +264,7 @@ export class Tracker {
         }
         this.fails.delete(p.pool);
         run.read++;
-        this.onRead(p, read, at, run);
+        this.onRead(p, read, at, run, slot);
       }
     }
     const end = this.now();
@@ -282,8 +292,9 @@ export class Tracker {
   }
 
   // Per pool, in order: update the peak, needsRead, readLiquidity, applyLiquidity, emptiedCheck. While
-  // a pool's liquidity read runs, its next reads only update SOL; the read finishes the steps.
-  onRead(p, read, at, run) {
+  // a pool's liquidity read runs, its next reads only update SOL; the read finishes the steps. A read
+  // that finds the LP supply unchanged keeps its slot: the next liquidity read skips what came before.
+  onRead(p, read, at, run, slot = null) {
     const c = p.chain;
     const prev = this.reads.get(p.pool) ?? null;
     this.reads.set(p.pool, { ...read, t: at });
@@ -296,6 +307,7 @@ export class Tracker {
       this.store.touch(p);
       return;
     }
+    if (slot !== null && c.lastSig && read.lpSupply === c.lpSupplyNow) this.steady.set(p.pool, { slot, lastSig: c.lastSig });
     if (needsRead(p, read) && this.mayRead(p, at, run)) {
       run.lpReads++;
       this.startLiqRead(p, read, prev, before, at);
@@ -309,7 +321,9 @@ export class Tracker {
     const job = (async () => {
       let events = [];
       try {
-        events = await this.readLiq(p, read);
+        const out = await this.readLiq(p, read);
+        events = out.events;
+        if (out.error) throw out.error;
         this.backoff.delete(p.pool);
       } catch (e) {
         const n = (this.backoff.get(p.pool)?.n ?? 0) + 1;
@@ -361,12 +375,17 @@ export class Tracker {
     }
   }
 
-  // The LP mint's new transactions. Those from before this server started were not seen live: they go
-  // in as history (no seenAt, no events.jsonl line). Returns the events of the rest.
+  // The LP mint's new transactions, at most 100 at a time. Those from before this server started were
+  // not seen live: they go in as history (no seenAt, no events.jsonl line). A rebuild from the pool's
+  // creation runs on bg, so the 10 s read never waits behind it. Returns {events, error}: a failed call
+  // keeps what was read before it.
   async readLiq(p, read) {
     const c = p.chain;
-    const r = await readLiquidity(this.rpc, p, { lane: 'watch' });
-    if (!r.lastSig) return []; // no signature at all yet: nothing to place the supply on
+    const fromStart = !c.lastSig || !Number.isFinite(c.lpSupplyNow);
+    const steady = this.steady.get(p.pool);
+    const afterSlot = !fromStart && steady?.lastSig === c.lastSig ? steady.slot : null;
+    const r = await readLiquidity(this.rpc, p, { lane: fromStart ? 'bg' : 'watch', afterSlot, maxTxs: TXS_PER_READ });
+    if (!r.lastSig) return { events: [], error: r.error }; // no signature at all yet: nothing to place the supply on
     const seen = this.now();
     const fallbackSeen = p.pull?.source === 'v1' ? p.pull.seenAt : null;
     const old = r.entries.filter((e) => Number.isFinite(e.at) && e.at < this.startedAt);
@@ -375,12 +394,14 @@ export class Tracker {
       const back = applyLiquidity(p, old, seen, { backfill: true }).events;
       if (back.length) this.log.info(`history: ${p.symbol} ${p.pool}: ${back.map((e) => e.type).join(', ')} from before this start`);
     }
-    const { events } = applyLiquidity(p, fresh, seen, { lastSig: r.lastSig, lpSupply: r.lpSupply });
+    const { events } = applyLiquidity(p, fresh, seen, { lastSig: r.lastSig, lpSupply: r.lpSupply, fromStart: r.fromStart, done: r.done, other: r.other });
     // A pull the vault fallback saw first keeps that time when its transaction is read.
     if (Number.isFinite(fallbackSeen) && p.pull?.source === 'chain' && p.pull.seenAt === null && p.pull.at >= this.startedAt) p.pull.seenAt = fallbackSeen;
     for (const e of events) this.log.info(`${e.type}: ${p.symbol} ${p.pool} ${e.sig} at ${new Date(e.at).toISOString()}, ${e.solOut ?? '?'} SOL out, signed by the creator: ${e.byCreator}`);
-    // The signature list can lag the account read for a moment; a mismatch that lasts means the supply
-    // carried forward is off, so the history is read again from the start.
+    // The signature list can lag the account read for a moment; a mismatch that lasts after reads that
+    // reached the newest transaction means the supply carried forward is off, so the history is read
+    // again from the start.
+    if (!r.done) return { events, error: r.error };
     const off = !r.entries.length && Number.isFinite(c.lpSupplyNow) && Math.abs(read.lpSupply - c.lpSupplyNow) >= Math.max(1, LP_MOVE * c.lpSupplyNow);
     const n = off ? (this.stale.get(p.pool) ?? 0) + 1 : 0;
     this.stale.set(p.pool, n);
@@ -389,8 +410,9 @@ export class Tracker {
       c.lastSig = null;
       c.lpSupplyNow = null;
       this.stale.delete(p.pool);
+      this.steady.delete(p.pool);
     }
-    return events;
+    return { events, error: null };
   }
 
   // ---- scan ----
@@ -430,7 +452,8 @@ export class Tracker {
 
     const fresh = [];
     for (const r of rows.values()) {
-      if (!isSolPair(r) || this.store.has(r.pool)) continue;
+      // Megafilter filters on reserve and volume, but a row can miss them by the time it is read.
+      if (!isSolPair(r) || this.store.has(r.pool) || !meetsFloors(r, now)) continue;
       const reasons = washReasons(r, now);
       if (reasons) fresh.push({ r, reasons });
     }
@@ -473,16 +496,18 @@ export class Tracker {
     }
   }
 
+  // The newest LP-mint signature and its block time.
   async newestSig(lpMint, minContextSlot = null) {
     const opts = { limit: 1, commitment: 'confirmed' };
     if (Number.isFinite(minContextSlot)) opts.minContextSlot = minContextSlot;
-    const list = await this.rpc('getSignaturesForAddress', [lpMint, opts], { lane: 'bg' });
-    return list?.[0]?.signature ?? null;
+    const s = (await this.rpc('getSignaturesForAddress', [lpMint, opts], { lane: 'bg' }))?.[0];
+    return s?.signature ? { sig: s.signature, at: Number.isFinite(s.blockTime) ? s.blockTime * SEC : null } : null;
   }
 
   // The pool on Solana at the flag. The newest LP-mint signature is taken before and after the LP
   // supply read: lastSig and lpSupplyNow are kept only when they match (no transaction in between),
   // else both stay null and the first watch read rebuilds the history from the pool's creation.
+  // newestAt: the block time of the newest LP-mint transaction seen.
   async readChain(pool) {
     let info;
     try {
@@ -493,15 +518,17 @@ export class Tracker {
     }
     if (!info) return null;
     const vault = solVault(info);
-    const out = { info, vault, read: null, lastSig: null, lpSupplyNow: null };
+    const out = { info, vault, read: null, lastSig: null, lpSupplyNow: null, newestAt: null };
     if (!vault) return out;
     try {
       const before = await this.newestSig(info.lpMint);
       const res = await this.rpc('getMultipleAccounts', [[info.lpMint, vault], { encoding: 'jsonParsed', commitment: 'confirmed' }], { lane: 'bg' });
       out.read = decodeWatch(res?.value, [{ pool, chain: { lpMint: info.lpMint, solVault: vault } }]).get(pool) ?? null;
       const after = out.read && before ? await this.newestSig(info.lpMint, res?.context?.slot) : null;
-      if (after && after === before) {
-        out.lastSig = before;
+      const times = [before?.at, after?.at].filter(Number.isFinite);
+      out.newestAt = times.length ? Math.max(...times) : null;
+      if (after && after.sig === before.sig) {
+        out.lastSig = before.sig;
         out.lpSupplyNow = out.read.lpSupply;
       }
     } catch (e) {
@@ -510,7 +537,9 @@ export class Tracker {
     return out;
   }
 
-  chainFields(ch, now) {
+  // late: the LP mint moved after the flag, so this read does not show the pool at the flag. lastSig and
+  // lpSupplyNow stay null: the first watch read rebuilds the history from creation, pull included.
+  chainFields(ch, now, late = false) {
     const { info, vault, read } = ch;
     const sol = read ? read.sol : null;
     return {
@@ -520,19 +549,20 @@ export class Tracker {
       solVault: vault,
       solIsBase: info.baseMint === WSOL,
       coinCreator: info.coinCreator,
-      lpSupplyAtFlag: read ? read.lpSupply : info.canonical ? 0 : Math.max(0, info.lpSupply - LOCKED_LP),
-      lpSupplyNow: ch.lpSupplyNow,
-      solAtFlag: sol,
+      lpSupplyAtFlag: late ? (info.canonical ? 0 : null) : read ? read.lpSupply : info.canonical ? 0 : Math.max(0, info.lpSupply - LOCKED_LP),
+      lpSupplyNow: late ? null : ch.lpSupplyNow,
+      solAtFlag: late ? null : sol,
       peakSol: sol,
       solNow: sol,
       solAt: read ? now : null,
-      lastSig: ch.lastSig,
+      lastSig: late ? null : ch.lastSig,
     };
   }
 
   async adopt(r, reasons, flaggedAt, coldStart) {
     const ch = await this.readChain(r.pool);
     const now = this.now();
+    const late = Number.isFinite(ch?.newestAt) && ch.newestAt >= flaggedAt;
     let events = [];
     try {
       events = parseEvents((await this.cg.liquidityEvents(r.pool))?.data);
@@ -543,7 +573,11 @@ export class Tracker {
     const info = ch?.info ?? null;
     const sol = ch?.read ? ch.read.sol : null;
     const usd = r.quotePriceUsd > 0 ? r.quotePriceUsd : null;
-    const chainSolUsd = sol !== null && usd ? sol * usd : null;
+    const chainSolUsd = sol !== null && usd && !late ? sol * usd : null;
+    // LP mint supply 0: burned when the pool still counts its LP (lp_supply above the 100 locked units),
+    // withdrawn when it does not. A pool withdrawn before the flag is a pull the record did not see.
+    const mintSupply = late ? null : ch?.read?.lpSupply ?? null;
+    const withdrawn = !!info && !info.canonical && mintSupply === 0 && info.lpSupply <= LOCKED_LP;
     const apiSol = solSideUsd(r);
     const liq = liquidityUsd(r);
     const turn = turnover(r, now);
@@ -551,10 +585,10 @@ export class Tracker {
     const ageH = r.createdAt ? (now - r.createdAt) / HOUR : null;
     // reserve_in_usd can be stale after a pull, so half of it stands in for a SOL side never seen.
     const peakUsd = Math.max(apiSol ?? 0, chainSolUsd ?? 0, (r.reserveUsd ?? 0) / 2);
-    const seenEmpty = chainSolUsd !== null
+    const seenEmpty = withdrawn || (!late && (chainSolUsd !== null
       ? chainSolUsd < Math.max(100, peakUsd * EMPTY)
-      : looksDrained(r, peakUsd) && !!drainEvent(events, Math.max(liq ?? 0, r.reserveUsd ?? 0));
-    const chain = info ? this.chainFields(ch, now) : null;
+      : looksDrained(r, peakUsd) && !!drainEvent(events, Math.max(liq ?? 0, r.reserveUsd ?? 0))));
+    const chain = info ? this.chainFields(ch, now, late) : null;
     const p = {
       pool: r.pool,
       name: r.name,
@@ -566,7 +600,7 @@ export class Tracker {
       reasons,
       ruleVersion: 1,
       walletMade: info ? !info.canonical : null,
-      lpBurned: info ? info.canonical || ch.read?.lpSupply === 0 : false,
+      lpBurned: info ? info.canonical || (mintSupply === 0 && info.lpSupply > LOCKED_LP) : false,
       coldStart,
       seenEmpty,
       atFlag: {
@@ -588,19 +622,37 @@ export class Tracker {
       sol: sol !== null ? [[now, sol]] : [],
       liq: [],
       pull: null,
-      status: seenEmpty ? 'emptied' : (r.vol.h1 ?? 0) > 0 ? 'trading' : 'quiet',
+      status: withdrawn ? 'pulled' : seenEmpty ? 'emptied' : (r.vol.h1 ?? 0) > 0 ? 'trading' : 'quiet',
       emptiedAt: null,
       stoppedAt: null,
       volume: { lifeUsd: r.vol.h24 ?? 0, exact: ageH !== null && ageH <= 24, h24: r.vol.h24, at: now },
       last: this.snapshot(r, now, chain),
       lastTradeAt: (r.vol.h1 ?? 0) > 0 ? now : now - HOUR,
-      changedAt: now,
+      changedAt: null,
     };
+    if (withdrawn) await this.readWithdrawn(p);
+    p.changedAt = this.now(); // when it is saved, after the reads above: a since poll must not miss it
     this.saveNow(p);
     this.appendEvents([{ type: 'flag', t: now, pool: p.pool, symbol: p.symbol, at: flaggedAt, reasons }]);
-    if (p.walletMade && chain?.creator) this.creators?.enqueue(chain.creator);
-    this.log.info(`flagged ${p.symbol} ${p.pool}: ${p.status}${seenEmpty ? ' (empty when first seen)' : ''}${coldStart ? ', late' : ''}${p.lpBurned ? ', LP burned' : ''}`);
+    if (p.walletMade && chain?.creator) this.creators?.enqueue(chain.creator, { first: true });
+    const why = withdrawn ? ` (withdrawn before the flag${p.pull.at ? ` at ${new Date(p.pull.at).toISOString()}` : ', not read yet'})` : seenEmpty ? ' (empty when first seen)' : '';
+    this.log.info(`flagged ${p.symbol} ${p.pool}: ${p.status}${why}${coldStart ? ', late' : ''}${p.lpBurned ? ', LP burned' : ''}${late ? ', LP moved since the flag' : ''}`);
     return p;
+  }
+
+  // A pool withdrawn before its flag: its history from creation on bg, for the remove that took the LP
+  // to 0. Until that read works the pull has no time; track() tries again. Returns true when read.
+  async readWithdrawn(p) {
+    let r = null;
+    try {
+      r = await readWhole(this.rpc, p);
+    } catch (e) {
+      this.warn(`withdrawn ${p.pool}`, 'history read failed', p.pool, e);
+    }
+    if (r) applyLiquidity(p, r.entries, this.now(), { ...r, backfill: true });
+    const pull = r ? pullBeforeFlag(p) : null;
+    p.pull = pull ?? { ...NOT_READ, followUps: [] };
+    return !!pull;
   }
 
   snapshot(r, now, chain) {
@@ -663,6 +715,13 @@ export class Tracker {
       if (this.stopped) break;
       await this.retryChain(p).catch((e) => this.log.warn('chain read failed', p.pool, e));
     }
+    for (const p of this.store.all().filter(unreadWithdrawn)) {
+      if (this.stopped) break;
+      if (!(await this.readWithdrawn(p))) continue;
+      p.changedAt = this.now();
+      this.saveNow(p);
+      this.log.info(`withdrawn before the flag: ${p.symbol} ${p.pool} at ${new Date(p.pull.at).toISOString()}`);
+    }
     let fallback = 0;
     try {
       fallback = await this.fallback();
@@ -691,7 +750,7 @@ export class Tracker {
       p.status = 'stopped';
       p.stoppedAt = now;
     }
-    if (stateKey(p) !== before) p.changedAt = now;
+    if (stateKey(p) !== before) p.changedAt = this.now();
     this.store.touch(p);
   }
 
@@ -699,7 +758,7 @@ export class Tracker {
     const ch = await this.readChain(p.pool);
     if (!ch?.info) return;
     const now = this.now();
-    const chain = this.chainFields(ch, now);
+    const chain = this.chainFields(ch, now, Number.isFinite(ch.newestAt) && ch.newestAt >= p.flaggedAt);
     // Read after the flag: the supply at the flag is not known.
     p.chain = { ...chain, lpSupplyAtFlag: null, solAtFlag: null };
     p.walletMade = !ch.info.canonical;
@@ -736,10 +795,10 @@ export class Tracker {
         event = { type: 'emptied', t: now, pool: p.pool, symbol: p.symbol, at: now };
       } else {
         p.status = 'pulled';
-        p.pull = { at: null, seenAt: now, sig: null, signers: null, feePayer: null, byCreator: null, solOut: null, shape: null, followUps: [], source: 'v1' };
+        p.pull = { ...NOT_READ, seenAt: now, followUps: [] };
         event = { type: 'pull', t: now, pool: p.pool, symbol: p.symbol, at: null, signers: null, byCreator: null, solOut: null };
       }
-      p.changedAt = now;
+      p.changedAt = this.now();
       this.saveNow(p);
       this.appendEvents([event]);
       this.log.info(`${event.type} (vault read, watch failing): ${p.symbol} ${p.pool}, ${sol} SOL left`);
@@ -786,12 +845,15 @@ export class Tracker {
 
   // ---- backfill ----
 
+  // The start-up pass, then up to 3 more 15 min apart while reads fail (429s at start-up). Each pass
+  // takes the targets again, so it reads only pools still unread.
   async runBackfill() {
     const now = this.now();
     const targets = backfillTargets(this.store.all(), now);
     const b = this.backfillState;
-    Object.assign(b, { queued: targets.length, done: 0, read: 0, changed: 0, failed: 0, partial: 0, running: true, startedAt: now, finishedAt: null });
-    if (targets.length) this.log.info(`backfill: ${targets.length} pools to read from their creation`);
+    Object.assign(b, { pass: b.pass + 1, queued: targets.length, done: 0, read: 0, changed: 0, failed: 0, partial: 0, running: true, startedAt: now, finishedAt: null, nextAt: null });
+    const retry = () => (b.pass < BACKFILL_PASSES ? `in ${Math.round(this.backfillRetryMs / MIN)} min` : 'on the next start');
+    if (targets.length) this.log.info(`backfill${b.pass > 1 ? ` (pass ${b.pass})` : ''}: ${targets.length} pools to read from their creation`);
     try {
       b.report = await backfill({
         store: this.store,
@@ -806,7 +868,7 @@ export class Tracker {
           else if (item.outcome === 'partial') b.partial++;
           else b.read++;
           if (['changed', 'emptied', 'alreadyEmpty', 'pullFound'].includes(item.outcome)) b.changed++;
-          if (b.done % 10 === 0 || b.done === b.queued) this.log.info(`backfill: ${b.done} of ${b.queued} pools, ${b.read} read, ${b.changed} changed, ${b.failed + b.partial} to retry on the next start`);
+          if (b.done % 10 === 0 || b.done === b.queued) this.log.info(`backfill: ${b.done} of ${b.queued} pools, ${b.read} read, ${b.changed} changed, ${b.failed + b.partial} to retry ${retry()}`);
         },
       });
     } finally {
@@ -816,7 +878,11 @@ export class Tracker {
     const r = b.report;
     if (!r || !targets.length) return;
     const left = r.stopped ? `, stopped with ${r.pools - r.read - r.failed - r.partial} not read` : '';
-    this.log.info(`backfill ${r.stopped ? 'stopped' : 'done'}: ${r.read} read, ${r.confirmed} v1 pulls confirmed, ${r.changed} changed, ${r.emptied} emptied, ${r.alreadyEmpty} already empty, ${r.pullFound} pulls found, ${r.byCreator} signed by the creator, ${r.failed + r.partial} to retry${left}`);
+    this.log.info(`backfill ${r.stopped ? 'stopped' : 'done'}: ${r.read} read, ${r.confirmed} v1 pulls confirmed, ${r.changed} changed, ${r.emptied} emptied, ${r.alreadyEmpty} already empty, ${r.pullFound} pulls found; ${backfillLine(r)}; ${r.failed + r.partial} to retry${r.failed + r.partial ? ` ${retry()}` : ''}${left}`);
+    if (r.failed + r.partial > 0 && b.pass < BACKFILL_PASSES && !this.stopped) {
+      b.nextAt = this.now() + this.backfillRetryMs;
+      this.timers.set('backfill', setTimeout(() => this.run('backfill', () => this.runBackfill()), this.backfillRetryMs));
+    }
   }
 
   // ---- stats ----
@@ -832,7 +898,10 @@ export class Tracker {
       newPools: this.newPools?.stats() ?? null,
       creators: this.creators ? { ...this.creators.stats(), lastSummary: this.creators.lastSummary } : null,
       rpc: this.rpcStats?.() ?? null,
-      backfill: { ...backfillNow, confirmed: report?.confirmed ?? null, emptied: report?.emptied ?? null, alreadyEmpty: report?.alreadyEmpty ?? null, pullFound: report?.pullFound ?? null },
+      backfill: {
+        ...backfillNow, confirmed: report?.confirmed ?? null, emptied: report?.emptied ?? null, alreadyEmpty: report?.alreadyEmpty ?? null, pullFound: report?.pullFound ?? null,
+        pullsRead: report?.chainPulls ?? null, byCreator: report?.byCreator ?? null, shapes: report?.shapes ?? null,
+      },
       signers: { read: pulls.filter((p) => Array.isArray(p.pull?.signers)).length, pulls: pulls.length },
       lastWatchAt: this.state.lastWatchAt,
       watchSince: this.state.watchSince,

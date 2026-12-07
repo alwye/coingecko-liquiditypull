@@ -1,0 +1,77 @@
+{
+ "_source": "v1 pool records from runs/tollbooth-live/data2/pools, copied 2026-12-06 14:38 UTC. Trimmed to pool, symbol, status, flaggedAt and chain creator, canonical, lpMint, solVault.",
+ "pools": [
+  {
+   "pool": "4qep2w5SvkuQ5kZZ5U5H6EahzDbQQ5PRyEYqsxv93SGP",
+   "symbol": "ACR",
+   "status": "trading",
+   "flaggedAt": 1796564940161,
+   "chain": {
+    "creator": "AHe46iobjd3sJ5s7ew1FtvUEh7Nq3PW35gThGHSYJWaY",
+    "canonical": false,
+    "lpMint": "AkPxMjzj7o5AQMrxvKiw2NA1ZZYYtAXXW6TpfyDNR7jC",
+    "solVault": "4UNYY41F4UGQYwEZA6K5B4LEwoXJVyu2eENYxT2t5kqW"
+   }
+  },
+  {
+   "pool": "9g86ugFr5WvqxVjavzey9g2acEeMzbgtFH7PUXcCuSp1",
+   "symbol": "Bill Gates",
+   "status": "trading",
+   "flaggedAt": 1796565544953,
+   "chain": {
+    "creator": "9rce4Cjij9oWqmgKYW151LtuF7CKbZzZKdbZ9zLUoHbi",
+    "canonical": false,
+    "lpMint": "BJa95jY6XtqNBwVW4saijkYxAwECxQDkLdDasRfp2sPq",
+    "solVault": "8XLig59JBBxkThn1vuK625zbCz52Pp5gQwMxRrsASxS5"
+   }
+  },
+  {
+   "pool": "4p7B29rZvjvCVbzjUSZDJJiMdWe6ywu8JhoduXgygn7m",
+   "symbol": "QAURA",
+   "status": "trading",
+   "flaggedAt": 1796543799192,
+   "chain": {
+    "creator": "FY4165VibtrcbHJ8riCArx6PamfdrHQoJXdEtkuwnC82",
+    "canonical": true,
+    "lpMint": "6oci19w18ig9iNXt9J3C4oeh146VcGzarXgc9sJokWrt",
+    "solVault": "J9dPry6fxtNoQTL8h4H4euZKAtvQAqbtyHKxyM9zVPn2"
+   }
+  },
+  {
+   "pool": "25ASAveCrGQGyLpzaGHD5dwzZhT3vkiqhv1CsqA4EfEB",
+   "symbol": "G20USA",
+   "status": "drained",
+   "flaggedAt": 1796565544953,
+   "chain": {
+    "creator": "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS",
+    "canonical": false,
+    "lpMint": "59eeNhcULeJYx8ZyFCCADVGhCiZkE4RudaiYoJku3xQA",
+    "solVault": "3EF3W7JxzVUz8w4GFrzPTz5wZLtQ55zt7E5rumx1eAqd"
+   }
+  },
+  {
+   "pool": "ANzyN5A54C4Rhfx2RxHDZaE4qumZmKmG7tiyiAvNFqVR",
+   "symbol": "G20USA",
+   "status": "drained",
+   "flaggedAt": 1796560108701,
+   "chain": {
+    "creator": "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS",
+    "canonical": false,
+    "lpMint": "3Qk29ezHmzRF3Vghct6h4YPHh5M3gHZ2DFRV4Dqdjee4",
+    "solVault": "EYctdzFnjEXgABsgakfkweVpf1ipqDS9MY24YYhSwHRV"
+   }
+  },
+  {
+   "pool": "CEirCDSktbqoNDaZcX7ERqVJqUZzNP1LPT1chBtKWeUY",
+   "symbol": "Jesus",
+   "status": "drained",
+   "flaggedAt": 1796537154867,
+   "chain": {
+    "creator": "8G7t7DhNPVGhKbAErsLzZmdTqp9FaD1LjQvjzZLcsEzK",
+    "canonical": true,
+    "lpMint": "E1DJzd81fsaWER1xNTM7zB8rj8M8X8EkRTZFc9f9s5VU",
+    "solVault": "GqvjYYnM5YPMMRSYRn2oEgqxzVHNh5HmzUJ5bRTQbLq6"
+   }
+  }
+ ]
+}

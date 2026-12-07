@@ -1,0 +1,81 @@
+{
+ "_source": "getMultipleAccounts (jsonParsed, confirmed) on api.mainnet-beta.solana.com, 2026-12-06 14:39:56 UTC, rpc-check local run (call 17). Trimmed: [LP mint, SOL vault] of the first 2 of 12 followed pools, fields shown only.",
+ "params": [
+  [
+   "2b3MXu5mh7uo5eT41eCPGgniTMyJuZwKfYCpHtVTDoRC",
+   "ByWmXG6uGqQyroBfZ45mgyD9GSSbwJfvgc7eubbmRNzx",
+   "BJa95jY6XtqNBwVW4saijkYxAwECxQDkLdDasRfp2sPq",
+   "8XLig59JBBxkThn1vuK625zbCz52Pp5gQwMxRrsASxS5"
+  ],
+  {
+   "encoding": "jsonParsed",
+   "commitment": "confirmed"
+  }
+ ],
+ "reply": {
+  "jsonrpc": "2.0",
+  "id": 17,
+  "result": {
+   "context": {
+    "apiVersion": "4.5.0-rc.1",
+    "slot": 478218571
+   },
+   "value": [
+    {
+     "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+     "data": {
+      "parsed": {
+       "type": "mint",
+       "info": {
+        "supply": "249399278266698"
+       }
+      }
+     }
+    },
+    {
+     "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "data": {
+      "parsed": {
+       "type": "account",
+       "info": {
+        "mint": "So11111111111111111111111111111111111111112",
+        "owner": "8b9G8JW2svTd8dgZXj6qr8h4rPvhoanC1CNWxiHBAWYz",
+        "tokenAmount": {
+         "amount": "822288494402",
+         "uiAmountString": "822.288494402"
+        }
+       }
+      }
+     }
+    },
+    {
+     "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+     "data": {
+      "parsed": {
+       "type": "mint",
+       "info": {
+        "supply": "26457513110545"
+       }
+      }
+     }
+    },
+    {
+     "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "data": {
+      "parsed": {
+       "type": "account",
+       "info": {
+        "mint": "So11111111111111111111111111111111111111112",
+        "owner": "9g86ugFr5WvqxVjavzey9g2acEeMzbgtFH7PUXcCuSp1",
+        "tokenAmount": {
+         "amount": "976926290104",
+         "uiAmountString": "976.926290104"
+        }
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

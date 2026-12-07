@@ -8,6 +8,7 @@ const SELL_GAP = 0.01; // SOL share out above the LP share by more than 1 point:
 const STEP = 0.05; // an earlier remove of 5% or more of the LP makes a pull 'in steps'
 const FOLLOW_MS = 10 * 60_000;
 const MAX_PAGES = 20;
+const TRANSFERS_KEPT = 200; // transfers change no figure: only the newest are kept
 const OPEN = new Set(['trading', 'quiet']);
 
 const watched = (p) => !!(p?.chain?.lpMint && p.chain.solVault);
@@ -171,18 +172,59 @@ function isPull(p, e) {
   return (ref > 0 && e.solAfter !== null && e.solAfter < EMPTY * ref) || (e.lpShare >= 1 && e.solOut > 0);
 }
 
-function shapeOf(p, e) {
+// An earlier remove of 5% or more since `from` (the flag) makes the pull 'in steps'.
+function shapeOf(p, e, from = p.flaggedAt) {
   if (e.sellInTx) return 'withdraw + sell';
   if (e.lpShare === null) return null;
   const before = p.liq.slice(0, p.liq.indexOf(e));
-  return before.some((x) => x.kind === 'remove' && x.at >= p.flaggedAt && x.lpShare >= STEP) ? 'in steps' : 'withdraw';
+  return before.some((x) => x.kind === 'remove' && x.at >= from && x.lpShare >= STEP) ? 'in steps' : 'withdraw';
 }
 
+const pullOf = (e, shape) => ({
+  at: e.at, seenAt: e.seenAt ?? null, sig: e.sig, signers: e.signers, feePayer: e.feePayer, byCreator: e.byCreator,
+  solOut: e.solOut, shape, followUps: [], source: 'chain',
+});
+
+// The record's pull rule on a few classified transactions (the check's pull read), oldest first: the
+// pull, and later removes within 10 min as follow-ups. Removes before flaggedAt do not count. When the
+// pull is the oldest transaction read, earlier steps are not known, so only 'withdraw + sell' is said.
+export function findPull(entries, { flaggedAt = -Infinity, peakSol = null } = {}) {
+  const q = { flaggedAt, chain: { peakSol }, liq: entries.filter(Boolean).sort((a, b) => (a.at ?? 0) - (b.at ?? 0)) };
+  let pull = null;
+  for (const e of q.liq) {
+    if (e.kind !== 'remove' || !(e.at >= flaggedAt)) continue;
+    if (pull) {
+      if (e.at - pull.at <= FOLLOW_MS) pull.followUps.push({ sig: e.sig, at: e.at, solOut: e.solOut });
+    } else if (isPull(q, e)) {
+      pull = { ...pullOf(e, e.sellInTx || q.liq[0] !== e ? shapeOf(q, e) : null), lpShare: e.lpShare };
+    }
+  }
+  return pull;
+}
+
+// A pool withdrawn before its flag: the last remove before the flag that took the LP supply to 0, as a
+// pull with no seenAt (the record never saw it happen). Its steps are removes in the 10 min before it.
+export function pullBeforeFlag(p) {
+  let supply = 0;
+  let last = null;
+  for (const e of p.liq || []) {
+    if (!(e.at < p.flaggedAt)) break;
+    supply += e.lpDelta ?? 0;
+    if (e.kind === 'remove' && supply <= 0) last = e;
+  }
+  return supply > 0 || !last ? null : pullOf({ ...last, seenAt: null }, shapeOf(p, last, last.at - FOLLOW_MS));
+}
+
+// The LP history reaches the pool's creation: read from the start, or (records written before
+// historyFrom) holding a transaction from before the flag, which only a read from the start gives.
+export const historyFromCreation = (p) => p.chain?.historyFrom === 'creation' || (p.liq || []).some((e) => e.at < p.flaggedAt);
+
 // Adds classified transactions to p.liq in block order and decides the pull. Mutates p, returns
-// {events}. opts.lastSig and opts.lpSupply come from readLiquidity. opts.backfill: history read
-// after the fact, so no seenAt, and a pull taken from v1 may be replaced. A pool whose pull came
-// from v1 is always read that way: that pull was never read on Solana.
-export function applyLiquidity(p, classified, now, { lastSig, lpSupply, backfill = false } = {}) {
+// {events}. opts.lastSig, lpSupply, fromStart, done and other come from readLiquidity. opts.backfill:
+// history read after the fact, so no seenAt, and a pull taken from v1 may be replaced. A pool whose pull
+// came from v1 is always read that way: that pull was never read on Solana. Transactions that move no LP
+// are not kept, only counted (chain.otherTxs).
+export function applyLiquidity(p, classified, now, { lastSig, lpSupply, backfill = false, fromStart = false, done = false, other = 0 } = {}) {
   const c = (p.chain ||= {});
   p.liq ||= [];
   const replay = backfill || (!!p.pull && p.pull.source !== 'chain');
@@ -190,13 +232,18 @@ export function applyLiquidity(p, classified, now, { lastSig, lpSupply, backfill
   const known = new Set(p.liq.map((e) => e.sig));
   const fresh = [];
   for (const x of ordered) {
-    if (known.has(x.sig)) continue;
+    if (known.has(x.sig) || x.kind === 'other') continue;
     known.add(x.sig);
     const { sig, at, ...rest } = x;
     fresh.push({ sig, at, seenAt: replay || !(at >= p.flaggedAt) ? null : now, ...rest });
   }
   p.liq.push(...fresh);
   p.liq.sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+  const transfers = p.liq.filter((e) => e.kind === 'transfer');
+  if (transfers.length > TRANSFERS_KEPT) {
+    const drop = new Set(transfers.slice(0, transfers.length - TRANSFERS_KEPT));
+    p.liq = p.liq.filter((e) => !drop.has(e));
+  }
 
   const events = [];
   const emit = (type, e, extra = {}) => events.push({
@@ -215,10 +262,7 @@ export function applyLiquidity(p, classified, now, { lastSig, lpSupply, backfill
       pull.followUps.push({ sig: e.sig, at: e.at, solOut: e.solOut });
       emit('follow_up', e);
     } else if (!pull && mayPull && (p.stoppedAt == null || e.at <= p.stoppedAt) && isPull(p, e)) {
-      p.pull = {
-        at: e.at, seenAt: e.seenAt, sig: e.sig, signers: e.signers, feePayer: e.feePayer, byCreator: e.byCreator,
-        solOut: e.solOut, shape: shapeOf(p, e), followUps: [], source: 'chain',
-      };
+      p.pull = pullOf(e, shapeOf(p, e));
       p.status = 'pulled';
       emit('pull', e, { shape: p.pull.shape });
     } else {
@@ -230,18 +274,28 @@ export function applyLiquidity(p, classified, now, { lastSig, lpSupply, backfill
   if (newest) c.lastSig = newest;
   if (Number.isFinite(lpSupply)) c.lpSupplyNow = lpSupply;
   else if (Number.isFinite(c.lpSupplyNow)) c.lpSupplyNow += fresh.reduce((s, e) => s + e.lpDelta, 0);
+  if (fromStart) c.historyFrom = 'creation';
+  // A pool adopted after its LP mint moved has no supply at the flag until its history is read past it.
+  if (c.historyFrom === 'creation' && c.lpSupplyAtFlag == null && (done || p.liq.at(-1)?.at >= p.flaggedAt)) {
+    c.lpSupplyAtFlag = p.liq.filter((e) => e.at < p.flaggedAt).reduce((s, e) => s + (e.lpDelta ?? 0), 0);
+  }
+  if (other > 0 || c.otherTxs) c.otherTxs = (fromStart ? 0 : c.otherTxs ?? 0) + other;
   return { events };
 }
 
-// Signatures of an LP mint, newest first, paging back with 'before' until 'until' or the start.
-export async function liquiditySignatures(rpc, lpMint, { until = null, before = null, limit = 1000, lane = 'bg' } = {}) {
+// Signatures of an LP mint, newest first, paging back with 'before' until 'until' or the start. With
+// afterSlot, it stops at the first signature in that slot or older.
+export async function liquiditySignatures(rpc, lpMint, { until = null, before = null, afterSlot = null, limit = 1000, lane = 'bg' } = {}) {
   const out = [];
   for (let cursor = before, page = 0; page < MAX_PAGES; page++) {
     const opts = { limit, commitment: 'confirmed' };
     if (cursor) opts.before = cursor;
     if (until) opts.until = until;
     const list = (await rpc('getSignaturesForAddress', [lpMint, opts], { lane })) || [];
-    for (const s of list) out.push({ signature: s.signature, blockTime: s.blockTime ?? null, err: s.err ?? null });
+    for (const s of list) {
+      if (Number.isFinite(afterSlot) && s.slot <= afterSlot) return out;
+      out.push({ signature: s.signature, slot: s.slot ?? null, blockTime: s.blockTime ?? null, err: s.err ?? null });
+    }
     if (list.length < limit) return out;
     cursor = list[list.length - 1].signature;
   }
@@ -255,26 +309,48 @@ export const getTx = (rpc, sig, { lane = 'bg' } = {}) =>
 
 // The LP mint's transactions since chain.lastSig, classified oldest first, with the LP supply
 // carried forward from chain.lpSupplyNow. Without both, the whole history is read from the pool's
-// creation, when the supply was 0. Stops before a transaction the RPC cannot return yet.
-export async function readLiquidity(rpc, p, { lane = 'bg' } = {}) {
+// creation, when the supply was 0. afterSlot: a slot where the watch read the LP supply unchanged
+// (chain.lpSupplyNow), so the transactions up to it changed nothing on the whole and are not read.
+// At most maxTxs transactions; stops before a transaction the RPC cannot return yet. A failed call
+// after some progress returns that progress with the error, so the next read goes on from lastSig.
+// Transactions that move no LP are counted in other, not returned. done: read up to the newest.
+export async function readLiquidity(rpc, p, { lane = 'bg', afterSlot = null, maxTxs = Infinity } = {}) {
   const c = p.chain;
   const fromStart = !c.lastSig || !Number.isFinite(c.lpSupplyNow);
-  const sigs = await liquiditySignatures(rpc, c.lpMint, { until: fromStart ? null : c.lastSig, lane });
+  const sigs = await liquiditySignatures(rpc, c.lpMint, { until: fromStart ? null : c.lastSig, afterSlot: fromStart ? null : afterSlot, lane });
   const pool = { creator: c.creator, lpMint: c.lpMint, solVault: c.solVault };
+  const start = fromStart ? null : c.lastSig;
   let lpSupply = fromStart ? 0 : c.lpSupplyNow;
-  let lastSig = fromStart ? null : c.lastSig;
+  let lastSig = start;
   const entries = [];
+  let [other, txs, done, error] = [0, 0, true, null];
   for (const s of sigs.reverse()) {
     if (!s.err) {
-      const tx = await getTx(rpc, s.signature, { lane });
-      if (!tx) break;
+      if (txs >= maxTxs) {
+        done = false;
+        break;
+      }
+      let tx;
+      try {
+        tx = await getTx(rpc, s.signature, { lane });
+      } catch (e) {
+        if (lastSig === start) throw e;
+        [done, error] = [false, e];
+        break;
+      }
+      if (!tx) {
+        done = false;
+        break;
+      }
+      txs++;
       const e = classifyLiquidityTx(tx, pool, lpSupply);
-      if (e) {
+      if (e?.kind === 'other') other++;
+      else if (e) {
         entries.push(e);
         lpSupply += e.lpDelta;
       }
     }
     lastSig = s.signature;
   }
-  return { entries, lastSig, lpSupply };
+  return { entries, lastSig, lpSupply, fromStart, done, other, error };
 }

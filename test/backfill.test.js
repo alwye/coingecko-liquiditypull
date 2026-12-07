@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Store } from '../src/store.js';
-import { backfill, backfillTargets, followed } from '../src/backfill.js';
+import { backfill, backfillLine, backfillTargets, followed } from '../src/backfill.js';
 
 // v1 records as the live record wrote them, and the LP mints' whole histories read on Solana.
 const fixture = (name) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
@@ -75,8 +75,9 @@ test('the backfill confirms ALM\'s and X Money\'s v1 pulls from their LP-mint hi
   const { items, ...counts } = report;
   assert.deepEqual(counts, {
     pools: 3, read: 2, failed: 1, partial: 0, v1Pulls: 2, confirmed: 2, changed: 0, sigChanged: 0, timeChanged: 0, maxShiftS: 0,
-    emptied: 0, alreadyEmpty: 0, pullFound: 0, chainPulls: 2, byCreator: 2, stopped: false,
+    emptied: 0, alreadyEmpty: 0, pullFound: 0, chainPulls: 2, byCreator: 2, shapes: { withdraw: 2 }, stopped: false,
   });
+  assert.equal(backfillLine(report), 'creator signed 2 of 2 pulls; shapes: withdraw 2');
   assert.deepEqual(items.map((i) => [i.symbol, i.outcome]).sort(), [['ALM', 'confirmed'], ['X Money', 'confirmed']]);
   assert.ok(calls.every((c) => c.lane === 'bg'));
   assert.ok(calls.filter((c) => c.method === 'getSignaturesForAddress').every((c) => !c.params[1].until)); // from creation
@@ -105,6 +106,23 @@ test('the backfill confirms ALM\'s and X Money\'s v1 pulls from their LP-mint hi
   const second = await backfill({ store: again, rpc, now: () => NOW + 60_000, log: quiet, gapMs: 0 });
   assert.deepEqual([second.pools, second.read, second.failed, second.items.length], [1, 0, 1, 0]);
   assert.deepEqual(files(dir), saved);
+});
+
+test('a pull the vault fallback saw (no time, only seenAt) is confirmed by the chain pull just before it, and keeps seenAt', async (t) => {
+  // The ALM record with its pull as the vault fallback writes it (tracker.js fallback), 50 s after the block at 05:26:39.
+  const fallback = async (seenAt) => {
+    const store = new Store(folder(t, [V1.find((p) => p.symbol === 'ALM')]), { log: quiet });
+    const p = store.get(ALM.pool.pool);
+    p.pull = { at: null, seenAt, sig: null, signers: null, feePayer: null, byCreator: null, solOut: null, shape: null, followUps: [], source: 'v1' };
+    const report = await backfill({ store, rpc: fakeSolana([ALM]).rpc, now: () => NOW, log: quiet, gapMs: 0, pools: [p] });
+    return [report.confirmed, report.changed, p.pull.source, p.pull.sig, p.pull.at, p.pull.seenAt];
+  };
+  const at = Date.parse('2026-12-06T05:26:39Z');
+  const seenAt = Date.parse('2026-12-06T05:27:29Z');
+  assert.deepEqual(await fallback(seenAt), [1, 0, 'chain', sigOf(ALM, '2wbky8ha'), at, seenAt]);
+  // Seen more than 10 min after the block, or before it: another pull.
+  assert.deepEqual(await fallback(at + 11 * 60_000), [0, 1, 'chain', sigOf(ALM, '2wbky8ha'), at, null]);
+  assert.deepEqual(await fallback(at - 30_000), [0, 1, 'chain', sigOf(ALM, '2wbky8ha'), at, null]);
 });
 
 test('a history read that stops before the newest signature changes nothing and is read again next time', async (t) => {

@@ -1,6 +1,7 @@
 // Minimal Solana helpers: base58, PDAs, JSON-RPC in lanes and the two PumpSwap accounts we read.
 import crypto from 'node:crypto';
 import { config } from './config.js';
+import { redact, secretsFor } from './log.js';
 import { sleep as wait } from './util.js';
 
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
@@ -72,7 +73,7 @@ export function findProgramAddress(seeds, programId) {
 }
 
 // JSON-RPC in three lanes, each with its own queue and pacing, so a slow background read never holds up
-// the watch. A call keeps its lane slot through its retries.
+// the watch. A call gives up its lane slot while it waits to retry.
 export const LANES = Object.freeze({
   watch: { inFlight: 1, gapMs: 100 },
   bg: { inFlight: 1, gapMs: 250 },
@@ -87,9 +88,28 @@ const rpcError = (message, extra) => Object.assign(new Error(message), extra);
 const retryable = (e) => e.status === 429 || e.status >= 500 || e.network === true;
 const counter = () => ({ calls: 0, requests: 0, http429: 0, errors: 0 });
 
+// fetch refuses a URL with a user or password in it: they go in an Authorization header instead.
+function endpoint(url) {
+  try {
+    const u = new URL(url);
+    if (!u.username && !u.password) return { href: url, auth: null };
+    const auth = `Basic ${Buffer.from(`${decodeURIComponent(u.username)}:${decodeURIComponent(u.password)}`).toString('base64')}`;
+    u.username = '';
+    u.password = '';
+    return { href: u.href, auth };
+  } catch {
+    return { href: url, auth: null };
+  }
+}
+
 export function createRpc({ url = config.solanaRpc, fetch = null, now = Date.now, sleep = wait, random = Math.random, lanes = LANES, timeoutMs = TIMEOUT_MS } = {}) {
   let id = 0;
   const since = now();
+  const { href, auth } = endpoint(url);
+  // Error texts can quote the URL (fetch does, and so do some providers): they keep none of its secret parts.
+  const hidden = secretsFor({ rpcUrl: url });
+  const clean = (s) => redact(String(s), hidden);
+  const headers = { 'content-type': 'application/json', ...(auth ? { authorization: auth } : {}) };
   const state = new Map(Object.entries(lanes).map(([name, l]) => [name, {
     name, inFlight: l.inFlight, gapMs: l.gapMs, active: 0, queue: [], nextStart: 0, ...counter(), lastErrorAt: null, lastError: null, methods: {},
   }]));
@@ -123,15 +143,15 @@ export function createRpc({ url = config.solanaRpc, fetch = null, now = Date.now
     bump(L, method, 'requests');
     let res;
     try {
-      res = await (fetch ?? globalThis.fetch)(url, {
+      res = await (fetch ?? globalThis.fetch)(href, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers,
         body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }),
         signal: AbortSignal.timeout(ms),
       });
     } catch (e) {
       const why = e?.name === 'TimeoutError' ? 'timed out' : e?.cause?.code || e?.message || 'network error';
-      throw rpcError(`rpc ${method}: ${why}`, { network: true });
+      throw rpcError(`rpc ${method}: ${clean(why)}`, { network: true });
     }
     if (res.status === 429) bump(L, method, 'http429');
     if (!res.ok) {
@@ -144,35 +164,36 @@ export function createRpc({ url = config.solanaRpc, fetch = null, now = Date.now
     } catch {
       throw rpcError(`rpc ${method}: unreadable reply`, { network: true });
     }
-    if (body?.error) throw rpcError(`rpc ${method}: ${body.error.message ?? 'error'}`, { code: body.error.code ?? null });
+    if (body?.error) throw rpcError(`rpc ${method}: ${clean(body.error.message ?? 'error')}`, { code: body.error.code ?? null });
     return body?.result;
   }
 
-  // Retries HTTP 429, 5xx and network errors with backoff (1, 2, 4 s plus jitter). JSON-RPC errors
-  // are not retried. Callers that retry themselves pass retries: 0. first: ahead of the calls waiting
-  // in the lane (the watch read, ahead of the liquidity reads it triggered).
+  // Retries HTTP 429, 5xx and network errors with backoff (1, 2, 4 s plus jitter), out of its lane slot:
+  // the calls waiting in the lane go ahead meanwhile. JSON-RPC errors are not retried. Callers that retry
+  // themselves pass retries: 0. first: ahead of the calls waiting in the lane (the watch read, ahead of
+  // the liquidity reads it triggered).
   async function rpc(method, params, { lane = 'bg', retries = 3, timeoutMs: ms = timeoutMs, first = false } = {}) {
     const L = state.get(lane);
     if (!L) throw new TypeError(`unknown rpc lane: ${lane}`);
     bump(L, method, 'calls');
-    await acquire(L, first);
-    try {
-      for (let attempt = 0; ; attempt++) {
+    for (let attempt = 0; ; attempt++) {
+      let backoff;
+      await acquire(L, first);
+      try {
         await pace(L);
-        try {
-          return await send(L, method, params, ms);
-        } catch (e) {
-          L.lastErrorAt = now();
-          L.lastError = e.message;
-          if (!retryable(e) || attempt >= retries) {
-            bump(L, method, 'errors');
-            throw e;
-          }
-          await sleep(RETRY_MS * 2 ** attempt + random() * JITTER_MS);
+        return await send(L, method, params, ms);
+      } catch (e) {
+        L.lastErrorAt = now();
+        L.lastError = clean(e.message);
+        if (!retryable(e) || attempt >= retries) {
+          bump(L, method, 'errors');
+          throw e;
         }
+        backoff = RETRY_MS * 2 ** attempt + random() * JITTER_MS;
+      } finally {
+        release(L);
       }
-    } finally {
-      release(L);
+      await sleep(backoff);
     }
   }
 

@@ -10,7 +10,10 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "test": "node --test 'test/*.test.js'"
+    "test": "node --test 'test/*.test.js'",
+    "replay": "node src/server.js --replay",
+    "snapshot": "node scripts/snapshot.mjs",
+    "backfill": "node scripts/backfill.mjs"
   },
   "license": "MIT"
 }

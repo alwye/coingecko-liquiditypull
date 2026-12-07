@@ -1,0 +1,61 @@
+{
+ "_source": "getProgramAccounts on api.mainnet-beta.solana.com, 2026-12-06 14:38:21 UTC, rpc-check local run (call 6), params as scripts/rpc-check.mjs gpaParams. Trimmed: 3 of 28 accounts, pubkey and data only.",
+ "params": [
+  "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+  {
+   "encoding": "base64",
+   "commitment": "confirmed",
+   "dataSlice": {
+    "offset": 203,
+    "length": 8
+   },
+   "filters": [
+    {
+     "memcmp": {
+      "offset": 0,
+      "bytes": "hQrXeCntzbV"
+     }
+    },
+    {
+     "memcmp": {
+      "offset": 11,
+      "bytes": "DxxVv4eTHyKDFFc5kPCXZBzKYTDWYAttfjTi5q6RL5qS"
+     }
+    }
+   ]
+  }
+ ],
+ "reply": {
+  "jsonrpc": "2.0",
+  "id": 6,
+  "result": [
+   {
+    "pubkey": "225TojnH37Qaio4HRY5B3YmypJrHPBz6jtugDM1yxb99",
+    "account": {
+     "data": [
+      "ZAAAAAAAAAA=",
+      "base64"
+     ]
+    }
+   },
+   {
+    "pubkey": "25ASAveCrGQGyLpzaGHD5dwzZhT3vkiqhv1CsqA4EfEB",
+    "account": {
+     "data": [
+      "ZAAAAAAAAAA=",
+      "base64"
+     ]
+    }
+   },
+   {
+    "pubkey": "BvKQv5433ui1T2PYS6Jjvb5iM4kSk8UkTXLo1NFjtTSj",
+    "account": {
+     "data": [
+      "MmD4uNwMAAA=",
+      "base64"
+     ]
+    }
+   }
+  ]
+ }
+}

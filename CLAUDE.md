@@ -67,12 +67,22 @@ ENV_FILE=../../.env npm start    # the key lives in the monorepo root .env
 
 ## Architecture Overview
 
-Node 22 server, no dependencies, no build step. See README.md "Code" for the file map.
-The tracker scans every 10 minutes (megafilter), re-checks followed pools every 5 minutes (pools/multi with composition), and confirms drains on Solana (pool SOL vault balance). One JSON file per followed pool in `DATA_DIR/pools/`.
+Node 22 server, no dependencies, no build step. It finds busy new PumpSwap pools whose volume comes from bots while the wallet that made the pool holds the liquidity, flags them, follows each one on Solana until the liquidity leaves, and publishes how every flag ended.
+
+- `src/server.js` boots: live (`npm start`) through `src/app.js` createApp, or replay (`npm run replay`, `node src/server.js --replay [file]`), which calls `src/offline.js` blockNetwork() before any other module loads. `src/routes.js` has every route.
+- The tracker (`src/tracker.js`): scan every 10 min (megafilter), track every 5 min (pools/multi with composition), watch every 10 s (one getMultipleAccounts per 50 pools: LP mint and SOL vault), new pools every 5 min (`src/newpools.js`), creator history (`src/creators.js`, getProgramAccounts; creators.json keeps the record's creators, wallets read only for checks stay in memory), and on start a backfill of LP-mint histories (`src/backfill.js`), read again up to 3 times 15 min apart while reads fail. One JSON file per flagged pool in `DATA_DIR/pools/`, plus creators.json, events.jsonl, state.json, usage.json and newpools/.
+- The record (`src/record.js`): one counting rule, `counted(p) = walletMade !== false && !lpBurned && !coldStart && !seenEmpty`. Kaplan-Meier runs from the flag in minutes; pools still followed count as not yet pulled. The next-30 rate is blank (null) under 10 pools at risk. Pulls and their signers come from Solana transactions (`src/chain.js`).
+- The check (`src/check.js`, `/api/check`): one Checker per server. It reads a pasted token, pool or wallet on Solana (check lane, 1 retry) and on the Coingecko API (no retries, a daily credit cap kept in usage.json), with a 60 s cache, 20 checks per IP (per IPv6 /64) per 10 min, at most 4 running and 16 waiting. A pulled pool the record has no transaction or signer for gets a pull read (LP-mint signatures and up to 3 transactions, all read, under the record's pull rule).
+- The skip list (`src/flags.js`): `/api/flags` and `/api/flags.txt` for bots, with `?since=` (inclusive, on each flag's changedAt) and `?status=all`.
+- Replay: `scripts/snapshot.mjs <dataDir>` writes `replay/record-<day>.json.gz` (under 5 MB); `src/replay.js` ReplayStore migrates v1 records like Store. The clock stops at the end of the recording and nothing leaves the process.
+- `/healthz`: Coingecko calls per endpoint, check credits, RPC calls and 429s per lane and method, last watch and scan, backfill, signer coverage and gaps. 200 when the watch ran in the last 2 min (always in replay), else 503: for monitoring. `/livez` answers 200 while the process serves; Fly's check uses it.
 
 ## Conventions & Patterns
 
 - Never print, log or copy the Coingecko API key. It goes only in the `x-cg-pro-api-key` header. `src/log.js` redacts it.
-- Show "Data by Coingecko API" (lower-case g, linked to https://www.coingecko.com/en/api) wherever API data appears.
-- UI and docs copy: short, plain sentences. The paper position is always labelled as paper.
-- Pure logic (signals, fees, paper position, account decoding) stays in functions with tests in `test/`.
+- Show "Data by Coingecko API" (lower-case g, linked to https://www.coingecko.com/en/api) wherever API data appears. Every JSON body starts with `attribution` and `mode` ('live' or 'replay'), plus `replay: {from, to}` in replay.
+- Every Coingecko HTTP attempt is a credit, retries and errors included; usage.json counts them per endpoint.
+- Never base a signer, SOL or pulled claim on Coingecko liquidity events, volume_in_usd or reserve_in_usd: read them on Solana.
+- Every getTransaction uses maxSupportedTransactionVersion 1. getTokenLargestAccounts always answers 429 on the public RPC: do not use it.
+- UI and docs copy: short, plain sentences that say what the chain shows. No advice or verdict words (safe, buy, sell, avoid, scam, rug, profit). There is no paper position in v2.
+- Pure logic (signals, record, chain decoding, flags, check wording) stays in functions with tests in `test/`. Tests use node:test, no network, and small real fixtures with a `_source` field.

@@ -138,14 +138,35 @@ test('updatedAt is the latest change seen, and since keeps changes from that mil
   assert.equal(updatedAt({ ...ACR, changedAt: NOW - 5 * MIN }), NOW - 5 * MIN);
   assert.equal(updatedAt({ ...ACR, changedAt: null }), NOW - 20 * MIN + 7000);
 
-  const since = (s) => flagsPayload(ALL, { now: NOW, statusAll: true, since: s }).flags.map((f) => f.symbol);
-  assert.deepEqual(since(VIDA.flaggedAt - 1), ['ACR', 'VIDA']);
-  assert.deepEqual(since(VIDA.flaggedAt), ['ACR', 'VIDA']);
-  assert.deepEqual(since(VIDA.flaggedAt + 1), ['ACR']);
-  assert.deepEqual(since(String(VIDA.flaggedAt + 1)), ['ACR']);
+  // A since poll also gets the stopped pool: it stopped at 13:20, after VIDA's flag at 12:38.
+  const since = (s) => flagsPayload(ALL, { now: NOW, statusAll: true, since: s }).flags.map((f) => f.pool);
+  assert.deepEqual(since(VIDA.flaggedAt - 1), [ACR.pool, STOPPED.pool, VIDA.pool]);
+  assert.deepEqual(since(VIDA.flaggedAt), [ACR.pool, STOPPED.pool, VIDA.pool]);
+  assert.deepEqual(since(VIDA.flaggedAt + 1), [ACR.pool, STOPPED.pool]);
+  assert.deepEqual(since(String(STOPPED.stoppedAt + 1)), [ACR.pool]);
   assert.deepEqual(since(NOW), []);
   assert.equal(since(null).length, 6);
   assert.equal(since('not a time').length, 6);
+});
+
+test('since returns every change after it, whatever the status: a bot that polls without status=all hears of a pull, an emptied pool and a stop', () => {
+  // VIDA trading at the last answer; then pulled (G20's pull, seen 7 s after its block), emptied or stopped.
+  const first = flagsPayload([VIDA], { now: NOW });
+  assert.deepEqual(first.flags.map((f) => f.status), ['trading']);
+  const later = NOW + 30_000;
+  const pulled = { ...VIDA, status: 'pulled', pull: { ...G20.pull, at: NOW + 10_000, seenAt: NOW + 17_000 }, changedAt: NOW + 17_000 };
+  const emptied = { ...VIDA, pool: WARREN.pool, status: 'emptied', emptiedAt: NOW + 5_000, changedAt: NOW + 20_000 };
+  const stopped = { ...VIDA, pool: STOPPED.pool, status: 'stopped', stoppedAt: NOW + 25_000, changedAt: NOW + 25_000 };
+  const next = flagsPayload([pulled, emptied, stopped], { now: later, since: first.generatedAt });
+  assert.deepEqual(next.flags.map((f) => [f.pool, f.status, f.reasons]), [
+    [STOPPED.pool, 'stopped', ['flagged']],
+    [WARREN.pool, 'emptied', ['flagged', 'emptied']],
+    [VIDA.pool, 'pulled', ['flagged', 'pulled']],
+  ]);
+  assert.deepEqual(flagsText(next).split('\n').slice(2, -1), [VIDA.baseMint]);
+  // Without since the list keeps pools still trading or quiet; a change from over 24 h ago never comes back.
+  assert.deepEqual(flagsPayload([pulled, emptied, stopped], { now: later }).flags, []);
+  assert.deepEqual(flagsPayload([pulled], { now: NOW + 25 * H, since: 0 }).flags, []);
 });
 
 test('flags.txt is the header, then one mint per line', () => {

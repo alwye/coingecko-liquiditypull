@@ -1,8 +1,9 @@
 // The check: what a pasted address is, read now on Solana and the Coingecko API.
 // Every fact names its source (Solana, Coingecko API or Record) and its read time.
 import { config } from './config.js';
-import { counted } from './record.js';
-import { poolRow, isSolPair, washReasons, turnover, walletPattern } from './signals.js';
+import { counted, kaplanMeier, rowsFor, rowRisk } from './record.js';
+import { classifyLiquidityTx, findPull } from './chain.js';
+import { poolRow, isSolPair, washReasons, turnover, walletPattern, volumeFloor } from './signals.js';
 import { b58decode, decodePool, isAddress, isOnCurve, solVault, PUMP_AMM, WSOL } from './solana.js';
 import { toNum, utcDay } from './util.js';
 
@@ -13,12 +14,18 @@ const SYSTEM = '11111111111111111111111111111111';
 const TOKEN_PROGRAMS = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
 const PARSED = { encoding: 'jsonParsed', commitment: 'confirmed' };
 const RAW = { encoding: 'base64', commitment: 'confirmed' };
-const LANE = { lane: 'check' };
+const LANE = { lane: 'check', retries: 1 };
+const TX = { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1, commitment: 'confirmed' };
+const PULL_SIGS = 20; // the pull read: the LP mint's newest signatures
+const PULL_TXS = 3; // and the newest of them, up to this many transactions
+const KM_MS = 60_000;
+const LATE = Symbol('late');
 const LOCKED_LP = 100; // a withdrawn pool keeps 100 LP units that were never minted
 const EMPTY_SOL = 0.5;
+const EMPTY_OF_PEAK = 0.05; // the record's rule (src/chain.js): under 5% of the peak since the flag is empty
 const ONE_WALLET = 0.9;
-const YOUNG_HOURS = 2; // the scan's second query: pools under 2 h old with at least $30k volume
-const YOUNG_MIN_VOLUME = 30_000;
+// The source of a record pull v1 took from the API's liquidity events and that was never read on Solana.
+const API_PULL = 'Coingecko API';
 
 export const STATUS_TEXT = {
   pulled: 'Pulled',
@@ -30,6 +37,8 @@ export const STATUS_TEXT = {
   wallet: 'Wallet',
   not_supported: 'Not supported',
 };
+// creator_part when the creator holds none of the LP tokens.
+export const OTHER_HOLDERS = 'LP held by other wallets';
 const NOT_AVAILABLE = 'Not available';
 
 export const LINES = {
@@ -43,8 +52,10 @@ export const LINES = {
   replayChain: 'Not available: a replay reads nothing on Solana.',
   apiDown: 'Not available: the Coingecko API could not be read just now.',
   failed: 'Not available: the check could not finish just now.',
+  busy: 'Too many checks are running. Try again in a few seconds.',
+  noAccount: 'No account on Solana.',
   skipList: 'Its flagged pools are on the skip list: /api/flags.',
-  ifYouHold: "If you hold it: a pull takes the pool's SOL in one transaction. On 6 Dec, bots traded until a median 1.5 s before each pull, and the price in SOL was still rising (recorded study, 48 pulls).",
+  study: 'How pulls went on 6 Dec (recorded study, 48 pulls): bots traded until a median 1.5 s before each pull, and the price in SOL was still rising.',
   repeatCreators: '615 of 623 recent pools of repeat creators were pulled, all by their creator, a median 10 min after creation. Most were small (recorded study, 3 to 6 Dec).',
   noBaseRate: 'No base rate yet for pools like this.',
 };
@@ -77,18 +88,21 @@ function usd(x) {
   return `$${Math.round(x)}`;
 }
 
-function sol(x) {
+// Rounded at each step's own precision first, so 999.97 is '1,000 SOL' and 9.996 is '10 SOL'. Under 0.01
+// it says 'under 0.01 SOL', as the pages do.
+export function sol(x) {
   if (x === 0) return '0 SOL';
-  if (x < 0.01) return 'less than 0.01 SOL';
-  if (x < 10) return `${x.toFixed(2)} SOL`;
-  if (x < 1000) return `${x.toFixed(1).replace(/\.0$/, '')} SOL`;
+  if (x < 0.01) return 'under 0.01 SOL';
+  if (x < 9.995) return `${x.toFixed(2)} SOL`;
+  if (x < 999.95) return `${x.toFixed(1).replace(/\.0$/, '')} SOL`;
   return `${int(x)} SOL`;
 }
 
-function percent(x) {
+// Never rounds up to 100% or down to 0%; 0.29 is 29%, not the 28% that floor(0.29 * 100) gives.
+export function percent(x) {
   if (x >= 1) return '100%';
-  if (x >= 0.99) return `${(Math.floor(x * 1000) / 10).toFixed(1)}%`;
-  if (x >= 0.01) return `${Math.floor(x * 100)}%`;
+  if (x >= 0.99) return `${(Math.floor(x * 1000 + 1e-9) / 10).toFixed(1)}%`;
+  if (x >= 0.01) return `${Math.round(x * 100)}%`;
   return x > 0 ? 'under 1%' : '0%';
 }
 
@@ -112,10 +126,15 @@ function decodeAccount(acc) {
 
 // Liquidity status from the chain. Null when the reads needed for it are missing. withdrawn: the pool's
 // lp_supply is back to the locked 100 units (or the record has the pull), so SOL sent in since does not matter.
-export function statusOf({ walletMade, canonical, lpSupply, sol: s, creatorShare, withdrawn = null }) {
+// A record pool is empty as the record counts it: under 5% of its peak SOL since the flag (peakSol), and
+// under 0.5 SOL for any pool. When SOL is not read now (a replay, a failed read), the record's ended status
+// (recorded: 'pulled' or 'emptied') stands; a read that contradicts it wins.
+export function statusOf({ walletMade, canonical, lpSupply, sol: s, creatorShare, withdrawn = null, peakSol = null, recorded = null }) {
   const known = Number.isFinite(s);
-  if (walletMade && lpSupply === 0 && (withdrawn === true || !(known && s >= EMPTY_SOL))) return 'pulled';
-  if (known && s < EMPTY_SOL && (canonical || lpSupply > 0)) return 'emptied';
+  const empty = Math.max(EMPTY_SOL, Number.isFinite(peakSol) ? EMPTY_OF_PEAK * peakSol : 0);
+  if (walletMade && lpSupply === 0 && (withdrawn === true || !(known && s >= empty))) return 'pulled';
+  if (known && s < empty && (canonical || lpSupply > 0)) return 'emptied';
+  if (!known && (recorded === 'pulled' || recorded === 'emptied')) return recorded;
   if (canonical || lpSupply === 0) return 'lp_burned';
   if (lpSupply > 0 && Number.isFinite(creatorShare)) return creatorShare >= ONE_WALLET ? 'one_wallet' : 'creator_part';
   return null;
@@ -152,16 +171,29 @@ function recordRow(p) {
   };
 }
 
+// '$1.3k is under $20k'; in whole dollars when the short forms read the same ('$19,962 is under $20,000'),
+// so a value just under a floor never reads as the floor. The value is cut to the dollar, not rounded up.
+export function under(value, floor) {
+  const [a, b] = [usd(value), usd(floor)];
+  return a !== b ? `${a} is under ${b}` : `$${int(Math.floor(value))} is under $${int(floor)}`;
+}
+
 function floorMisses(r, at) {
   const out = [];
   if (r.dex !== 'pumpswap') out.push('not a PumpSwap pool');
   if (!isSolPair(r)) out.push('not quoted in SOL');
-  if (!(r.reserveUsd >= config.minReserveUsd)) out.push(`liquidity ${usd(r.reserveUsd ?? 0)} is under ${usd(config.minReserveUsd)}`);
+  if (!(r.reserveUsd >= config.minReserveUsd)) out.push(`liquidity ${under(r.reserveUsd ?? 0, config.minReserveUsd)}`);
   const ageH = r.createdAt ? (at - r.createdAt) / HOUR : null;
   if (ageH !== null && ageH > config.maxAgeHours) out.push(`made ${int(ageH)} hours ago, over ${config.maxAgeHours}`);
-  const floor = ageH !== null && ageH < YOUNG_HOURS ? YOUNG_MIN_VOLUME : config.minVolume24hUsd;
-  if (!((r.vol.h24 ?? 0) >= floor)) out.push(`24 h volume ${usd(r.vol.h24 ?? 0)} is under ${usd(floor)}`);
+  const floor = volumeFloor(r, at);
+  if (!((r.vol.h24 ?? 0) >= floor)) out.push(`24 h volume ${under(r.vol.h24 ?? 0, floor)}`);
   return out;
+}
+
+// Rounded first, so the word agrees with the number shown.
+export function perWallet(tradesPerWallet) {
+  const n = Math.round(tradesPerWallet);
+  return `${int(n)} ${plural(n, 'trade', 'trades')} per wallet`;
 }
 
 function noWash(r, at) {
@@ -170,8 +202,8 @@ function noWash(r, at) {
   if (day < config.minTurnoverPerDay) return `traded ${times(day)} times its liquidity a day, under ${config.minTurnoverPerDay}`;
   const w = walletPattern(r);
   if (r.noTradeCounts) return `wallet pattern not known: ${int(w.buyers)} wallets bought and ${int(w.sellers)} sold, and the record keeps no trade counts`;
-  const perWallet = w.trades > 0 ? `, ${int(w.tradesPerWallet)} trades per wallet` : '';
-  return `no bot-fleet wallet pattern: ${int(w.buyers)} wallets bought and ${int(w.sellers)} sold${perWallet}`;
+  const trades = w.trades > 0 ? `, ${perWallet(w.tradesPerWallet)}` : '';
+  return `no bot-fleet wallet pattern: ${int(w.buyers)} wallets bought and ${int(w.sellers)} sold${trades}`;
 }
 
 // The scan's floors and wash pattern on one API row, read at `at`. Stored record values keep no trade
@@ -199,10 +231,17 @@ function readLp(res, info) {
 
 const lpHeld = (res) => (res?.value || []).reduce((s, a) => s + (toNum(a?.account?.data?.parsed?.info?.tokenAmount?.amount) ?? 0), 0);
 
+// The record's last watch read. Without its read time it is not used: every fact carries one.
 function recordLp(p) {
   const c = p?.chain;
-  if (!Number.isFinite(c?.lpSupplyNow) && !Number.isFinite(c?.solNow)) return null;
-  return { supply: toNum(c.lpSupplyNow), sol: toNum(c.solNow), at: c.solAt ?? null, source: 'Record' };
+  if (!Number.isFinite(c?.solAt) || (!Number.isFinite(c.lpSupplyNow) && !Number.isFinite(c.solNow))) return null;
+  return { supply: toNum(c.lpSupplyNow), sol: toNum(c.solNow), at: c.solAt, source: 'Record' };
+}
+
+// '24 min after the flag'; from 90 min on in hours: '9.6 hours before the flag'.
+function fromFlag(at, flaggedAt) {
+  const m = Math.round(Math.abs(at - flaggedAt) / MIN);
+  return `${m < 90 ? `${m} min` : `${(m / 60).toFixed(1)} hours`} ${at >= flaggedAt ? 'after' : 'before'} the flag`;
 }
 
 function pullSentence(pull, flaggedAt, now) {
@@ -210,23 +249,32 @@ function pullSentence(pull, flaggedAt, now) {
   const shape = { withdraw: ' in one transaction', 'withdraw + sell': ' in one transaction that also sold tokens', 'in steps': ' in steps' }[pull.shape] ?? '';
   const tail = [];
   if (Number.isFinite(pull.solOut)) tail.push(`${sol(pull.solOut)} out${shape}`);
-  if (Number.isFinite(flaggedAt)) {
-    const m = Math.round(Math.abs(pull.at - flaggedAt) / MIN);
-    tail.push(`${m} min ${pull.at >= flaggedAt ? 'after' : 'before'} the flag`);
-  }
+  if (Number.isFinite(flaggedAt)) tail.push(fromFlag(pull.at, flaggedAt));
   const s = `Pulled at ${clock(pull.at, now, true)}${who}${tail.length ? `: ${tail.join(', ')}` : ''}.`;
   return pull.byCreator === true || pull.byCreator === false ? s : `${s} Signer not read yet.`;
 }
 
-function sentence(status, s) {
+// A pull v1 found in the API's liquidity events, never read on Solana: the withdrawal is what Solana shows
+// (or what the record has); only the time comes from the API, and nothing is said of its signer or SOL.
+function apiPullSentence(s) {
+  const lead = s.supply === 0 ? 'The liquidity was withdrawn: no LP tokens are left.' : 'The record has this pool as pulled.';
+  const flaggedAt = s.record?.flaggedAt;
+  const when = Number.isFinite(flaggedAt) ? `, ${fromFlag(s.pull.at, flaggedAt)}` : '';
+  return `${lead} The API's liquidity events show the remove at ${clock(s.pull.at, s.now, true)}${when} (found by v1, not read on Solana).`;
+}
+
+export function sentence(status, s) {
   const burned = s.canonical || s.supply === 0;
   if (status === 'pulled') {
-    if (s.record?.status === 'pulled' && Number.isFinite(s.record.pull?.at)) return pullSentence(s.record.pull, s.record.flaggedAt, s.now);
+    if (s.pull?.source === API_PULL) return apiPullSentence(s);
+    if (s.pull) return pullSentence(s.pull, s.record?.flaggedAt, s.now);
     return `The liquidity was withdrawn: no LP tokens are left${Number.isFinite(s.sol) ? ` and the pool holds ${sol(s.sol)}` : ''}.`;
   }
   if (status === 'emptied') {
     if (!Number.isFinite(s.sol)) return `The record shows the pool emptied${s.record?.emptiedAt ? ` at ${clock(s.record.emptiedAt, s.now)}` : ''}.`;
-    return burned ? `The LP tokens are burned and only ${sol(s.sol)} is left in the pool: trading took its SOL out.` : `Only ${sol(s.sol)} is left in the pool, and its LP tokens were not all withdrawn.`;
+    // 'Only under 0.01 SOL' reads badly: under 0.01 SOL the sentence starts with the amount.
+    const left = s.sol > 0 && s.sol < 0.01 ? `${upper(sol(s.sol))} is` : `Only ${sol(s.sol)} is`;
+    return burned ? `The LP tokens are burned and ${left.charAt(0).toLowerCase()}${left.slice(1)} left in the pool: trading took its SOL out.` : `${left} left in the pool, and its LP tokens were not all withdrawn.`;
   }
   if (status === 'lp_burned') {
     // Anyone can deposit into a pump.fun pool and get LP tokens that withdraw their share.
@@ -235,7 +283,10 @@ function sentence(status, s) {
       : 'The LP tokens are burned, so no one can withdraw the liquidity. Trading can still empty the pool.';
   }
   if (status === 'one_wallet') return `The wallet that made this pool holds ${percent(s.share)} of its LP tokens and can withdraw ${s.share >= 1 ? 'all the liquidity' : 'that share of the liquidity'} at any time.`;
-  if (status === 'creator_part') return `The wallet that made this pool holds ${percent(s.share)} of its LP tokens. Other holders not read.`;
+  if (status === 'creator_part') {
+    if (s.share === 0) return 'The wallet that made this pool holds none of its LP tokens. Other holders not read.';
+    return `The wallet that made this pool holds ${percent(s.share)} of its LP tokens. Other holders not read.`;
+  }
   return s.why;
 }
 
@@ -276,22 +327,23 @@ function recordLine(stats) {
     : `${since}: half of flagged pools were pulled within ${Math.round(medianMin)} min of the flag (n=${n}).`;
 }
 
-// The record's next-30 row at or before the pool's time since its flag.
-function riskLine(stats, minutes) {
-  const row = (stats.km.next30 || []).filter((r) => r.t <= minutes).at(-1);
-  if (!row) return null;
-  if (row.rate === null) return `Fewer than 10 recorded pools were still trading ${row.t} min after the flag, so no rate is shown.`;
-  const who = row.t === 0 ? 'Of all flagged pools' : `Of those still trading ${row.t} min after the flag`;
-  return `${who}, ${Math.round(row.rate * 100)}% were pulled in the next 30 min (${row.atRisk} at risk). An average, not a forecast.`;
+// Of record pools still trading this pool's own time after their flag, the share pulled in the next 30 min.
+function riskLine(km, minutes) {
+  if (!km || !(minutes >= 0)) return null;
+  const m = Math.floor(minutes);
+  const r = rowRisk(km, minutes);
+  if (!r) return `Fewer than 10 recorded pools were still trading ${m} min after the flag, so no rate is shown.`;
+  const who = m === 0 ? 'Of all flagged pools' : `Of those still trading ${m} min after the flag`;
+  return `${who}, ${Math.round(r.rate * 100)}% were pulled in the next 30 min (${r.atRisk} at risk). An average, not a forecast.`;
 }
 
-function boxFor(s, stats) {
+function boxFor(s, stats, km) {
   // Burned LP tokens: no one can pull the pool, so the pull figures do not apply to it.
   if (s.status === 'lp_burned') return { kind: 'none', lines: [LINES.noBaseRate] };
   const ended = s.status === 'pulled' || s.status === 'emptied';
   if (s.walletMade !== false && (s.record || s.rule?.met) && stats?.km) {
     const live = s.record && !ended && (s.record.status === 'trading' || s.record.status === 'quiet');
-    const lines = [recordLine(stats), live ? riskLine(stats, (s.now - s.record.flaggedAt) / MIN) : null, ended ? null : LINES.ifYouHold];
+    const lines = [recordLine(stats), live ? riskLine(km, (s.now - s.record.flaggedAt) / MIN) : null, ended ? null : LINES.study];
     return { kind: 'flagged', lines: lines.filter(Boolean) };
   }
   const own = s.status === 'pulled' ? 1 : 0;
@@ -302,13 +354,13 @@ function boxFor(s, stats) {
 function base(address, now, mode) {
   return {
     attribution: ATTRIBUTION, mode, address, kind: null, status: null, statusText: NOT_AVAILABLE, sentence: null,
-    flagRule: null, facts: [], token: null, pool: null, creator: null, inRecord: null,
+    flagRule: null, facts: [], token: null, pool: null, creator: null, inRecord: null, pull: null,
     box: { kind: 'none', lines: [] }, wallet: null, notes: [], credits: 0, checkedAt: now,
   };
 }
 
 // One window per IPv4 address and per IPv6 /64: one client usually holds a whole /64.
-function ipKey(ip) {
+export function ipKey(ip) {
   const s = String(ip ?? '').trim().toLowerCase();
   const v4 = /^(?:::ffff:)?(\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?$/.exec(s);
   if (v4) return v4[1];
@@ -323,56 +375,131 @@ function ipKey(ip) {
 const unavailable = (out, why) => ({ ...out, status: null, statusText: NOT_AVAILABLE, sentence: why });
 const withStatus = (out, status, text) => ({ ...out, status, statusText: STATUS_TEXT[status], sentence: text });
 
+// The day's credits in memory, for tests and scripts. The server passes cg.js checkLedger, kept in usage.json.
+function memoryLedger() {
+  let u = { day: null, credits: 0 };
+  return { get: () => ({ ...u }), set: (x) => { u = { ...x }; } };
+}
+
+// The pull among the LP mint's latest transactions (given newest first), by the record's rule (chain.js
+// findPull): classified with the supply before each, from the supply now back. anchor: {flaggedAt, peakSol}
+// of a record pool, so removes before its flag do not count.
+export function pullFrom(txs, info, supplyNow, anchor = {}) {
+  const pool = { creator: info.creator, lpMint: info.lpMint, solVault: info.solVault };
+  let after = Number.isFinite(supplyNow) ? supplyNow : 0;
+  const entries = [];
+  for (const tx of txs) {
+    const e = classifyLiquidityTx(tx, pool, null);
+    if (!e) continue;
+    const before = after - e.lpDelta;
+    entries.push(classifyLiquidityTx(tx, pool, before));
+    after = before;
+  }
+  const x = findPull(entries, anchor);
+  return x && { at: x.at, sig: x.sig, signers: x.signers, feePayer: x.feePayer, byCreator: x.byCreator, solOut: x.solOut, lpShare: x.lpShare, shape: x.shape, followUps: x.followUps };
+}
+
+// One Checker per server. Each check: a per-IP window, a 60 s answer cache, at most maxRunning checks
+// at once with maxWaiting more in line, and the Coingecko calls inside the day's check credits.
 export class Checker {
-  constructor({ rpc, cg, store, creatorHistory = null, recordStats = null, now = Date.now, cacheMs = 60_000, perIp = 20, perIpWindowMs = 600_000, creditsPerDay = 500, mode = 'live' } = {}) {
-    Object.assign(this, { rpc, cg, store, creatorHistory, recordStats, now, cacheMs, perIp, perIpWindowMs, creditsPerDay, mode });
+  constructor({
+    rpc, cg, store, creatorHistory = null, enqueueCreator = null, recordStats = null, recordKm = null, ledger = null,
+    now = Date.now, limitNow = now, cacheMs = 60_000, perIp = 20, perIpWindowMs = 600_000, creditsPerDay = 500,
+    maxRunning = 4, maxWaiting = 16, historyMs = 4_000, mode = 'live',
+  } = {}) {
+    Object.assign(this, {
+      rpc, cg, store, creatorHistory, enqueueCreator, recordStats, recordKm, now, limitNow, cacheMs, perIp, perIpWindowMs,
+      creditsPerDay, maxRunning, maxWaiting, historyMs, mode,
+    });
+    this.ledger = ledger ?? memoryLedger();
     this.cache = new Map();
     this.hits = new Map();
-    this.usage = { day: null, credits: 0 };
+    this.running = 0;
+    this.line = [];
+    this.kmCache = null;
   }
 
   async check(address, ip) {
     const a = typeof address === 'string' ? address.trim() : '';
     if (!isAddress(a)) return { error: 'bad_address', message: LINES.badAddress };
     const now = this.now();
-    if (!this.allow(ipKey(ip), now)) return { error: 'rate_limited', message: LINES.tooMany };
+    const key = ipKey(ip);
+    const t = this.limitNow();
+    if (!this.allow(key, t)) return { error: 'rate_limited', message: LINES.tooMany, retryAfter: this.retryAfter(key, t) };
     const hit = this.cache.get(a);
-    if (hit && now - hit.at < this.cacheMs) return hit.result;
-    const result = this.run(a, now).catch(() => {
+    // A cache hit costs nothing and gets its own copy.
+    if (hit && now - hit.at < this.cacheMs) return { ...structuredClone(await hit.result), credits: 0 };
+    if (this.running >= this.maxRunning && this.line.length >= this.maxWaiting) {
+      this.unhit(key, t);
+      return { error: 'busy', message: LINES.busy };
+    }
+    const result = this.turn(() => this.run(a, now)).catch(() => {
       if (this.cache.get(a)?.result === result) this.cache.delete(a);
       return unavailable(base(a, now, this.mode), LINES.failed);
     });
     this.cache.set(a, { at: now, result });
-    this.prune(now);
+    this.prune(now, t);
     return result;
   }
 
+  async turn(fn) {
+    if (this.running >= this.maxRunning) await new Promise((r) => this.line.push(r));
+    else this.running++;
+    try {
+      return await fn();
+    } finally {
+      const next = this.line.shift();
+      if (next) next();
+      else this.running--;
+    }
+  }
+
   // A sliding window of accepted checks per IP.
-  allow(ip, now) {
-    const recent = (this.hits.get(ip) || []).filter((t) => now - t < this.perIpWindowMs);
+  allow(ip, t) {
+    const recent = (this.hits.get(ip) || []).filter((x) => t - x < this.perIpWindowMs);
     const ok = recent.length < this.perIp;
-    if (ok) recent.push(now);
+    if (ok) recent.push(t);
     this.hits.set(ip, recent);
     return ok;
   }
 
-  prune(now) {
+  // Seconds until the oldest check in the window leaves it, so the next one is allowed (for retry-after).
+  retryAfter(ip, t) {
+    const recent = this.hits.get(ip) || [];
+    if (!recent.length) return Math.ceil(this.perIpWindowMs / 1000);
+    return Math.max(1, Math.ceil((Math.min(...recent) + this.perIpWindowMs - t) / 1000));
+  }
+
+  unhit(ip, t) {
+    const recent = this.hits.get(ip) || [];
+    const i = recent.lastIndexOf(t);
+    if (i >= 0) recent.splice(i, 1);
+  }
+
+  prune(now, t) {
     if (this.cache.size > 1000) for (const [k, v] of this.cache) if (now - v.at >= this.cacheMs) this.cache.delete(k);
-    if (this.hits.size > 1000) for (const [k, v] of this.hits) if (!v.some((t) => now - t < this.perIpWindowMs)) this.hits.delete(k);
+    if (this.hits.size > 1000) for (const [k, v] of this.hits) if (!v.some((x) => t - x < this.perIpWindowMs)) this.hits.delete(k);
   }
 
   // The day only moves forward: a check begun before midnight that spends after it counts in the new day.
   spend(now) {
     const day = utcDay(now);
-    if (this.usage.day === null || day > this.usage.day) this.usage = { day, credits: 0 };
-    if (this.usage.credits >= this.creditsPerDay) return false;
-    this.usage.credits++;
+    let u = this.ledger.get();
+    if (!u.day || day > u.day) u = { day, credits: 0 };
+    if (u.credits >= this.creditsPerDay) return false;
+    this.ledger.set({ day: u.day, credits: u.credits + 1 });
     return true;
+  }
+
+  refund() {
+    const u = this.ledger.get();
+    if (u.credits > 0) this.ledger.set({ day: u.day, credits: u.credits - 1 });
   }
 
   creditsToday() {
     const day = utcDay(this.now());
-    return { day, credits: this.usage.day === day ? this.usage.credits : 0, cap: this.creditsPerDay };
+    const u = this.ledger.get();
+    return { day, credits: u.day === day ? u.credits : 0, cap: this.creditsPerDay };
   }
 
   async attempt(fn) {
@@ -383,7 +510,7 @@ export class Checker {
     }
   }
 
-  // One Coingecko call inside the daily check budget.
+  // One Coingecko call inside the daily check budget. It is never retried: each attempt is a credit.
   async api(out, fn) {
     if (!this.spend(out.checkedAt)) {
       out.notes.push(LINES.budget);
@@ -391,21 +518,53 @@ export class Checker {
     }
     out.credits += 1;
     const r = await this.attempt(fn);
+    if (!r.ok && r.error?.name === 'BudgetError') {
+      // The server's own daily cap stopped it before the request: no credit was used.
+      this.refund();
+      out.credits -= 1;
+      out.notes.push(LINES.budget);
+      return { skipped: true };
+    }
     return r.ok ? { res: r.value, at: r.at } : { error: r.error };
   }
 
+  // The creator's pools on the check lane, without retries and for at most historyMs. A late read is
+  // left to the background queue, and the answer says not available.
   async history(wallet) {
     if (!this.creatorHistory) return null;
+    if (this.mode === 'replay') return this.attempt(() => this.creatorHistory(wallet)).then((r) => (r.ok ? r.value ?? null : null));
+    let timer;
+    const late = new Promise((r) => { timer = setTimeout(r, this.historyMs, LATE); });
     try {
-      return (await this.creatorHistory(wallet, LANE)) ?? null;
+      const h = await Promise.race([Promise.resolve().then(() => this.creatorHistory(wallet, { lane: 'check', retries: 0 })), late]);
+      if (h !== LATE) return h ?? null;
+      try {
+        this.enqueueCreator?.(wallet);
+      } catch {
+        // the background queue is a nicety
+      }
+      return null;
     } catch {
       return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
   stats() {
     try {
       return this.recordStats?.() ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Kaplan-Meier over the store's counted pools, built at most once a minute.
+  km(now) {
+    try {
+      if (this.recordKm) return this.recordKm();
+      if (!this.kmCache || now - this.kmCache.at >= KM_MS || now < this.kmCache.at) this.kmCache = { at: now, km: kaplanMeier(rowsFor(this.store.all(), now)) };
+      return this.kmCache.km;
     } catch {
       return null;
     }
@@ -431,12 +590,21 @@ export class Checker {
     const acc = await this.attempt(() => this.rpc('getAccountInfo', [address, PARSED], LANE));
     if (!acc.ok) return unavailable(out, LINES.solanaDown);
     const v = acc.value?.value ?? null;
+    // No account: nothing was ever kept at this address, so there is no history worth a getProgramAccounts.
+    if (v === null) return this.noAccount(out, address, acc.at);
     const kind = kindOf(v);
     if (kind === 'wallet') return this.wallet(out, address);
     if (kind === 'mint') return this.mint(out, address, v);
     const decoded = kind === 'pool' ? decodeAccount(v) : null;
     if (decoded) return this.pool(out, { kind: 'pool', info: identity(address, decoded, acc.at) });
     return this.other(out, v, acc.at);
+  }
+
+  noAccount(out, address, at) {
+    return {
+      ...withStatus(out, 'wallet', LINES.noAccount), kind: 'wallet', facts: [{ text: LINES.noAccount, source: 'Solana', at }],
+      wallet: { address, made: null, withdrawn: null, open: null, readAt: null, pools: [] },
+    };
   }
 
   async wallet(out, address) {
@@ -459,9 +627,13 @@ export class Checker {
   async mint(out, mint, acc) {
     const ext = (acc?.data?.parsed?.info?.extensions || []).find((e) => e?.extension === 'tokenMetadata')?.state;
     const token = { mint, symbol: clean(ext?.symbol, 24), name: clean(ext?.name, 80) };
-    const api = await this.api(out, () => this.cg.tokenPools(mint));
+    const api = await this.api(out, () => this.cg.tokenPools(mint, { retries: 0 }));
     if (api.skipped) return { ...unavailable(out, LINES.budget), kind: 'mint', token };
     if (api.error && api.error.status !== 404) return { ...unavailable(out, LINES.apiDown), kind: 'mint', token };
+    // The reply names the token even when it has no PumpSwap pool.
+    const named = included(api.res).get(`solana_${mint}`);
+    token.symbol ??= clean(named?.symbol, 24);
+    token.name ??= clean(named?.name, 80);
     const row = api.error ? null : pickPool(api.res, mint);
     if (!row) return { ...withStatus(out, 'no_pool', LINES.noPool), kind: 'mint', token };
     const tok = { mint, symbol: token.symbol ?? row.symbol ?? null, name: token.name ?? row.tokenName ?? null };
@@ -495,6 +667,28 @@ export class Checker {
     return { lp, creatorLp: held ? (held.ok ? { amount: lpHeld(held.value), at: held.at } : null) : undefined };
   }
 
+  // A pull the record does not have with its transaction: the LP mint's newest signatures and up to
+  // PULL_TXS of their transactions, all read, so a follow-up is not taken for the pull. Returns the pull,
+  // false when those transactions hold none, or null when a read failed before one was found.
+  async pullRead(info, supplyNow, anchor = {}) {
+    const sigs = await this.attempt(() => this.rpc('getSignaturesForAddress', [info.lpMint, { limit: PULL_SIGS, commitment: 'confirmed' }], LANE));
+    if (!sigs.ok || !Array.isArray(sigs.value)) return null;
+    const txs = [];
+    let [readAt, failed] = [null, false];
+    for (const s of sigs.value.filter((x) => x && !x.err).slice(0, PULL_TXS)) {
+      const tx = await this.attempt(() => this.rpc('getTransaction', [s.signature, TX], LANE));
+      if (!tx.ok || !tx.value) {
+        failed = true;
+        break;
+      }
+      txs.push(tx.value);
+      readAt = tx.at;
+    }
+    const found = txs.length ? pullFrom(txs, info, supplyNow, anchor) : null;
+    if (found) return { ...found, source: 'Solana', readAt };
+    return failed ? null : false;
+  }
+
   async pool(out, x) {
     const { kind, record = null } = x;
     let { info = null, row = null, rowAt = null, token = null } = x;
@@ -508,7 +702,7 @@ export class Checker {
     let apiDown = false;
     const apiPart = async () => {
       if (record || row) return;
-      const api = await this.api(out, () => this.cg.pools([address]));
+      const api = await this.api(out, () => this.cg.pools([address], { retries: 0 }));
       const inc = included(api.res);
       const p = (api.res?.data || []).find((d) => d?.attributes?.address === address);
       if (p) [row, rowAt] = [apiRow(p, inc), api.at];
@@ -527,10 +721,22 @@ export class Checker {
     const share = supply > 0 && Number.isFinite(chain.creatorLp?.amount) ? Math.min(1, chain.creatorLp.amount / supply) : null;
     const canonical = info ? info.canonical : !!record?.lpBurned;
     const withdrawn = Number.isFinite(info?.poolLp) ? info.poolLp <= LOCKED_LP : record?.status === 'pulled' || null;
-    const status = (info || lp ? statusOf({ walletMade, canonical, lpSupply: supply, sol: solNow, creatorShare: share, withdrawn }) : null) ?? recordStatus(record);
+    const peakSol = Number.isFinite(record?.chain?.peakSol) ? record.chain.peakSol : null;
+    const status = (info || lp ? statusOf({ walletMade, canonical, lpSupply: supply, sol: solNow, creatorShare: share, withdrawn, peakSol, recorded: record?.status ?? null }) : null) ?? recordStatus(record);
+    // A v1 pull with no signer read came from the API's liquidity events: its source says so.
+    const v1Event = record?.pull?.source === 'v1' && typeof record.pull.byCreator !== 'boolean';
+    const recordPull = record?.status === 'pulled' && Number.isFinite(record.pull?.at) ? { ...record.pull, source: v1Event ? API_PULL : 'Record' } : null;
+    // Outside the record, pulled before the record saw it, or a record pull whose signer was never read
+    // (a v1 pull, or a pool already withdrawn when flagged): read the pull on Solana, the record's pull
+    // being the fallback. A record pool's removes before its flag do not count, unless it was seen empty.
+    const unread = !!recordPull && typeof recordPull.byCreator !== 'boolean';
+    const pullTried = status === 'pulled' && (!recordPull || unread) && !!chain.lp && !!info?.lpMint;
+    const anchor = record && !record.seenEmpty ? { flaggedAt: record.flaggedAt, peakSol: record.chain?.peakSol ?? null } : {};
+    const readPull = pullTried ? await this.pullRead(info, supply, anchor) : null;
+    const pull = readPull || recordPull;
     const rule = flagRule(row, rowAt ?? now, now, !!record);
     const mine = info && walletMade ? this.store.all().filter((p) => p.chain?.creator === info.creator) : [];
-    const s = { status, record, now, sol: solNow, supply, share, canonical, walletMade, rule, history, why: this.mode === 'replay' ? LINES.replayChain : LINES.solanaDown };
+    const s = { status, record, now, sol: solNow, supply, share, canonical, walletMade, rule, history, pull, why: this.mode === 'replay' ? LINES.replayChain : LINES.solanaDown };
 
     const facts = [];
     const add = (text, source, at) => facts.push({ text, source, at });
@@ -544,6 +750,8 @@ export class Checker {
     if (Number.isFinite(solNow)) add(`SOL in the pool: ${sol(solNow)}.`, lp.source, lp.at);
     else if (info && !info.solVault) add('This pool has no SOL side.', 'Solana', info.at);
     else add('SOL in the pool: not available.', 'Solana', now);
+    if (readPull) add(`Pull transaction ${short(readPull.sig)}, signed by ${readPull.signers.map(short).join(', ')}.`, 'Solana', readPull.readAt);
+    else if (pullTried) add(readPull === false ? `No remove in the LP mint's ${PULL_TXS} latest transactions.` : 'Pull transaction: not available.', 'Solana', now);
     if (row) {
       if (row.createdAt) add(`Made ${clock(row.createdAt, now)}, ${ago(row.createdAt, now)}.`, 'Coingecko API', rowAt);
       add(volumeText(row, rowAt), 'Coingecko API', rowAt);
@@ -562,7 +770,7 @@ export class Checker {
       ...out,
       kind,
       status,
-      statusText: status ? STATUS_TEXT[status] : NOT_AVAILABLE,
+      statusText: status === 'creator_part' && share === 0 ? OTHER_HOLDERS : status ? STATUS_TEXT[status] : NOT_AVAILABLE,
       sentence: sentence(status, s),
       flagRule: rule,
       facts,
@@ -573,7 +781,8 @@ export class Checker {
       },
       creator: walletMade && info ? { wallet: info.creator, made: history?.made ?? null, withdrawn: history?.withdrawn ?? null, readAt: history?.readAt ?? null } : null,
       inRecord: record ? { flaggedAt: record.flaggedAt, status: record.status, pull: record.pull ?? null, counted: counted(record) } : null,
-      box: boxFor(s, this.stats()),
+      pull: pull && { at: pull.at, sig: pull.sig ?? null, signers: pull.signers ?? null, byCreator: pull.byCreator ?? null, solOut: pull.solOut ?? null, shape: pull.shape ?? null, source: pull.source },
+      box: boxFor(s, this.stats(), this.km(now)),
     };
   }
 }

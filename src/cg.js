@@ -97,13 +97,16 @@ export const checkLedger = {
 export class ApiError extends Error {
   constructor(status, path) {
     super(`Coingecko API returned ${status} for ${path}`);
+    this.name = 'ApiError';
     this.status = status;
   }
 }
 
+// Thrown before the request, so it costs no credit. The checker tells it apart by name.
 export class BudgetError extends Error {
   constructor() {
     super('daily Coingecko call budget used up');
+    this.name = 'BudgetError';
   }
 }
 

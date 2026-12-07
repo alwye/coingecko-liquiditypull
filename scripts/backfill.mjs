@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { runningServer } from '../src/app.js';
-import { backfill, backfillTargets } from '../src/backfill.js';
+import { backfill, backfillLine, backfillTargets } from '../src/backfill.js';
 import { log } from '../src/log.js';
 import { summary } from '../src/record.js';
 import { rpc, rpcStats } from '../src/solana.js';
@@ -67,7 +67,7 @@ try {
     onPool: (item) => {
       n++;
       const v1 = item.v1 ? ` v1 ${item.v1.at ? new Date(item.v1.at).toISOString() : '-'}` : '';
-      const chain = item.chain ? ` chain ${new Date(item.chain.at).toISOString()} ${item.chain.sig?.slice(0, 8)} byCreator ${item.chain.byCreator}` : '';
+      const chain = item.chain ? ` chain ${new Date(item.chain.at).toISOString()} ${item.chain.sig?.slice(0, 8)} byCreator ${item.chain.byCreator} ${item.chain.shape ?? 'shape not read'}` : '';
       console.log(`${n}/${targets.length} ${item.outcome} ${item.symbol ?? ''} ${item.pool}${v1}${chain}`);
     },
   });
@@ -82,6 +82,7 @@ try {
     recordBefore: brief(before),
     recordAfter: brief(after),
   }, null, 2));
+  console.log(backfillLine(report));
 } finally {
   release();
 }

@@ -61,12 +61,15 @@ function mark(times, now) {
 const freshWindow = (since, bgStarts = []) => ({ since, reads: { bg: 0, check: 0 }, http429: 0, failed: 0, bgStarts });
 
 // Cached in creators.json, saved at most once a minute when changed and by flush({force}) on stop.
-// Background lookups take turns, one at a time and at least paceMs apart; check lookups go straight
-// to the check lane. The rpc does not retry here: a 429 is retried by the lookup, which knows the lane.
+// Only wallets keep(wallet) accepts (the record's creators) are saved; other wallets, read for checks,
+// stay in memory, the oldest dropped past passingMax. Background lookups take turns, one at a time and
+// at least paceMs apart, a new flag's creator first; check lookups go straight to the check lane. The
+// rpc does not retry here: a 429 is retried by the lookup, which knows the lane.
 export class Creators {
   constructor({
-    rpc, file = null, now = Date.now, sleep = defaultSleep, log = defaultLog, onChange = null,
+    rpc, file = null, now = Date.now, sleep = defaultSleep, log = defaultLog, onChange = null, keep = () => true,
     paceMs = 3000, ttlMs = 600_000, keepWithdrawnMs = 86_400_000, retries = 3, retryMs = 2000, saveMs = 60_000,
+    passingMax = 5000, checkQueueMax = 50,
   } = {}) {
     this.rpc = rpc;
     this.file = file;
@@ -80,6 +83,9 @@ export class Creators {
     this.retryMs = retryMs;
     this.saveMs = saveMs;
     this.onChange = onChange;
+    this.keep = keep;
+    this.passingMax = passingMax;
+    this.checkQueueMax = checkQueueMax;
     this.dirty = false;
     this.savedAt = -Infinity;
     this.stopped = false;
@@ -87,7 +93,10 @@ export class Creators {
     this.window = freshWindow(now());
     this.lastSummary = null;
     this.cache = new Map();
+    this.passing = new Map(); // wallets outside the record, read for checks: in memory only
     this.queue = new Set();
+    this.first = new Set(); // creators of new flags, read before the queue
+    this.fromChecks = new Set(); // queued by checks that ran late
     this.inflight = new Map();
     this.bgTail = Promise.resolve();
     this.bgAt = -Infinity;
@@ -108,7 +117,7 @@ export class Creators {
     }
     for (const [wallet, e] of Object.entries(raw ?? {})) {
       const entry = entryOf(e, this.keepWithdrawnMs);
-      if (entry && isAddress(wallet)) this.cache.set(wallet, entry);
+      if (entry && isAddress(wallet) && this.keep(wallet)) this.cache.set(wallet, entry);
     }
   }
 
@@ -136,22 +145,40 @@ export class Creators {
     return true;
   }
 
-  // A plain object for the skip list and the replay snapshot.
+  // The saved entries as a Map (not to be changed), for the routes: no copy per request.
+  entries() {
+    return this.cache;
+  }
+
+  // A plain object for the replay snapshot.
   snapshot() {
     const out = {};
     for (const [wallet, e] of this.cache) out[wallet] = { ...view(e), withdrewBeforeUntil: e.withdrewBeforeUntil ?? null };
     return out;
   }
 
+  entry(wallet) {
+    return this.cache.get(wallet) ?? this.passing.get(wallet) ?? null;
+  }
+
   // The cached entry at any age, without a call.
   get(wallet) {
-    const e = this.cache.get(wallet);
+    const e = this.entry(wallet);
     return e ? view(e) : null;
   }
 
   fresh(wallet) {
-    const e = this.cache.get(wallet);
+    const e = this.entry(wallet);
     return e && this.now() - e.readAt < this.ttlMs ? view(e) : null;
+  }
+
+  // A wallet read for a check that has since made a record pool is saved from now on.
+  promote(wallet) {
+    const e = this.passing.get(wallet);
+    if (!e || !this.keep(wallet)) return;
+    this.passing.delete(wallet);
+    this.cache.set(wallet, e);
+    this.dirty = true;
   }
 
   // {made, withdrawn, open, readAt}, or null when it could not be read. retries: 429 retries of this lookup.
@@ -222,13 +249,19 @@ export class Creators {
   // A read that changes made or withdrawn (or is the first) is passed to onChange(wallet, entry).
   remember(wallet, r) {
     const readAt = this.now();
-    const prev = this.cache.get(wallet);
+    const prev = this.entry(wallet);
     const kept = prev?.withdrewBeforeUntil ?? 0;
     const until = r.withdrawn > 0 ? readAt + this.keepWithdrawnMs : 0;
     const e = { made: r.made, withdrawn: r.withdrawn, open: r.open, readAt, withdrewBeforeUntil: Math.max(kept, until) || null };
-    this.cache.set(wallet, e);
-    this.dirty = true;
-    this.flush();
+    this.passing.delete(wallet);
+    if (this.keep(wallet)) {
+      this.cache.set(wallet, e);
+      this.dirty = true;
+      this.flush();
+    } else {
+      this.passing.set(wallet, e);
+      if (this.passing.size > this.passingMax) this.passing.delete(this.passing.keys().next().value);
+    }
     if (!prev || prev.made !== e.made || prev.withdrawn !== e.withdrawn) {
       try {
         this.onChange?.(wallet, view(e));
@@ -240,12 +273,23 @@ export class Creators {
   }
 
   withdrewBefore(wallet, opts) {
-    return creatorWithdrewBefore(this.cache.get(wallet) ?? null, opts);
+    return creatorWithdrewBefore(this.entry(wallet), opts);
   }
 
-  enqueue(wallet) {
-    if (this.stopped || !isAddress(wallet) || this.queue.has(wallet) || this.fresh(wallet)) return false;
-    this.queue.add(wallet);
+  // first: a new flag's creator, read before the wallets already queued. fromCheck: a check that ran
+  // late; at most checkQueueMax of those wait at a time.
+  enqueue(wallet, { first = false, fromCheck = false } = {}) {
+    if (this.stopped || !isAddress(wallet)) return false;
+    this.promote(wallet);
+    if (this.fresh(wallet) || this.first.has(wallet) || (!first && this.queue.has(wallet))) return false;
+    if (fromCheck && this.fromChecks.size >= this.checkQueueMax) return false;
+    if (first) {
+      this.queue.delete(wallet);
+      this.first.add(wallet);
+    } else {
+      this.queue.add(wallet);
+      if (fromCheck) this.fromChecks.add(wallet);
+    }
     this.drain();
     return true;
   }
@@ -257,14 +301,15 @@ export class Creators {
 
   async run() {
     this.draining = true;
-    for (const wallet of this.queue) {
-      if (this.stopped) break;
+    for (let wallet; !this.stopped && (wallet = this.first.values().next().value ?? this.queue.values().next().value);) {
       try {
         await this.history(wallet, { lane: 'bg' });
       } catch (e) {
         this.log.warn('creator queue', wallet, e);
       }
+      this.first.delete(wallet);
       this.queue.delete(wallet);
+      this.fromChecks.delete(wallet);
     }
     this.draining = false;
   }
@@ -272,7 +317,9 @@ export class Creators {
   // Stops the queue; resolves when the lookup in progress is done. Unread wallets are queued again on start.
   stop() {
     this.stopped = true;
+    this.first.clear();
     this.queue.clear();
+    this.fromChecks.clear();
     return this.drainDone;
   }
 
@@ -284,7 +331,7 @@ export class Creators {
     const gaps = w.bgStarts.slice(1).map((t, i) => t - w.bgStarts[i]);
     const s = {
       from: w.since, to: now, reads: w.reads.bg + w.reads.check, bg: w.reads.bg, check: w.reads.check,
-      http429: w.http429, failed: w.failed, minBgGapMs: gaps.length ? Math.min(...gaps) : null, queued: this.queue.size, cached: this.cache.size,
+      http429: w.http429, failed: w.failed, minBgGapMs: gaps.length ? Math.min(...gaps) : null, queued: this.queue.size + this.first.size, cached: this.cache.size,
     };
     const gap = s.minBgGapMs === null ? '-' : `${(s.minBgGapMs / 1000).toFixed(2)} s`;
     this.log.info('creator history', `${s.reads} reads in ${Math.round((now - w.since) / 60_000)} min`, `bg ${s.bg}`, `check ${s.check}`,
@@ -299,7 +346,7 @@ export class Creators {
     return {
       lookupsLastHour: lastHour(this.calls, now),
       errors429LastHour: lastHour(this.errors429, now),
-      queued: this.queue.size,
+      queued: this.queue.size + this.first.size,
       cached: this.cache.size,
     };
   }

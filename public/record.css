@@ -1,0 +1,136 @@
+/* The record page (/record). Built on style.css: its tables fold into blocks at 1000 px and under. The
+   record's small tables (r-keep: Kaplan-Meier, the toll study, watch gaps) stay tables down to 681 px,
+   and on phones every table becomes label-value rows, numbers right-aligned in mono. */
+
+.rec h1 { margin: 18px 0 2px; font-size: 24px; font-weight: 600; line-height: 1.25; }
+.rec-sub-wrap { margin: 0; color: var(--muted); font-size: 14px; }
+.rec-err { display: block; color: var(--ink); } /* amber is for figures only */
+.rec-summary { margin: 10px 0 0; font-size: 16px; max-width: 980px; }
+.rec .sec { margin-top: 32px; }
+.rec .sec h2 .h-sub { color: var(--muted); font-size: 14px; font-weight: 400; }
+.rec .sub { max-width: 980px; }
+.rec-half { margin: 10px 0 0; font-size: 16px; }
+.rec-line { margin: 8px 0 0; max-width: 980px; font-size: 14px; }
+.rec .footnote { max-width: 980px; }
+.rec .caption { margin-top: 8px; }
+.wallets { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; max-width: 980px; margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+.wallets .addr-link { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
+.wallets .addr-link:hover { color: var(--ink); }
+
+/* tables: narrow ones keep to their content */
+.tbl.r-km { width: auto; min-width: 460px; }
+.tbl.r-gaps { width: auto; min-width: 520px; }
+
+/* the recorded toll study */
+.toll {
+  margin-top: 10px; max-width: 1000px;
+  padding: 14px 16px 12px; border: 1px solid var(--line-2); border-radius: 6px;
+}
+.toll-paper { margin: 0; font-size: 14px; color: var(--ink); }
+.toll-answer { margin: 10px 0 0; font-size: 16px; line-height: 1.4; }
+.tbl.r-toll { width: auto; min-width: 640px; margin-top: 12px; }
+.tbl.r-toll td.c-rule { min-width: 15em; }
+.tbl.r-toll tr.is-foresight td { color: var(--muted); }
+.toll-sub { display: block; color: var(--muted); font-family: var(--sans); font-size: 12.5px; }
+.tbl.r-toll td.c-total .toll-sub { white-space: nowrap; }
+.toll-line { margin: 10px 0 0; font-size: 14px; }
+.sources { margin-top: 12px; }
+.sources summary { cursor: pointer; color: var(--muted); font-size: 13.5px; padding: 4px 0; width: max-content; max-width: 100%; }
+.sources summary:hover { color: var(--ink); }
+.sources p { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
+.src-list { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; }
+.src-list li { margin: 3px 0; }
+.src-what { color: var(--ink); }
+.src { font-size: 12px; overflow-wrap: anywhere; }
+
+/* the pulls */
+.r-pulls td { white-space: nowrap; }
+.r-pulls td.c-tok { max-width: 12em; }
+.r-pulls a.sym { max-width: 9em; display: inline-block; vertical-align: bottom; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 18px; margin: 6px 0; font-size: 13.5px; }
+.pg-info { color: var(--muted); }
+.pg-links { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+.pg-nums { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
+.pg-num { display: inline-block; min-width: 26px; padding: 1px 6px; text-align: center; font-family: var(--mono); font-size: 12.5px; }
+.pg-at { border: 1px solid var(--line-2); border-radius: 4px; }
+.pg-off { color: var(--muted); }
+.pg-gap { color: var(--muted); padding: 0 2px; }
+.sec.is-busy .tbl-wrap { opacity: 0.55; }
+
+/* not counted */
+.left-line { margin: 16px 0 0; font-size: 14px; max-width: 980px; }
+.left-sub { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.left-sub .show-btn { margin-left: 4px; }
+.left-panel { margin-top: 8px; max-width: 940px; }
+.left-panel.no-rows { display: none; }
+
+.method { margin: 6px 0 0; max-width: 860px; font-size: 14px; line-height: 1.55; }
+.dl .more { font-size: 14px; }
+
+/* wider screens: room between the columns of the small tables */
+@media (min-width: 681px) {
+  .tbl.r-km th, .tbl.r-km td { padding-right: 28px; }
+  .tbl.r-toll th, .tbl.r-toll td, .tbl.r-gaps th, .tbl.r-gaps td { padding-right: 24px; }
+  .tbl.r-km th:last-child, .tbl.r-km td:last-child, .tbl.r-toll th:last-child, .tbl.r-toll td:last-child, .tbl.r-gaps th:last-child, .tbl.r-gaps td:last-child { padding-right: 0; }
+}
+
+@media (min-width: 1001px) and (max-width: 1180px) {
+  .r-pulls .c-made, .r-pulls .c-flagged { display: none; }
+  .r-pulls td.c-ftp { white-space: normal; }
+}
+
+/* the small tables stay tables down to 681 px (style.css folds every table at 1000 px) */
+@media (min-width: 681px) and (max-width: 1000px) {
+  .tbl.r-keep { display: table; }
+  .tbl.r-keep thead { position: static; width: auto; height: auto; overflow: visible; clip: auto; clip-path: none; display: table-header-group; }
+  .tbl.r-keep tbody { display: table-row-group; }
+  .tbl.r-keep.fold-labels tr { display: table-row; padding: 0; border: 0; }
+  .tbl.r-keep.fold-labels td { display: table-cell; padding: 6px 24px 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+  .tbl.r-keep.fold-labels td.num { text-align: right; }
+  .tbl.r-keep.fold-labels td:first-child { padding-left: 0; }
+  .tbl.r-keep.fold-labels td:last-child { padding-right: 0; }
+  .tbl.r-keep.fold-labels td::before { content: none; }
+  .tbl.r-keep.fold-labels td.is-empty { display: table-cell; }
+  .tbl.r-keep.fold-labels td.c-rule { display: table-cell; font-weight: 400; }
+}
+
+/* folded tables: label-value rows; the token or rule heads its block */
+@media (max-width: 1000px) {
+  .rec .tbl.fold-labels td.is-empty { display: none; }
+  .rec .tbl.fold-labels td.c-tok, .rec .tbl.fold-labels td.c-rule { justify-content: flex-start; text-align: left; }
+  .rec .tbl.fold-labels td.c-tok::before, .rec .tbl.fold-labels td.c-rule::before { content: none; }
+  .rec .tbl.fold-labels td.c-rule { display: block; font-weight: 600; padding-bottom: 4px; }
+  .rec .tbl.fold-labels td.c-rule .toll-sub { font-weight: 400; }
+  .r-left .tok .addr { display: inline; }
+
+  /* a pull: the token with Solscan on its right, then its parts two or more to a line */
+  .tbl.r-pulls.fold-labels tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); column-gap: 22px; }
+  .tbl.r-pulls.fold-labels td.c-tok { grid-column: 1 / -2; }
+  .tbl.r-pulls.fold-labels td.c-tx { grid-row: 1; grid-column: -2 / -1; justify-content: flex-end; }
+  .tbl.r-pulls.fold-labels td.c-tx::before { content: none; }
+  .r-pulls td { white-space: normal; }
+  .r-pulls td.c-tok { max-width: none; }
+  .r-pulls a.sym { max-width: 100%; }
+  .tbl.r-pulls.fold-labels td.c-ftp .cv { text-align: right; }
+}
+
+@media (max-width: 680px) {
+  .rec h1 { font-size: 21px; margin-top: 16px; }
+  .rec-summary, .rec-half, .toll-answer { font-size: 15px; }
+  .rec .sec { margin-top: 28px; }
+  .toll { padding: 12px 12px 10px; }
+  .tbl.r-km, .tbl.r-toll, .tbl.r-gaps { width: 100%; min-width: 0; }
+  .tbl.r-toll td.c-total .toll-sub { white-space: normal; }
+  .rec .tbl.fold-labels td.c-total .cv { max-width: 70%; }
+  /* captions keep style.css's inline links (a 44 px tap area from padding, lines stay even); the pager, the
+     wallets and the one-line download links are 44 px boxes */
+  .pager a, .wallets a { display: inline-flex; align-items: center; min-height: 44px; }
+  .dl .more a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0; margin: 0; }
+  .dl .more a:focus-visible { outline-offset: 2px; }
+  .wallets .copy { margin: 0 -6px 0 -4px; }
+  .rec .tbl a.sym { min-width: 44px; }
+  .pg-num { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .pg-step { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 4px; }
+  .sources summary { padding: 12px 0; min-height: 44px; box-sizing: border-box; }
+  .src-list { padding-left: 14px; }
+}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   watchKeys, decodeWatch, normalizeTx, classifyLiquidityTx, needsRead, applyLiquidity, emptiedCheck, lpDownPct,
-  liquiditySignatures, getTx, readLiquidity,
+  liquiditySignatures, getTx, readLiquidity, findPull, pullBeforeFlag, historyFromCreation,
 } from '../src/chain.js';
 
 // Real replies from the public Solana RPC, trimmed. Each file says where it came from in _source.
@@ -171,15 +171,19 @@ test('failed transactions, unknown supply and no LP change', () => {
   assert.equal(m.byCreator, false);
 });
 
-test('readLiquidity rebuilds the LP supply from the pool creation and skips failed transactions', async () => {
+test('readLiquidity rebuilds the LP supply from the pool creation, skips failed transactions and counts those that move no LP', async () => {
   for (const f of [ALM, QA, XM, QRL, QXM]) {
     const { rpc, calls } = fakeRpc(f);
     // No lastSig: the supply carried in lpSupplyNow cannot be placed in the history, so it starts at 0.
     const r = await readLiquidity(rpc, record(f, { lpSupplyNow: 5e12 }));
     assert.equal(r.lpSupply, f.lpSupplyNow, f.pool.symbol);
     assert.equal(r.lastSig, f.signatures[0].signature);
+    assert.deepEqual([r.fromStart, r.done, r.error], [true, true, null]);
     const ok = f.signatures.filter((s) => !s.err);
-    assert.deepEqual(r.entries.map((e) => e.sig), ok.map((s) => s.signature).reverse());
+    // QXM's two transactions (pump.fun's migration mints the LP and burns it at once) move no LP: counted only.
+    const moved = f === QXM ? [] : ok.map((s) => s.signature).reverse();
+    assert.deepEqual(r.entries.map((e) => e.sig), moved);
+    assert.equal(r.other, ok.length - moved.length);
     assert.equal(calls.filter((x) => x.method === 'getTransaction').length, ok.length);
     for (const e of r.entries) {
       const before = f.lpSupplyBefore[e.sig];
@@ -258,7 +262,7 @@ function scriptedTx(sig, at, { lp, sol, signer = S.creator }) {
     transaction: { signatures: [sig], message: { accountKeys: [signer, `${signer}_LP`, S.solVault].map((pubkey, i) => ({ pubkey, signer: i === 0, writable: true })) } },
   };
 }
-const history = (txs) => ({ txs, signatures: txs.map((t) => ({ signature: t.transaction.signatures[0], blockTime: t.blockTime, err: null })).reverse() });
+const history = (txs) => ({ txs, signatures: txs.map((t, i) => ({ signature: t.transaction.signatures[0], slot: i + 1, blockTime: t.blockTime, err: null })).reverse() });
 const scriptedRecord = () => record({ pool: S }, { lpSupplyAtFlag: 1e13, lpSupplyNow: 1e13, lastSig: 'CREATE', peakSol: 100 });
 const CREATE = scriptedTx('CREATE', F - 30 * MIN, { lp: [0, 1e13], sol: [0, 100] });
 const RISE = [[F + 10 * S_, 1e13, 120], [F + 20 * S_, 1e13, 150], [F + 30 * S_, 1e13, 200]];
@@ -498,4 +502,98 @@ test('liquiditySignatures pages back to the start or to until; getTx asks for js
   const sig = XM.signatures[1].signature;
   assert.equal((await getTx(rpc, sig)).transaction.signatures[0], sig);
   assert.deepEqual(calls.at(-1), { method: 'getTransaction', params: [sig, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1, commitment: 'confirmed' }], lane: 'bg' });
+});
+
+// Transactions that list the LP mint and move nothing (anyone can send them, at the base fee).
+const junk = (n, from) => Array.from({ length: n }, (_, i) => scriptedTx(`JUNK${i + 1}`, from + i * S_, { lp: [1e13, 1e13], sol: [200, 200], signer: 'OTHER' }));
+const JUNK_HISTORY = history([CREATE, ...junk(30, F + 10 * S_), scriptedTx('PULL', F + MIN, { lp: [1e13, 0], sol: [200, 0.5] })]);
+
+test('junk on the LP mint: a read skips what the watch saw unchanged, reads at most maxTxs at a time and goes on from there', async () => {
+  // The watch read the LP supply unchanged at slot 31, after the 30 junk transactions: only the pull is read.
+  const p = scriptedRecord();
+  const { rpc, calls } = fakeRpc(JUNK_HISTORY);
+  const r = await readLiquidity(rpc, p, { afterSlot: 31 });
+  assert.deepEqual(r.entries.map((e) => e.sig), ['PULL']);
+  assert.deepEqual([r.lastSig, r.lpSupply, r.done, r.other, r.fromStart], ['PULL', 0, true, 0, false]);
+  assert.equal(calls.filter((c) => c.method === 'getTransaction').length, 1);
+  applyLiquidity(p, r.entries, F + 2 * MIN, r);
+  assert.deepEqual([p.status, p.pull.sig], ['pulled', 'PULL']);
+
+  // Without that read: 12 at a time, each read going on from the last. The junk is counted, not kept.
+  const q = scriptedRecord();
+  const slow = fakeRpc(JUNK_HISTORY);
+  const reads = [];
+  for (let i = 0; i < 5 && !q.pull; i++) {
+    const x = await readLiquidity(slow.rpc, q, { maxTxs: 12 });
+    applyLiquidity(q, x.entries, F + 2 * MIN, x);
+    reads.push([x.lastSig, x.done, x.other]);
+  }
+  assert.deepEqual(reads, [['JUNK12', false, 12], ['JUNK24', false, 12], ['PULL', true, 6]]);
+  assert.deepEqual(q.liq.map((e) => e.sig), ['PULL']);
+  assert.equal(q.chain.otherTxs, 30);
+  assert.equal(slow.calls.filter((c) => c.method === 'getTransaction').length, 31); // each transaction read once
+});
+
+test('a failed call keeps what was read: the next read goes on from it; a read with no progress throws', async () => {
+  const p = scriptedRecord();
+  const { rpc } = fakeRpc(JUNK_HISTORY);
+  let n = 0;
+  const flaky = async (method, params, opts) => {
+    if (method === 'getTransaction' && ++n === 5) throw Object.assign(new Error('rpc getTransaction HTTP 429'), { status: 429 });
+    return rpc(method, params, opts);
+  };
+  const r = await readLiquidity(flaky, p);
+  assert.deepEqual([r.lastSig, r.done, r.other, r.error?.status], ['JUNK4', false, 4, 429]);
+  applyLiquidity(p, r.entries, F + 2 * MIN, r);
+  const again = await readLiquidity(flaky, p);
+  assert.deepEqual([again.entries.map((e) => e.sig), again.other, again.done], [['PULL'], 26, true]);
+  const down = async (method, params, opts) => {
+    if (method === 'getTransaction') throw Object.assign(new Error('rpc getTransaction HTTP 429'), { status: 429 });
+    return rpc(method, params, opts);
+  };
+  await assert.rejects(readLiquidity(down, scriptedRecord()), /HTTP 429/);
+});
+
+test('liquiditySignatures with afterSlot stops paging at that slot', async () => {
+  const { rpc, calls } = fakeRpc(XM);
+  const cut = XM.signatures[3];
+  const out = await liquiditySignatures(rpc, XM.pool.lpMint, { limit: 2, afterSlot: cut.slot });
+  assert.deepEqual(out.map((s) => s.signature), XM.signatures.filter((s) => s.slot > cut.slot).map((s) => s.signature));
+  assert.equal(calls.length, 2);
+  assert.deepEqual(Object.keys(out[0]), ['signature', 'slot', 'blockTime', 'err']);
+});
+
+test('transfers past the newest 200 are not kept; adds and removes always are', () => {
+  const p = scriptedRecord();
+  const transfer = (i) => ({ sig: `T${i}`, at: F + i * S_, kind: 'transfer', signers: [S.creator], feePayer: S.creator, byCreator: true, lpDelta: 0, lpShare: 0, solBefore: null, solAfter: null, solOut: null, sellInTx: false });
+  applyLiquidity(p, [...Array.from({ length: 205 }, (_, i) => transfer(i)), remove('SOME', F + 3 * S_, 200, 190, 0.05)], F + 5 * MIN);
+  assert.equal(p.liq.length, 201);
+  assert.deepEqual([p.liq[0].sig, p.liq[1].sig, p.liq.at(-1).sig], ['SOME', 'T5', 'T204']);
+  applyLiquidity(p, [transfer(205)], F + 6 * MIN);
+  assert.deepEqual([p.liq.length, p.liq[1].sig], [201, 'T6']);
+});
+
+test('findPull: the record\'s rule on a few transactions; earlier steps unknown when the pull is the oldest read', () => {
+  const [a, b, pull, c] = [remove('A', F + MIN, 200, 120, 0.4), remove('B', F + 2 * MIN, 120, 119, 0.01), remove('PULL', F + 3 * MIN, 119, 1, 0.98), remove('C', F + 4 * MIN, 1, 0)];
+  const found = findPull([c, pull, b, a]);
+  assert.deepEqual([found.sig, found.shape, found.followUps.map((f) => f.sig)], ['PULL', 'in steps', ['C']]);
+  assert.deepEqual([findPull([c, pull]).sig, findPull([c, pull]).shape], ['PULL', null]);
+  // Anchored on a flag: removes before it do not count.
+  assert.equal(findPull([a, pull], { flaggedAt: F + 2 * MIN }).shape, 'withdraw');
+  assert.equal(findPull([c], { peakSol: 200 }), null); // a vault already near empty: no pull
+});
+
+test('pullBeforeFlag: the remove that took the LP to 0 before the flag, with steps in the 10 min before it', () => {
+  const add = { sig: 'ADD', at: F - 50 * MIN, kind: 'add', lpDelta: 1e13, lpShare: null, byCreator: true };
+  const part = { ...remove('PART', F - 20 * MIN, 200, 120, 0.4), lpDelta: -4e12 }; // 15 min before the rest
+  const rest = { ...remove('REST', F - 5 * MIN, 120, 0, 1), lpDelta: -6e12 };
+  const p = record({ pool: S }, {}, { liq: [add, part, rest] });
+  const pull = pullBeforeFlag(p);
+  assert.deepEqual([pull.sig, pull.at, pull.seenAt, pull.source, pull.byCreator, pull.shape], ['REST', F - 5 * MIN, null, 'chain', true, 'withdraw']);
+  assert.equal(pullBeforeFlag({ ...p, liq: [add, { ...part, at: F - 9 * MIN }, rest] }).shape, 'in steps');
+  assert.equal(pullBeforeFlag({ ...p, liq: [add, part, rest, { ...add, sig: 'AGAIN', at: F - MIN }] }), null); // added again before the flag
+  assert.equal(pullBeforeFlag({ ...p, liq: [add, part] }), null);
+  assert.equal(historyFromCreation(p), true);
+  assert.equal(historyFromCreation({ ...p, liq: [rest] }), true);
+  assert.equal(historyFromCreation({ ...p, liq: [{ ...rest, at: F + MIN }] }), false);
 });

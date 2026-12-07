@@ -4,6 +4,8 @@ import { toNum } from './util.js';
 
 const HOUR = 3_600_000;
 const SOL = 'So11111111111111111111111111111111111111112';
+const YOUNG_HOURS = 2; // the scan's second query: pools under 2 h old with at least $30k volume
+const YOUNG_MIN_VOLUME = 30_000;
 
 // Names are chosen by anyone: drop control, invisible and direction characters, and cap the length.
 const clean = (s, max) => String(s ?? '').replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '').trim().slice(0, max);
@@ -106,6 +108,15 @@ export function washReasons(r, now) {
   }
   return fingerprint ? reasons : null;
 }
+
+// The 24 h volume the flag rule asks of a pool at its age.
+export function volumeFloor(r, at) {
+  const ageH = r.createdAt ? (at - r.createdAt) / HOUR : null;
+  return ageH !== null && ageH < YOUNG_HOURS ? YOUNG_MIN_VOLUME : config.minVolume24hUsd;
+}
+
+// The rule's reserve and volume minimums, on one row read at `at`.
+export const meetsFloors = (r, at) => r.reserveUsd >= config.minReserveUsd && (r.vol.h24 ?? 0) >= volumeFloor(r, at);
 
 // Liquidity on the SOL side of the pool, in USD. Composition is fresh; reserve_in_usd can stay stale after a drain.
 export function solSideUsd(r) {

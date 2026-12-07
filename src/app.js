@@ -10,6 +10,7 @@ import { Store } from './store.js';
 import { Creators } from './creators.js';
 import { NewPoolLogger } from './newpools.js';
 import { Tracker } from './tracker.js';
+import { ReplayStore } from './replay.js';
 
 // The pid in DATA_DIR/server.pid when that process is still running, else null.
 export function runningServer(dataDir) {
@@ -36,7 +37,9 @@ export function createApp({
   const pidFile = path.join(dataDir, 'server.pid');
   const store = new Store(dataDir, { log });
   let tracker = null;
-  const creators = new Creators({ rpc, file: path.join(dataDir, 'creators.json'), now, log, onChange: (wallet) => tracker?.creatorChanged(wallet) });
+  // creators.json keeps the record's creators; wallets read only for checks stay in memory.
+  const recordCreator = (wallet) => store.all().some((p) => p.chain?.creator === wallet);
+  const creators = new Creators({ rpc, file: path.join(dataDir, 'creators.json'), now, log, keep: recordCreator, onChange: (wallet) => tracker?.creatorChanged(wallet) });
   const newPools = new NewPoolLogger({ cg, rpc, dir: dataDir, now, log });
   tracker = new Tracker({ store, creators, newPools, dataDir, cg, rpc, rpcStats, now, log, config, backfillOnStart });
   let started = false;
@@ -65,5 +68,25 @@ export function createApp({
       return out;
     },
     stats: () => tracker.stats(),
+  };
+}
+
+// A replay of one snapshot (replay.js loadSnapshot): the store over it and a clock stopped at its end.
+// No tracker, no timers and no calls; creator counts come from the snapshot.
+export function createReplayApp(snapshot) {
+  const store = new ReplayStore(snapshot);
+  const to = snapshot.meta.to;
+  return {
+    mode: 'replay',
+    store,
+    creators: { entries: () => store.creators, snapshot: () => store.creators, get: (wallet) => store.creator(wallet) },
+    now: () => to,
+    replay: { from: snapshot.meta.from ?? null, to },
+    state: () => store.state,
+    start() {},
+    async stop() {
+      return { pools: 0, waited: 'done' };
+    },
+    stats: () => null,
   };
 }

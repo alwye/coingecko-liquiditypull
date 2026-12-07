@@ -44,17 +44,21 @@ export function updatedAt(p) {
   return known.length ? Math.max(...known) : null;
 }
 
-// When a pulled or emptied pool ended. A pool already empty when first seen counts from its flag.
-function endedAt(p) {
+// When a pulled or emptied pool ended (and, for a since poll, when a stopped one stopped). A pool already
+// empty when first seen counts from its flag.
+function endedAt(p, stops) {
   if (p.status === 'pulled') return p.pull?.at ?? p.pull?.seenAt ?? p.flaggedAt;
   if (p.status === 'emptied') return p.emptiedAt ?? p.flaggedAt;
+  if (stops && p.status === 'stopped') return p.stoppedAt ?? p.flaggedAt;
   return null;
 }
 
-function listed(p, now, statusAll) {
+// Trading or quiet; with status=all also pools pulled or emptied in the last 24 h. A since poll gets every
+// change, so a pool that ended or stopped in the last 24 h reaches a bot that polls without status=all.
+function listed(p, now, statusAll, polled) {
   if (p.status === 'trading' || p.status === 'quiet') return true;
-  const end = endedAt(p);
-  return statusAll && Number.isFinite(end) && now - end <= DAY;
+  const end = endedAt(p, polled);
+  return (statusAll || polled) && Number.isFinite(end) && now - end <= DAY;
 }
 
 // The creators.js rule on the creator's latest read. A read made after this pool's pull counts the
@@ -107,11 +111,12 @@ function flag(p, creators) {
   };
 }
 
-// Flagged pools still trading or quiet; with statusAll also pools pulled or emptied in the last 24 h.
+// Flagged pools still trading or quiet; with statusAll also pools pulled or emptied in the last 24 h; with
+// since, the flags changed since then, whatever their status.
 export function flagsPayload(pools, { creators = {}, now = Date.now(), since = null, statusAll = false, mode = 'live', rule = RULE } = {}) {
   const after = toNum(since);
   const flags = pools
-    .filter((p) => p && listed(p, now, statusAll))
+    .filter((p) => p && listed(p, now, statusAll, after !== null))
     .map((p) => flag(p, creators))
     .filter((f) => after === null || (f.updatedAt !== null && f.updatedAt >= after))
     .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || (a.pool < b.pool ? -1 : 1));

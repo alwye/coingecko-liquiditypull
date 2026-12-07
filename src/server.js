@@ -1,145 +1,111 @@
-import http from 'node:http';
+// Tollbooth's server. Live: node src/server.js, with COINGECKO_API_KEY and Solana.
+// Replay: node src/server.js --replay [file] (the newest replay/*.json.gz by default): no key, no network,
+// and the clock stopped at the end of the recording.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { config, assertConfig } from './config.js';
-import { log } from './log.js';
-import { usageToday, keepUsage } from './cg.js';
-import { toll } from './lp.js';
-import { isAddress } from './solana.js';
-import { summary as recordSummary } from './record.js';
-import { ATTRIBUTION } from './flags.js';
-import { createApp } from './app.js';
+import { blockNetwork, blockedCalls } from './offline.js';
 
-assertConfig();
+const args = process.argv.slice(2);
+const replayAt = args.indexOf('--replay');
+const replay = replayAt !== -1;
+// Before any other app module loads.
+if (replay) blockNetwork();
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const publicDir = path.join(root, 'public');
-const dataDir = path.resolve(root, config.dataDir);
-keepUsage(dataDir);
-const app = createApp({ dataDir });
-const { store, tracker } = app;
+const { config, assertConfig } = await import('./config.js');
+const { log } = await import('./log.js');
+const { createServer, eventLog } = await import('./routes.js');
+const { Checker } = await import('./check.js');
+const { summary } = await import('./record.js');
+const { RULE, ruleText } = await import('./flags.js');
 
-const SECURITY = {
-  'content-security-policy':
-    "default-src 'self'; img-src 'self' data: https://assets.geckoterminal.com https://coin-images.coingecko.com https://assets.coingecko.com; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
-  'x-content-type-options': 'nosniff',
-  'referrer-policy': 'no-referrer',
-};
-
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
-
-function json(res, status, body) {
-  res.writeHead(status, { ...SECURITY, 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-  res.end(JSON.stringify({ attribution: ATTRIBUTION, mode: 'live', ...body }));
-}
-
-const IMAGE_HOSTS = new Set(['assets.geckoterminal.com', 'coin-images.coingecko.com', 'assets.coingecko.com']);
-function safeImage(url) {
+// replay/record-<day>.json.gz files sort by day: the last is the newest.
+function newestSnapshot(dir) {
   try {
-    const u = new URL(url);
-    return u.protocol === 'https:' && IMAGE_HOSTS.has(u.hostname) ? u.href : null;
+    return fs.readdirSync(dir).filter((f) => f.endsWith('.json.gz')).sort().map((f) => path.join(dir, f)).at(-1) ?? null;
   } catch {
     return null;
   }
 }
 
-// What the board shows for one pool. No raw API payloads go to the browser.
-function summary(p) {
-  const t = toll(p.volume?.lifeUsd ?? 0, p.rates);
-  return {
-    pool: p.pool,
-    name: p.name,
-    symbol: p.symbol,
-    mint: p.baseMint,
-    image: safeImage(p.image),
-    createdAt: p.createdAt,
-    flaggedAt: p.flaggedAt,
-    reasons: p.reasons,
-    status: p.status,
-    walletMade: p.walletMade ?? null,
-    lpBurned: !!p.lpBurned,
-    coldStart: !!p.coldStart,
-    seenEmpty: !!p.seenEmpty,
-    changedAt: p.changedAt ?? null,
-    pull: p.pull ?? null,
-    emptiedAt: p.emptiedAt ?? null,
-    solNow: p.chain?.solNow ?? null,
-    atFlag: p.atFlag,
-    last: p.last,
-    canonical: p.chain?.canonical ?? null,
-    creator: p.chain?.creator ?? null,
-    rates: p.rates ? { lpBps: p.rates.lpBps, protocolBps: p.rates.protocolBps, creatorBps: p.rates.creatorBps } : null,
-    volumeUsd: p.volume?.lifeUsd ?? null,
-    volumeExact: !!p.volume?.exact,
-    toll: t,
-    owner: p.owner ? { outsideWallets: p.owner.outsideWallets, outsideUsd: p.owner.outsideUsd, removes: p.owner.removes } : null,
-    ownerAt: p.ownerAt ?? p.flaggedAt,
-    drain: p.drain
-      ? { at: p.drain.at, usd: p.drain.usd, wallet: p.drain.wallet, tx: p.drain.tx, removes: p.drain.removes ?? null, byCreator: p.drain.byCreator, how: p.drain.how, pending: !!p.drain.pendingUntil }
-      : null,
-  };
-}
-
-function notice() {
-  const list = Object.values(tracker.problems);
-  if (!list.length) return null;
-  if (list.some((x) => x.budget)) return 'The daily API budget is used up. Pools are still read on Solana. The rest starts again after midnight UTC.';
-  if (tracker.problems.watch) return 'The last reads on Solana failed. Retrying.';
-  if (tracker.problems.track) return 'The last check failed, so some figures may be out of date. Retrying.';
-  return 'The last scan for new pools failed. Retrying.';
-}
-
-function board() {
-  const now = Date.now();
-  const all = store.all();
-  const byRecent = (a, b) => b.flaggedAt - a.flaggedAt;
-  return {
-    now,
-    lastScan: tracker.lastScan,
-    scanFailed: !!tracker.problems.scan,
-    lastCheckAt: tracker.lastTrack?.at ?? null,
-    nextScanAt: tracker.state.lastScanAt ? tracker.state.lastScanAt + config.scanMinutes * 60_000 : null,
-    notice: notice(),
-    settings: { scanMinutes: config.scanMinutes, trackMinutes: config.trackMinutes, watchSeconds: config.watchSeconds, followHours: config.followHours },
-    record: recordSummary(all, now),
-    live: all.filter((p) => p.status === 'trading').sort(byRecent).map(summary),
-    pulled: all.filter((p) => p.status === 'pulled' || p.status === 'emptied').sort((a, b) => (b.pull?.at ?? b.emptiedAt ?? 0) - (a.pull?.at ?? a.emptiedAt ?? 0)).slice(0, 60).map(summary),
-    other: all.filter((p) => p.status === 'quiet' || p.status === 'stopped').sort(byRecent).slice(0, 30).map(summary),
-  };
-}
-
-function serveStatic(req, res, pathname) {
-  const rel = pathname === '/' ? '/index.html' : pathname;
-  const file = path.normalize(path.join(publicDir, rel));
-  if (!file.startsWith(publicDir + path.sep)) return json(res, 404, { error: 'not found' });
-  fs.readFile(file, (err, buf) => {
-    if (err) return json(res, 404, { error: 'not found' });
-    res.writeHead(200, { ...SECURITY, 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
-    res.end(buf);
-  });
-}
-
-const server = http.createServer((req, res) => {
-  let url;
+function readStudy() {
   try {
-    url = new URL(req.url, 'http://localhost');
+    return JSON.parse(fs.readFileSync(path.join(root, 'studies', 'toll-2026-12-06.json'), 'utf8'));
   } catch {
-    return json(res, 400, { error: 'bad url' });
+    return null;
   }
-  const p = url.pathname;
-  if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { error: 'method not allowed' });
-  if (p === '/api/board') return json(res, 200, board());
-  if (p.startsWith('/api/pools/')) {
-    const id = p.slice('/api/pools/'.length);
-    const pool = isAddress(id) ? store.get(id) : null;
-    if (!pool) return json(res, 404, { error: 'not found' });
-    return json(res, 200, { ...summary(pool), sol: pool.sol ?? [], liq: pool.liq ?? [], series: pool.series ?? [], events: pool.events ?? [] });
+}
+
+// The record summary for the check's box, built at most once a minute.
+function cachedSummary(store, now) {
+  let c = null;
+  return () => {
+    const t = now();
+    if (!c || t - c.at >= 60_000 || t < c.at) c = { at: t, s: summary(store.all(), t) };
+    return c.s;
+  };
+}
+
+const utc = (ms) => (Number.isFinite(ms) ? `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC` : 'unknown');
+
+let app;
+let ctx;
+let started;
+if (replay) {
+  const arg = args[replayAt + 1];
+  const file = arg && !arg.startsWith('-') ? path.resolve(arg) : newestSnapshot(path.join(root, 'replay'));
+  if (!file) {
+    log.error('No snapshot in replay/. Make one with: npm run snapshot -- <data folder>');
+    process.exit(1);
   }
-  if (p === '/healthz') return json(res, 200, { ok: true, usage: usageToday(), pools: store.all().length, tracker: app.stats() });
-  return serveStatic(req, res, p);
+  const { loadSnapshot } = await import('./replay.js');
+  const { createReplayApp } = await import('./app.js');
+  app = createReplayApp(loadSnapshot(file));
+  const checker = new Checker({
+    rpc: async () => { throw new Error('replay: no network'); },
+    cg: null, store: app.store, creatorHistory: (wallet) => app.creators.get(wallet), recordStats: cachedSummary(app.store, app.now),
+    now: app.now, limitNow: Date.now, perIp: config.checksPerIp, mode: 'replay',
+  });
+  const byPool = new Map();
+  for (const e of app.store.events) {
+    if (!byPool.has(e.pool)) byPool.set(e.pool, []);
+    byPool.get(e.pool).push(e);
+  }
+  ctx = {
+    mode: 'replay', store: app.store, creators: app.creators, now: app.now, replay: app.replay, checker, state: app.state, blocked: blockedCalls, rule: RULE,
+    events: (pool) => byPool.get(pool) ?? [],
+  };
+  started = `Replay of ${path.basename(file)}: ${app.store.all().length} pools recorded ${utc(app.replay.from)} to ${utc(app.replay.to)}. No network.`;
+} else {
+  assertConfig();
+  const { api, keepUsage, usageToday, checkLedger } = await import('./cg.js');
+  const { createApp } = await import('./app.js');
+  const dataDir = path.resolve(root, config.dataDir);
+  keepUsage(dataDir);
+  app = createApp({ dataDir });
+  const now = Date.now;
+  const checker = new Checker({
+    rpc: app.rpc, cg: api, store: app.store,
+    creatorHistory: (wallet, opts) => app.creators.history(wallet, opts), enqueueCreator: (wallet) => app.creators.enqueue(wallet, { fromCheck: true }),
+    recordStats: cachedSummary(app.store, now), ledger: checkLedger, creditsPerDay: config.checkCallsPerDay, perIp: config.checksPerIp, mode: 'live',
+  });
+  ctx = {
+    mode: 'live', store: app.store, creators: app.creators, now, replay: null, checker,
+    stats: () => app.stats(), usage: usageToday, state: () => app.tracker.state, rule: ruleText(config),
+    events: eventLog(path.join(dataDir, 'events.jsonl')),
+  };
+  started = `${app.store.all().length} pools on file in ${dataDir}`;
+}
+Object.assign(ctx, {
+  publicDir: path.join(root, 'public'),
+  flyClientIp: !!process.env.FLY_APP_NAME, // trust Fly-Client-IP only behind Fly's proxy
+  study: readStudy(),
+  settings: { scanMinutes: config.scanMinutes, trackMinutes: config.trackMinutes, watchSeconds: config.watchSeconds, followHours: config.followHours },
+  log,
 });
 
+const server = createServer(ctx);
 server.listen(config.port, config.host, () => {
   try {
     app.start();
@@ -147,21 +113,22 @@ server.listen(config.port, config.host, () => {
     log.error(e.message);
     process.exit(1);
   }
-  log.info(`Tollbooth on http://${config.host}:${config.port}, ${store.all().length} pools on file in ${dataDir}`);
+  log.info(`Tollbooth on http://${config.host}:${server.address().port} (${ctx.mode}). ${started}`);
 });
 
-// Stop timers, wait up to 10 s for running jobs, save pools, creators.json, state.json and (on exit)
-// usage.json, remove server.pid.
+// SIGTERM or SIGINT: stop timers, wait up to 10 s for running jobs, save pools, creators.json and state.json,
+// remove server.pid, then exit. A hard exit after 20 s.
 let stopping = false;
 async function shutdown(signal) {
   if (stopping) return;
   stopping = true;
   log.info(`${signal}: stopping`);
   server.close();
+  server.closeIdleConnections?.();
   setTimeout(() => process.exit(1), 20_000).unref();
   try {
     const out = await app.stop();
-    log.info(`stopped: ${out.pools} pools saved, creators.json and state.json saved, server.pid removed`);
+    if (ctx.mode === 'live') log.info(`stopped: ${out.pools} pools saved, creators.json and state.json saved, server.pid removed`);
   } catch (e) {
     log.error('stop failed', e);
   }

@@ -2,12 +2,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import http from 'node:http';
-import https from 'node:https';
-import net from 'node:net';
-import tls from 'node:tls';
-import { syncBuiltinESMExports } from 'node:module';
 import { ATTRIBUTION } from './flags.js';
+import { firstScanAt, migrateV1 } from './migrate.js';
+
+export { blockNetwork, blockedCalls } from './offline.js';
 
 export const SNAPSHOT_VERSION = 1;
 export const SNAPSHOT_MAX_BYTES = 5_000_000;
@@ -17,13 +15,13 @@ const ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 // What the board, check, record and pool pages read, and nothing else: no raw API payloads,
 // no paper fields, no v1 owner or events.
-const POOL_KEYS = ['pool', 'name', 'symbol', 'baseMint', 'createdAt', 'flaggedAt', 'reasons', 'ruleVersion', 'walletMade', 'lpBurned', 'coldStart', 'seenEmpty', 'status', 'emptiedAt', 'stoppedAt', 'lastTradeAt'];
+const POOL_KEYS = ['pool', 'name', 'symbol', 'baseMint', 'createdAt', 'flaggedAt', 'reasons', 'ruleVersion', 'walletMade', 'lpBurned', 'coldStart', 'seenEmpty', 'status', 'emptiedAt', 'stoppedAt', 'lastTradeAt', 'changedAt'];
 const NESTED = {
   atFlag: ['turnoverDay', 'turnoverLastHour', 'buyers', 'sellers', 'tradesPerWallet', 'reserveUsd', 'liquidityUsd', 'solSideUsd', 'ageHours'],
   rates: ['lpBps', 'protocolBps', 'creatorBps', 'tier'],
   volume: ['lifeUsd', 'exact'],
   last: ['at', 'reserveUsd', 'liquidityUsd', 'solSideUsd', 'solOnChain', 'quotePriceUsd', 'volH1', 'volH24', 'buys24h', 'sells24h', 'buyers24h', 'sellers24h', 'traders24h', 'apiStale'],
-  chain: ['creator', 'canonical', 'lpMint', 'solVault', 'solIsBase', 'coinCreator', 'lpSupplyAtFlag', 'lpSupplyNow', 'solAtFlag', 'peakSol', 'solNow', 'solAt', 'lastSig'],
+  chain: ['creator', 'canonical', 'lpMint', 'solVault', 'solIsBase', 'coinCreator', 'lpSupplyAtFlag', 'lpSupplyNow', 'solAtFlag', 'peakSol', 'solNow', 'solAt', 'lastSig', 'historyFrom', 'otherTxs'],
 };
 const LIQ_KEYS = ['sig', 'at', 'seenAt', 'kind', 'signers', 'feePayer', 'byCreator', 'lpDelta', 'lpShare', 'solBefore', 'solAfter', 'solOut', 'sellInTx'];
 const PULL_KEYS = ['at', 'seenAt', 'sig', 'signers', 'feePayer', 'byCreator', 'solOut', 'shape', 'source'];
@@ -34,6 +32,7 @@ const V1_KEYS = ['seenDrained', 'solSeenAt'];
 const V1_CHAIN_KEYS = ['lpSupply', 'sol', 'lpSupplyAfter', 'solAfter'];
 const V1_DRAIN_KEYS = ['at', 'tx', 'how'];
 const CREATOR_KEYS = ['made', 'withdrawn', 'open', 'readAt', 'withdrewBeforeUntil'];
+const GAP_KEYS = ['from', 'to', 'why'];
 const EVENT_KEYS = ['type', 't', 'seenAt', 'pool', 'symbol', 'sig', 'at', 'signers', 'byCreator', 'solOut', 'lpShare', 'shape', 'reasons'];
 
 const isObject = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -47,10 +46,11 @@ function pick(obj, keys) {
 const pickOrNull = (x, keys) => (isObject(x) ? pick(x, keys) : x === null ? null : undefined);
 
 // Chart points: times to the second, SOL to 0.001 and prices to 6 digits. Enough for a chart, and smaller.
+// SOL under 0.0005 that is not 0 keeps 2 digits, so a pool with a few lamports left never reads as 0 SOL.
 const second = (t) => Math.round(t / 1000) * 1000;
 const fixed = (x, digits) => (Number.isFinite(x) ? Number(x.toFixed(digits)) : x);
 const precise = (x, digits) => (Number.isFinite(x) && x !== 0 ? Number(x.toPrecision(digits)) : x);
-const solPoint = ([t, sol]) => [second(t), fixed(sol, 3)];
+const solPoint = ([t, sol]) => [second(t), sol > 0 && sol < 0.0005 ? precise(sol, 2) : fixed(sol, 3)];
 const seriesPoint = ([t, usd, price, vol]) => [second(t), usd, precise(price, 6), vol];
 
 // At most max points: the first, the last, the peak, the points on each side of each mark
@@ -196,6 +196,12 @@ function span(pools, events, state, now) {
   return { from, to: to ?? now };
 }
 
+// What /api/record shows of the watch: since when it ran, and its gaps.
+function slimState(state) {
+  const gaps = (Array.isArray(state?.gaps) ? state.gaps : []).filter((g) => isObject(g) && Number.isFinite(g.from) && Number.isFinite(g.to)).map((g) => pick(g, GAP_KEYS));
+  return { watchSince: Number.isFinite(state?.watchSince) ? state.watchSince : null, gaps };
+}
+
 // The snapshot of a data folder's contents. migrate(record, allRecords) runs on each pool record first.
 export function buildSnapshot(
   { pools: raws = [], creators = null, events = [], newpoolDays = [], state = null },
@@ -217,6 +223,7 @@ export function buildSnapshot(
     creators: slimCreators(creators, wallets),
     events: kept,
     newpools: { days: newpoolDays },
+    state: slimState(state),
   };
 }
 
@@ -234,7 +241,12 @@ export function snapshotFromDir(dir, opts = {}) {
   );
 }
 
-export const encodeSnapshot = (obj) => zlib.gzipSync(JSON.stringify(obj), { level: 9 });
+// The gzip header's OS byte (9) is set by the platform: 255 ('unknown') gives the same bytes on a Mac and on Linux.
+export function encodeSnapshot(obj) {
+  const gz = zlib.gzipSync(JSON.stringify(obj), { level: 9 });
+  gz[9] = 255;
+  return gz;
+}
 
 // build(maxPoints) at 300 SOL points a pool, then fewer until the gzipped snapshot is under maxBytes.
 // Returns the first that fits, or the smallest if none does.
@@ -262,19 +274,45 @@ export function loadSnapshot(file) {
   const buf = fs.readFileSync(file);
   const text = (buf[0] === 0x1f && buf[1] === 0x8b ? zlib.gunzipSync(buf) : buf).toString('utf8');
   const snap = JSON.parse(text);
-  if (snap?.meta?.version !== SNAPSHOT_VERSION) throw new Error(`replay: unknown snapshot version ${snap?.meta?.version}`);
+  const v = snap?.meta?.version;
+  if (v !== SNAPSHOT_VERSION) throw new Error(`replay: unknown snapshot version ${JSON.stringify(v)} (this server reads version ${SNAPSHOT_VERSION})`);
+  if (!Number.isFinite(snap.meta.to)) throw new Error('replay: the snapshot has no end time (meta.to)');
   if (!Array.isArray(snap.pools)) throw new Error('replay: snapshot has no pools');
+  const bad = snap.pools.findIndex((p) => !isObject(p) || !ADDRESS.test(p.pool));
+  if (bad !== -1) throw new Error(`replay: pool ${bad} is not a pool record`);
+  if (snap.creators !== undefined && !isObject(snap.creators)) throw new Error('replay: creators is not an object of wallets');
   return snap;
 }
 
-// Read-only store over a snapshot, with the same reads as Store.
+// Read-only store over a snapshot, with the same reads as Store. Records left as v1 are migrated as
+// Store migrates them on load, so replay counts what live counts.
 export class ReplayStore {
   constructor(snapshot) {
     this.meta = snapshot.meta;
-    this.creators = snapshot.creators || {};
+    this.creators = isObject(snapshot.creators) ? snapshot.creators : {};
     this.events = snapshot.events || [];
     this.newpools = snapshot.newpools || { days: [] };
-    this.pools = new Map(snapshot.pools.map((p) => [p.pool, p]));
+    this.state = snapshot.state || { watchSince: null, gaps: [] };
+    const raw = snapshot.pools;
+    const ctx = { firstScanAt: firstScanAt(raw) };
+    this.unmigrated = [];
+    this.pools = new Map(raw.map((p) => [p.pool, p.ruleVersion === undefined ? this.migrate(p, ctx) : p]));
+  }
+
+  // A record migrateV1 cannot read stays as recorded, and /healthz lists it.
+  migrate(p, ctx) {
+    try {
+      return migrateV1(p, ctx);
+    } catch {
+      this.unmigrated.push(p.pool);
+      return p;
+    }
+  }
+
+  // A creator's counts as recorded, without a call: {made, withdrawn, open, readAt} or null.
+  creator(wallet) {
+    const e = Object.hasOwn(this.creators, wallet) ? this.creators[wallet] : null;
+    return e ? { made: e.made, withdrawn: e.withdrawn, open: e.open, readAt: e.readAt } : null;
   }
 
   has(pool) { return this.pools.has(pool); }
@@ -284,34 +322,4 @@ export class ReplayStore {
   save() {
     throw new Error('replay: the store is read-only');
   }
-}
-
-// Make every outbound call fail: fetch, WebSocket, http(s) request and get, net and tls connect, and the
-// socket connect under them all, which also stops a connect function kept from before this call.
-// Returns a function that puts the originals back.
-export function blockNetwork() {
-  const fail = () => {
-    throw new Error('replay: no network');
-  };
-  const saved = [];
-  const swap = (obj, key, fn) => {
-    if (typeof obj[key] !== 'function') return;
-    saved.push([obj, key, obj[key]]);
-    obj[key] = fn;
-  };
-  swap(globalThis, 'fetch', async () => fail());
-  swap(globalThis, 'WebSocket', function WebSocket() { fail(); });
-  for (const mod of [http, https]) {
-    swap(mod, 'request', fail);
-    swap(mod, 'get', fail);
-  }
-  swap(net, 'connect', fail);
-  swap(net, 'createConnection', fail);
-  swap(tls, 'connect', fail);
-  swap(net.Socket.prototype, 'connect', fail);
-  syncBuiltinESMExports();
-  return function restore() {
-    for (const [obj, key, fn] of saved) obj[key] = fn;
-    syncBuiltinESMExports();
-  };
 }

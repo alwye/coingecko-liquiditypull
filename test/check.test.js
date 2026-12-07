@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Checker, statusOf, kindOf, pickPool, flagRule, LINES, STATUS_TEXT } from '../src/check.js';
-import { poolRow } from '../src/signals.js';
+import { Checker, statusOf, kindOf, pickPool, flagRule, percent, perWallet, pullFrom, under, sol, sentence, LINES, STATUS_TEXT, OTHER_HOLDERS } from '../src/check.js';
+import { poolRow, walletPattern } from '../src/signals.js';
+import { b58encode } from '../src/solana.js';
+import { kaplanMeier, rowsFor } from '../src/record.js';
+import { migrateV1, firstScanAt } from '../src/migrate.js';
 
 // Replies saved on 6 Dec 2026; each entry's _source says where it came from. Two are built
 // from a real reply with one field changed, and say so: Jesus_lp_vault_low and BG_creator_lp_part.
@@ -12,6 +15,13 @@ const CG = load('cg.json').replies;
 const RECORD = load('record.json').pools;
 const STATS = load('stats.json').summary;
 const CREATORS = new Map(load('creators.json').wallets.map((w) => [w.wallet, w.history]));
+// Kaplan-Meier over the 94 pools of the 11:46 UTC copy of the record (test/fixtures/record): km_check.py
+// printed 'next30 t30:39%/34' for it.
+const COPY_1146 = JSON.parse(fs.readFileSync(new URL('./fixtures/record/copy-1146.json', import.meta.url), 'utf8'));
+const KM_1146 = (() => {
+  const ctx = { firstScanAt: firstScanAt(COPY_1146.pools) };
+  return kaplanMeier(rowsFor(COPY_1146.pools.map((p) => migrateV1(p, ctx)), Date.parse(COPY_1146.now)));
+})();
 
 const T = (iso) => Date.parse(iso);
 const MINT_BG = '41vBvTXYj6k4nUEZNWv6KEQiDo1J6GjJ2D6Yq3BiVYVR';
@@ -32,6 +42,10 @@ const FRESH = RPC.find((r) => r.name === 'fresh_wallet_info').params[0];
 const PUMP_AMM = 'pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA';
 const POOL_ORION = 'GjJRge1YKpkghn7ok8VyPnH4GEJ6wqkCmMthK1V72NZT';
 const WSOL = 'So11111111111111111111111111111111111111112';
+const CREATOR_FLY = '6aMnSkHLSZoSY3XbFaPJDro9NjeZTo1mTHLuLK8s5cAi';
+const CREATOR_VAULT = '8m2qGsXqUE9QC6MqfXUGjA4GASTqniWyKHTBR9SzjNit';
+const SIG_FLY = '3mZZ1bniPX9bmJEMzUah8bC31wnZuHRYeDJ5cy35nRX3HocVG8WKPnbQoLSHUeSYBNTZpxLKuQpbngUv3hxZGGUF';
+const PULL_READ = (name) => [`${name}_lp_sigs`, `${name}_tx1`, `${name}_tx2`];
 
 // Every answer, for the wording test at the end.
 const seen = [];
@@ -104,7 +118,7 @@ test('one_wallet: a mint outside the record costs 1 credit and is read on Solana
   ]);
   assert.deepEqual(r.facts.map((f) => f.source), ['Solana', 'Solana', 'Solana', 'Coingecko API', 'Coingecko API', 'Coingecko API', 'Solana', 'Record']);
   assert.ok(r.facts.every((f) => Number.isFinite(f.at)));
-  assert.deepEqual(r.box, { kind: 'flagged', lines: [RECORD_LINE, LINES.ifYouHold] });
+  assert.deepEqual(r.box, { kind: 'flagged', lines: [RECORD_LINE, LINES.study] });
   assert.deepEqual(calls.rpc.map((c) => [c.method, c.params[0], c.params.at(-1).encoding, c.lane]), [
     ['getAccountInfo', MINT_BG, 'jsonParsed', 'check'],
     ['getAccountInfo', POOL_BG, 'base64', 'check'],
@@ -117,7 +131,7 @@ test('one_wallet: a mint outside the record costs 1 credit and is read on Solana
 });
 
 test('one_wallet: a pool or mint in the record costs 0 credits and uses the stored API values', async () => {
-  const { checker, calls } = setup({ rpc: ['BG_lp_vault', 'BG_creator_lp'], pools: record(POOL_BG), now: T('2026-12-06T14:31:08Z') });
+  const { checker, calls } = setup({ rpc: ['BG_lp_vault', 'BG_creator_lp'], pools: record(POOL_BG), now: T('2026-12-06T14:31:08Z'), recordKm: () => KM_1146 });
   const r = keep(await checker.check(POOL_BG, 'a'));
   assert.equal(r.kind, 'pool');
   assert.equal(r.status, 'one_wallet');
@@ -126,9 +140,10 @@ test('one_wallet: a pool or mint in the record costs 0 credits and uses the stor
   assert.deepEqual(r.inRecord, { flaggedAt: T('2026-12-06T13:59:04.953Z'), status: 'trading', pull: null, counted: true });
   assert.ok(texts(r).includes('In this record: 1 flagged pool from this wallet, 0 pulled.'));
   assert.ok(texts(r).includes('Flagged 13:59 UTC, 32 minutes ago: traded 5.4 times its liquidity in 8 minutes; 414 wallets bought, 14 sold.'));
+  // 32 min after its flag: the rate at its own minutes, not at the 30-minute row.
   assert.deepEqual(r.box, {
     kind: 'flagged',
-    lines: [RECORD_LINE, 'Of those still trading 30 min after the flag, 36% were pulled in the next 30 min (47 at risk). An average, not a forecast.', LINES.ifYouHold],
+    lines: [RECORD_LINE, 'Of those still trading 32 min after the flag, 35% were pulled in the next 30 min (32 at risk). An average, not a forecast.', LINES.study],
   });
   const m = keep(await checker.check(MINT_BG, 'a'));
   assert.equal(m.kind, 'mint');
@@ -154,12 +169,14 @@ test('creator_part: the creator holds under 90% (built: its LP balance cut to 40
   ]);
 });
 
-test('pulled: a pool outside the record, its creator made only this pool', async () => {
-  const { checker, calls } = setup({ rpc: ['FLY_pool_info', 'FLY_lp_vault'], cg: ['FLY_pool_multi'], now: T('2026-12-06T14:31:55Z') });
+test('pulled: a pool outside the record, its creator made only this pool, with the pull read on Solana', async () => {
+  const { checker, calls } = setup({ rpc: ['FLY_pool_info', 'FLY_lp_vault', ...PULL_READ('FLY')], cg: ['FLY_pool_multi'], now: T('2026-12-06T14:31:55Z') });
   const r = keep(await checker.check(POOL_FLY, 'a'));
   assert.equal(r.status, 'pulled');
   assert.equal(r.statusText, 'Pulled');
-  assert.equal(r.sentence, 'The liquidity was withdrawn: no LP tokens are left and the pool holds less than 0.01 SOL.');
+  assert.equal(r.sentence, 'Pulled at 14:06:57 UTC by the wallet that made the pool: 852 SOL out in one transaction.');
+  assert.deepEqual(r.pull, { at: T('2026-12-06T14:06:57Z'), sig: SIG_FLY, signers: [CREATOR_FLY], byCreator: true, solOut: 851.95046365, shape: 'withdraw', source: 'Solana' });
+  assert.ok(texts(r).includes('Pull transaction 3mZZ…GGUF, signed by 6aMn…5cAi.'));
   assert.equal(r.pool.lpSupply, 0);
   assert.equal(r.flagRule.met, false);
   assert.equal(r.flagRule.text, 'Flag rule now: not met. Liquidity $0 is under $20k.');
@@ -167,8 +184,28 @@ test('pulled: a pool outside the record, its creator made only this pool', async
   assert.ok(texts(r).includes('This wallet made 1 PumpSwap pool. 1 is withdrawn.'));
   // The one withdrawn pool is this one, so there is no repeat-creator line.
   assert.deepEqual(r.box, { kind: 'none', lines: [LINES.noBaseRate] });
-  // lp_supply of 100 in the pool account: no LP holder read.
-  assert.deepEqual(calls.rpc.map((c) => c.method), ['getAccountInfo', 'getMultipleAccounts']);
+  // lp_supply of 100 in the pool account: no LP holder read. The LP mint has 2 transactions, both read: the
+  // one before the pull is the creation add, so the pull took the LP in one transaction.
+  assert.deepEqual(calls.rpc.map((c) => c.method), ['getAccountInfo', 'getMultipleAccounts', 'getSignaturesForAddress', 'getTransaction', 'getTransaction']);
+  assert.deepEqual(calls.rpc[2].params[1], { limit: 20, commitment: 'confirmed' });
+  assert.deepEqual(calls.rpc[3].params[1], { encoding: 'jsonParsed', maxSupportedTransactionVersion: 1, commitment: 'confirmed' });
+  assert.ok(calls.rpc.every((c) => c.lane === 'check'));
+});
+
+test('pulled: the pull read fails or finds no remove, and the answer says so', async () => {
+  const down = keep(await setup({ rpc: ['FLY_pool_info', 'FLY_lp_vault', 'FLY_lp_sigs'], cg: ['FLY_pool_multi'], now: T('2026-12-06T14:31:55Z') }).checker.check(POOL_FLY, 'a'));
+  assert.equal(down.status, 'pulled');
+  assert.equal(down.sentence, 'The liquidity was withdrawn: no LP tokens are left and the pool holds under 0.01 SOL.');
+  assert.equal(down.pull, null);
+  assert.ok(texts(down).includes('Pull transaction: not available.'));
+  // Only the pool's creation among the transactions read (the pull left out of the signatures).
+  const sigs = structuredClone(RPC.find((x) => x.name === 'FLY_lp_sigs'));
+  sigs.name = 'FLY_lp_sigs_creation_only';
+  sigs.result = sigs.result.slice(1);
+  RPC.push(sigs);
+  const none = keep(await setup({ rpc: ['FLY_pool_info', 'FLY_lp_vault', 'FLY_lp_sigs_creation_only', 'FLY_tx2'], cg: ['FLY_pool_multi'], now: T('2026-12-06T14:31:55Z') }).checker.check(POOL_FLY, 'a'));
+  assert.equal(none.pull, null);
+  assert.ok(texts(none).includes("No remove in the LP mint's 3 latest transactions."));
 });
 
 test('pulled: a pool outside the record whose creator withdrew pools before', async () => {
@@ -193,21 +230,60 @@ test('pulled: a pool in the record, with the signer read on Solana', async () =>
   assert.deepEqual(calls.rpc.map((c) => c.method), ['getMultipleAccounts']);
 });
 
-test('pulled: a v1 pull in the record says its signer is not read yet', async () => {
+test('pulled: a v1 pull in the record, not read on Solana, gives its time as the API\'s and claims no signer', async () => {
   const { checker } = setup({ rpc: ['G20_lp_vault'], pools: RECORD, now: T('2026-12-06T14:33:11Z') });
   const r = keep(await checker.check(POOL_G20, 'a'));
   assert.equal(r.status, 'pulled');
-  assert.equal(r.sentence, 'Pulled at 14:09:36 UTC: 11 min after the flag. Signer not read yet.');
+  assert.equal(r.sentence, "The liquidity was withdrawn: no LP tokens are left. The API's liquidity events show the remove at 14:09:36 UTC, 11 min after the flag (found by v1, not read on Solana).");
+  assert.deepEqual([r.pull.byCreator, r.pull.source], [null, 'Coingecko API']);
   assert.ok(texts(r).includes('In this record: 8 flagged pools from this wallet, 8 pulled.'));
 });
 
-test('pulled: Solana shows the pull before the record does', async () => {
-  const { checker } = setup({ rpc: ['VAULT_lp_vault', 'VAULT_creator_lp'], pools: RECORD, now: T('2026-12-06T14:32:47Z') });
+test('pulled: Solana shows the pull before the record does, and the check reads it', async () => {
+  const { checker, calls } = setup({ rpc: ['VAULT_lp_vault', 'VAULT_creator_lp', ...PULL_READ('VAULT')], pools: RECORD, now: T('2026-12-06T14:32:47Z') });
   const r = keep(await checker.check(POOL_VAULT, 'a'));
   assert.equal(r.inRecord.status, 'trading');
   assert.equal(r.status, 'pulled');
-  assert.equal(r.sentence, 'The liquidity was withdrawn: no LP tokens are left and the pool holds less than 0.01 SOL.');
+  assert.equal(r.sentence, `Pulled at 14:22:43 UTC by the wallet that made the pool: ${r.pull.solOut.toFixed(1).replace(/\.0$/, '')} SOL out in one transaction, 64 min after the flag.`);
+  assert.deepEqual([r.pull.signers, r.pull.byCreator, r.pull.source], [[CREATOR_VAULT], true, 'Solana']);
   assert.deepEqual(r.box, { kind: 'flagged', lines: [RECORD_LINE] });
+  assert.deepEqual(calls.rpc.map((c) => c.method), ['getMultipleAccounts', 'getTokenAccountsByOwner', 'getSignaturesForAddress', 'getTransaction', 'getTransaction']);
+});
+
+test('pulled: a v1 pull in the record gets its signer read on Solana, with the record\'s time as the fallback', async () => {
+  const { checker, calls } = setup({ rpc: ['G20_lp_vault', ...PULL_READ('G20')], pools: RECORD, now: T('2026-12-06T14:33:11Z') });
+  const r = keep(await checker.check(POOL_G20, 'a'));
+  assert.equal(r.sentence, 'Pulled at 14:09:36 UTC by the wallet that made the pool: 269.4 SOL out in one transaction, 11 min after the flag.');
+  assert.deepEqual([r.pull.at, r.pull.byCreator, r.pull.source], [T('2026-12-06T14:09:36Z'), true, 'Solana']);
+  assert.equal(r.inRecord.pull.source, 'v1');
+  assert.deepEqual(calls.rpc.map((c) => c.method), ['getMultipleAccounts', 'getSignaturesForAddress', 'getTransaction', 'getTransaction']);
+});
+
+test('pulled: a record pool already withdrawn when flagged gets its pull read, removes before the flag included (FLY)', async () => {
+  // FLY as the record keeps a pool seen empty at its flag (14:31), with v1's pull time and no signer.
+  const fly = {
+    pool: POOL_FLY, symbol: 'FLY', baseMint: null, flaggedAt: T('2026-12-06T14:31:00Z'), status: 'pulled', walletMade: true, lpBurned: false, coldStart: false, seenEmpty: true,
+    reasons: ['test'], chain: { creator: CREATOR_FLY, canonical: false, lpMint: RPC.find((x) => x.name === 'FLY_lp_sigs').params[0], solVault: '2T1N3EWhmsuHpDCMozhB1VdKbJFmfgdU8xfvja7wGUkc' },
+    pull: { at: T('2026-12-06T14:06:57Z'), seenAt: null, sig: SIG_FLY, signers: null, feePayer: null, byCreator: null, solOut: null, shape: null, followUps: [], source: 'v1' },
+    liq: [], emptiedAt: null, stoppedAt: null,
+  };
+  const { checker } = setup({ rpc: ['FLY_lp_vault', ...PULL_READ('FLY')], pools: [...RECORD, fly], now: T('2026-12-06T14:31:55Z') });
+  const r = keep(await checker.check(POOL_FLY, 'a'));
+  assert.equal(r.sentence, 'Pulled at 14:06:57 UTC by the wallet that made the pool: 852 SOL out in one transaction, 24 min before the flag.');
+  assert.deepEqual([r.pull.sig, r.pull.byCreator, r.pull.source], [SIG_FLY, true, 'Solana']);
+});
+
+test('the check\'s pull read follows the record\'s rule: Quantum AI\'s pull is the 90% withdraw + sell, not the follow-up after it', () => {
+  // The LP mint's 3 transactions, newest first, as the check reads them; the LP supply is 0 now.
+  const QA = JSON.parse(fs.readFileSync(new URL('./fixtures/chain/quantum-ai.json', import.meta.url), 'utf8'));
+  const newestFirst = QA.signatures.map((s) => QA.txs.find((t) => t.transaction.signatures[0] === s.signature));
+  const pull = pullFrom(newestFirst, QA.pool, 0);
+  assert.deepEqual([pull.sig.slice(0, 8), pull.at, pull.shape, pull.solOut.toFixed(2)], ['4nypN5gP', T('2026-12-06T08:30:34Z'), 'withdraw + sell', '233.27']);
+  assert.deepEqual(pull.followUps.map((f) => f.sig.slice(0, 8)), ['3xVn93dw']);
+  // With only the two newest read, the pull is still found; a plain withdraw would have no shape then.
+  assert.equal(pullFrom(newestFirst.slice(0, 2), QA.pool, 0).sig.slice(0, 8), '4nypN5gP');
+  // Anchored on the flag at 07:36:32: the same pull.
+  assert.equal(pullFrom(newestFirst, QA.pool, 0, { flaggedAt: QA.pool.flaggedAt }).sig.slice(0, 8), '4nypN5gP');
 });
 
 test('lp_burned: a pump.fun token picks its PumpSwap pool, not the curve or Meteora', async () => {
@@ -228,21 +304,32 @@ test('lp_burned: a pump.fun token picks its PumpSwap pool, not the curve or Mete
   assert.deepEqual(calls.history, []);
 });
 
-test('lp_burned and emptied: a pump.fun pool in the record, at 1.21 SOL and (built) at 0.21 SOL', async () => {
-  const burned = keep(await setup({ rpc: ['Jesus_lp_vault'], pools: RECORD, now: T('2026-12-06T14:28:00Z') }).checker.check(POOL_JESUS, 'a'));
-  assert.equal(burned.status, 'lp_burned');
-  assert.deepEqual(burned.inRecord, { flaggedAt: T('2026-12-06T06:05:54.867Z'), status: 'emptied', pull: null, counted: false });
-  assert.ok(texts(burned).includes('Listed in the record, not counted: a pump.fun pool with burned LP tokens.'));
+test('emptied: a pump.fun pool the record has as emptied, at 1.21 SOL (under 5% of its 174 SOL peak) and (built) at 0.21 SOL', async () => {
+  // The record's rule: under 5% of the peak since the flag is empty. The check says what the record says.
+  const low = keep(await setup({ rpc: ['Jesus_lp_vault'], pools: RECORD, now: T('2026-12-06T14:28:00Z') }).checker.check(POOL_JESUS, 'a'));
+  assert.equal(low.status, 'emptied');
+  assert.equal(low.statusText, 'Emptied');
+  assert.match(low.sentence, /^The LP tokens are burned and only 1\.2\d SOL is left in the pool: trading took its SOL out\.$/);
+  assert.deepEqual(low.inRecord, { flaggedAt: T('2026-12-06T06:05:54.867Z'), status: 'emptied', pull: null, counted: false });
+  assert.ok(texts(low).includes('Listed in the record, not counted: a pump.fun pool with burned LP tokens.'));
   // Flagged on trades per wallet, which the stored API values cannot show again: the liquidity floor alone decides.
-  assert.equal(burned.flagRule.met, false);
-  assert.equal(burned.flagRule.text, 'Flag rule now: not met (Coingecko API values read 06:10 UTC). Liquidity $1.3k is under $20k; wallet pattern not known: 391 wallets bought and 1,351 sold, and the record keeps no trade counts.');
-  assert.deepEqual(burned.box, { kind: 'none', lines: [LINES.noBaseRate] });
+  assert.equal(low.flagRule.met, false);
+  assert.equal(low.flagRule.text, 'Flag rule now: not met (Coingecko API values read 06:10 UTC). Liquidity $1.3k is under $20k; wallet pattern not known: 391 wallets bought and 1,351 sold, and the record keeps no trade counts.');
+  assert.deepEqual(low.box, { kind: 'none', lines: [LINES.noBaseRate] });
 
   const emptied = keep(await setup({ rpc: ['Jesus_lp_vault_low'], pools: RECORD, now: T('2026-12-06T14:28:00Z') }).checker.check(POOL_JESUS, 'a'));
   assert.equal(emptied.status, 'emptied');
   assert.equal(emptied.statusText, 'Emptied');
   assert.equal(emptied.sentence, 'The LP tokens are burned and only 0.21 SOL is left in the pool: trading took its SOL out.');
   assert.equal(emptied.pool.sol, 0.209003298);
+
+  // With no peak read and the record still trading, 1.21 SOL is over the 0.5 SOL floor: LP burned.
+  const jesus = structuredClone(RECORD.find((p) => p.pool === POOL_JESUS));
+  Object.assign(jesus, { status: 'trading', emptiedAt: null, chain: { ...jesus.chain, peakSol: null } });
+  const pools = [...RECORD.filter((p) => p.pool !== POOL_JESUS), jesus];
+  const burned = keep(await setup({ rpc: ['Jesus_lp_vault'], pools, now: T('2026-12-06T14:28:00Z') }).checker.check(POOL_JESUS, 'a'));
+  assert.equal(burned.status, 'lp_burned');
+  assert.equal(burned.sentence, 'The LP tokens are burned, so no one can withdraw the liquidity. Trading can still empty the pool.');
 });
 
 test('no_pool: the API has no pools for this token (HTTP 404)', async () => {
@@ -276,10 +363,16 @@ test('wallet: read on Solana, from the record without a chain call, and with no 
   assert.deepEqual(texts(dxx), ['This wallet made 27 PumpSwap pools. 27 are withdrawn.', 'In this record: 8 flagged pools from this wallet, 8 pulled.', LINES.skipList]);
   assert.equal(rec.calls.rpc.length, 0);
 
-  const fresh = keep(await setup({ rpc: ['fresh_wallet_info'], now: T('2026-12-06T14:32:54Z') }).checker.check(FRESH, 'a'));
+  // No account on Solana: no getProgramAccounts for an address that never held anything.
+  const none = setup({ rpc: ['fresh_wallet_info'], now: T('2026-12-06T14:32:54Z') });
+  const fresh = keep(await none.checker.check(FRESH, 'a'));
+  assert.equal(fresh.kind, 'wallet');
   assert.equal(fresh.status, 'wallet');
-  assert.equal(fresh.sentence, 'A wallet. Its PumpSwap pools: not available.');
-  assert.equal(texts(fresh)[0], 'Pools made by this wallet: not available.');
+  assert.equal(fresh.sentence, LINES.noAccount);
+  assert.deepEqual(texts(fresh), ['No account on Solana.']);
+  assert.deepEqual(fresh.wallet, { address: FRESH, made: null, withdrawn: null, open: null, readAt: null, pools: [] });
+  assert.deepEqual(none.calls.history, []);
+  assert.deepEqual(none.calls.rpc.map((c) => c.method), ['getAccountInfo']);
 });
 
 test('not_supported: a token account and a program; bad_address for anything else', async () => {
@@ -329,7 +422,8 @@ test('per-IP limit: the 21st check from one IP within 10 minutes is refused', as
     assert.equal((await checker.check(WALLET_FMY, '203.0.113.7')).status, 'wallet');
     clock.t += 1000;
   }
-  assert.deepEqual(await checker.check(WALLET_FMY, '203.0.113.7'), { error: 'rate_limited', message: LINES.tooMany });
+  // retry-after: the oldest of the 20 checks (20 s ago) leaves the 10-minute window in 580 s.
+  assert.deepEqual(await checker.check(WALLET_FMY, '203.0.113.7'), { error: 'rate_limited', message: LINES.tooMany, retryAfter: 580 });
   assert.equal((await checker.check(WALLET_FMY, '198.51.100.2')).status, 'wallet');
   clock.t = T('2026-12-06T14:42:12Z'); // the first two checks are now older than 10 minutes
   assert.equal((await checker.check(WALLET_FMY, '203.0.113.7')).status, 'wallet');
@@ -338,9 +432,16 @@ test('per-IP limit: the 21st check from one IP within 10 minutes is refused', as
 test('cache: one answer per address for 60 s, shared by checks running at once', async () => {
   const { checker, calls, clock } = setup({ rpc: ['BG_pool_info', 'BG_lp_vault', 'BG_creator_lp'], cg: ['BG_pool_multi'], now: T('2026-12-06T14:31:08Z') });
   const [a, b] = await Promise.all([checker.check(POOL_BG, 'x'), checker.check(POOL_BG, 'y')]);
-  assert.equal(a, b);
+  // The second shares the first one's reads, in its own copy, and costs nothing.
+  assert.equal(a.credits, 1);
+  assert.equal(b.credits, 0);
+  assert.notEqual(a, b);
+  assert.deepEqual({ ...b, credits: 1 }, a);
+  b.facts.push({ text: 'changed by a caller' });
   clock.t += 59_000;
-  assert.equal(await checker.check(POOL_BG, 'x'), a);
+  const hit = await checker.check(POOL_BG, 'x');
+  assert.deepEqual({ ...hit, credits: 1 }, a);
+  assert.equal(hit.credits, 0);
   assert.equal(calls.rpc.length, 3);
   assert.equal(calls.cg.length, 1);
   clock.t += 2_000;
@@ -439,8 +540,38 @@ test('statusOf: each status from the chain values', () => {
     [{ ...W, lpSupply: 26457513110545, sol: 941.088923447, creatorShare: 0.4 }, 'creator_part'],
     [{ ...W, lpSupply: 26457513110545, sol: 941.088923447, creatorShare: null }, null],
     [{ ...W, lpSupply: null, sol: null, creatorShare: null }, null],
+    // A record pool is empty under 5% of its peak since the flag, as the record counts it. GTAVI on 7 Dec:
+    // pump.fun, LP supply 0, 2.37 SOL left of a 184.12 SOL peak.
+    [{ ...P, lpSupply: 0, sol: 2.37, peakSol: 184.12 }, 'emptied'],
+    [{ ...P, lpSupply: 0, sol: 9.3, peakSol: 184.12 }, 'lp_burned'], // over 5% of the peak
+    [{ ...W, lpSupply: 0, sol: 2.5, peakSol: 184.12 }, 'pulled'],
+    [{ ...W, lpSupply: 26457513110545, sol: 30, creatorShare: 1, peakSol: 941.088923447 }, 'emptied'],
+    // SOL not read now (a replay): the record's ended status stands; a read that contradicts it wins.
+    [{ ...P, lpSupply: null, sol: null, recorded: 'emptied' }, 'emptied'],
+    [{ ...P, lpSupply: 0, sol: null, recorded: 'emptied' }, 'emptied'],
+    [{ ...W, lpSupply: null, sol: null, recorded: 'pulled' }, 'pulled'],
+    [{ ...P, lpSupply: 0, sol: 100, peakSol: 174.16, recorded: 'emptied' }, 'lp_burned'],
+    [{ ...P, lpSupply: 0, sol: null, recorded: 'lp_burned' }, 'lp_burned'],
   ];
   for (const [input, want] of rows) assert.equal(statusOf(input), want, JSON.stringify(input));
+});
+
+test('wording: a value just under a floor, SOL amounts, times from the flag and the emptied sentence under 0.01 SOL', () => {
+  // The short forms of $19,962 and $20,000 are both '$20k': the reason gives whole dollars instead.
+  assert.equal(under(19962.41, 20000), '$19,962 is under $20,000');
+  assert.equal(under(19999.99, 20000), '$19,999 is under $20,000');
+  assert.equal(under(1300, 20000), '$1.3k is under $20k');
+  assert.equal(under(149_600, 150_000), '$149,600 is under $150,000');
+  assert.equal(under(0, 20000), '$0 is under $20k');
+  // Rounded at the precision shown: no '1000 SOL' or '10.00 SOL'.
+  assert.deepEqual([999.94, 999.97, 1000, 9.994, 9.996, 0.004, 0].map(sol), ['999.9 SOL', '1,000 SOL', '1,000 SOL', '9.99 SOL', '10 SOL', 'under 0.01 SOL', '0 SOL']);
+  const s = { now: T('2026-12-06T14:28:00Z'), record: null };
+  // A v1 pull 579 min before the flag: in hours from 90 min on, and no signer or SOL claimed.
+  const v1 = { ...s, supply: null, record: { flaggedAt: T('2026-12-06T04:52:31Z') }, pull: { at: T('2026-12-05T19:13:07Z'), source: 'Coingecko API', byCreator: null, solOut: 12 } };
+  assert.equal(sentence('pulled', v1), "The record has this pool as pulled. The API's liquidity events show the remove at 5 Dec 19:13:07 UTC, 9.7 hours before the flag (found by v1, not read on Solana).");
+  assert.equal(sentence('emptied', { ...s, sol: 0.004, canonical: false, supply: 1e12 }), 'Under 0.01 SOL is left in the pool, and its LP tokens were not all withdrawn.');
+  assert.equal(sentence('emptied', { ...s, sol: 0.21, canonical: false, supply: 1e12 }), 'Only 0.21 SOL is left in the pool, and its LP tokens were not all withdrawn.');
+  assert.equal(sentence('emptied', { ...s, sol: 0.004, canonical: true, supply: 0 }), 'The LP tokens are burned and under 0.01 SOL is left in the pool: trading took its SOL out.');
 });
 
 test('kindOf, pickPool and flagRule on saved replies', () => {
@@ -469,6 +600,17 @@ test('kindOf, pickPool and flagRule on saved replies', () => {
   assert.equal(flagRule(null, at, at).text, 'Flag rule now: not available.');
 });
 
+test('trades per wallet: rounded first, then "trade" or "trades" (1.33 on MONERO\'s saved row, 1.54 on G20USA\'s)', () => {
+  const rowOf = (name, prefix) => {
+    const res = CG.find((c) => c.name === name).reply;
+    return poolRow(res.data.find((d) => d.attributes.address.startsWith(prefix)), new Map(res.included.map((i) => [i.id, i.attributes])));
+  };
+  const monero = walletPattern(rowOf('WSOL_token_pools', 'HWwd82pM')).tradesPerWallet;
+  assert.ok(monero > 1.3 && monero < 1.35);
+  assert.equal(perWallet(monero), '1 trade per wallet');
+  assert.equal(perWallet(walletPattern(rowOf('G20_pool_multi', '25ASAveC')).tradesPerWallet), '2 trades per wallet');
+});
+
 test('flag rule: stored values without trade counts give "not known", not "not met", for a pool flagged on trades per wallet', async () => {
   const { checker } = setup({ rpc: ['Orion_lp_vault', 'Orion_creator_lp'], pools: record(POOL_ORION), now: T('2026-12-06T15:06:12Z') });
   const r = keep(await checker.check(POOL_ORION, 'a'));
@@ -487,7 +629,8 @@ test('WSOL: the wrapped SOL mint is not answered with another token\'s pool', as
   const r = keep(await checker.check(WSOL, 'a'));
   assert.equal(r.kind, 'mint');
   assert.equal(r.status, 'no_pool');
-  assert.deepEqual(r.token, { mint: WSOL, symbol: null, name: null });
+  // No pool, but the reply names the token.
+  assert.deepEqual(r.token, { mint: WSOL, symbol: 'SOL', name: 'Wrapped SOL' });
   assert.equal(r.pool, null);
   assert.equal(r.credits, 1);
   assert.deepEqual(calls.rpc.map((c) => c.method), ['getAccountInfo']);
@@ -496,7 +639,7 @@ test('WSOL: the wrapped SOL mint is not answered with another token\'s pool', as
 test('per-IP limit: one IPv6 /64 is one client, and IPv4-mapped IPv6 is its IPv4 address', async () => {
   const { checker } = setup({ rpc: ['FmY_wallet_info'], now: T('2026-12-06T14:32:11Z') });
   for (let i = 1; i <= 20; i++) assert.equal((await checker.check(WALLET_FMY, `2001:db8:1:2::${i.toString(16)}`)).status, 'wallet');
-  assert.deepEqual(await checker.check(WALLET_FMY, '2001:0db8:0001:0002:ffff:ffff:ffff:fffe'), { error: 'rate_limited', message: LINES.tooMany });
+  assert.deepEqual(await checker.check(WALLET_FMY, '2001:0db8:0001:0002:ffff:ffff:ffff:fffe'), { error: 'rate_limited', message: LINES.tooMany, retryAfter: 600 });
   assert.equal((await checker.check(WALLET_FMY, '2001:db8:1:3::1')).status, 'wallet');
   for (let i = 0; i < 20; i++) assert.equal((await checker.check(WALLET_FMY, '203.0.113.7')).status, 'wallet');
   assert.equal((await checker.check(WALLET_FMY, '::ffff:203.0.113.7')).error, 'rate_limited');
@@ -569,7 +712,98 @@ test('cache: two addresses checked at once keep their own answers', async () => 
   const [bg, fly] = await Promise.all([checker.check(POOL_BG, 'x'), checker.check(POOL_FLY, 'x')]);
   assert.deepEqual([bg.address, bg.pool.address, bg.status], [POOL_BG, POOL_BG, 'one_wallet']);
   assert.deepEqual([fly.address, fly.pool.address, fly.status], [POOL_FLY, POOL_FLY, 'pulled']);
-  assert.equal(await checker.check(` ${POOL_FLY}\n`, 'x'), fly);
+  assert.deepEqual({ ...(await checker.check(` ${POOL_FLY}\n`, 'x')), credits: fly.credits }, fly);
+});
+
+test('next 30 min: the rate at the pool\'s own minutes on the record\'s Kaplan-Meier, blank under 10 at risk', async () => {
+  const at30 = T('2026-12-06T13:59:04.953Z') + 30 * 60_000; // Bill Gates, 30 min after its flag
+  const r = keep(await setup({ rpc: ['BG_lp_vault', 'BG_creator_lp'], pools: record(POOL_BG), now: at30, recordKm: () => KM_1146 }).checker.check(POOL_BG, 'a'));
+  // km_check.py on the same copy printed 't30:39%/34'.
+  assert.equal(r.box.lines[1], 'Of those still trading 30 min after the flag, 39% were pulled in the next 30 min (34 at risk). An average, not a forecast.');
+  // Without recordKm the checker builds it from its store: one pool here, so no rate.
+  const own = keep(await setup({ rpc: ['BG_lp_vault', 'BG_creator_lp'], pools: record(POOL_BG), now: at30 }).checker.check(POOL_BG, 'a'));
+  assert.equal(own.box.lines[1], 'Fewer than 10 recorded pools were still trading 30 min after the flag, so no rate is shown.');
+});
+
+test('busy: 4 checks run and 16 wait; the next one is refused and does not count against its IP', async () => {
+  let open;
+  const gate = new Promise((r) => { open = r; });
+  const { checker } = setup({ now: T('2026-12-06T14:32:11Z') });
+  let started = 0;
+  checker.rpc = async () => {
+    started++;
+    await gate;
+    return { context: { slot: 1 }, value: null };
+  };
+  const key = (i) => b58encode(Buffer.alloc(32, i + 1));
+  const running = Array.from({ length: 20 }, (_, i) => checker.check(key(i), `198.51.100.${i}`));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(started, 4);
+  assert.deepEqual(await checker.check(key(20), '203.0.113.9'), { error: 'busy', message: LINES.busy });
+  assert.deepEqual(checker.hits.get('203.0.113.9'), []);
+  // A cached address needs no slot.
+  assert.equal((await Promise.race([checker.check(key(0), '203.0.113.10'), new Promise((r) => setTimeout(r, 50, 'waited'))])), 'waited');
+  open();
+  const done = await Promise.all(running);
+  assert.ok(done.every((r) => r.status === 'wallet' && r.sentence === LINES.noAccount));
+  assert.equal(started, 20);
+  assert.equal(checker.running, 0);
+  assert.equal((await checker.check(key(20), '203.0.113.9')).status, 'wallet');
+});
+
+test('creator history: on the check lane with no retries, at most historyMs, then left to the background queue', async () => {
+  const { checker } = setup({ rpc: ['FmY_wallet_info'], now: T('2026-12-06T14:32:11Z'), historyMs: 30 });
+  const asked = [];
+  const queued = [];
+  checker.creatorHistory = (w, o) => (asked.push([w, o]), new Promise(() => {}));
+  checker.enqueueCreator = (w) => queued.push(w);
+  const r = keep(await checker.check(WALLET_FMY, 'a'));
+  assert.equal(r.status, 'wallet');
+  assert.equal(r.sentence, 'A wallet. Its PumpSwap pools: not available.');
+  assert.deepEqual(asked, [[WALLET_FMY, { lane: 'check', retries: 0 }]]);
+  assert.deepEqual(queued, [WALLET_FMY]);
+});
+
+test('creator_part at 0%: the label says the LP is held by other wallets (built: the creator LP balance set to 0)', async () => {
+  const entry = structuredClone(RPC.find((x) => x.name === 'BG_creator_lp'));
+  entry.name = 'BG_creator_lp_none';
+  for (const a of entry.result.value) a.account.data.parsed.info.tokenAmount.amount = '0';
+  RPC.push(entry);
+  const { checker } = setup({ rpc: ['BG_pool_info', 'BG_lp_vault', 'BG_creator_lp_none'], cg: ['BG_pool_multi'], now: T('2026-12-06T14:31:08Z') });
+  const r = keep(await checker.check(POOL_BG, 'a'));
+  assert.equal(r.status, 'creator_part');
+  assert.equal(r.statusText, OTHER_HOLDERS);
+  assert.equal(r.sentence, 'The wallet that made this pool holds none of its LP tokens. Other holders not read.');
+  assert.equal(r.pool.creatorLpShare, 0);
+});
+
+test('credits: the count lives in the ledger it is given, and a call stopped by the daily cap costs none', async () => {
+  const saved = { day: '2026-12-06', credits: 499 };
+  const ledger = { get: () => ({ ...saved }), set: (x) => Object.assign(saved, x) };
+  const { checker } = setup({ rpc: ['BG_pool_info', 'BG_lp_vault', 'BG_creator_lp', 'FLY_pool_info', 'FLY_lp_vault'], cg: ['BG_pool_multi'], now: T('2026-12-06T14:31:08Z'), ledger });
+  assert.equal(keep(await checker.check(POOL_BG, 'a')).credits, 1);
+  assert.deepEqual(saved, { day: '2026-12-06', credits: 500 });
+  assert.deepEqual(checker.creditsToday(), { day: '2026-12-06', credits: 500, cap: 500 });
+  saved.credits = 10;
+  checker.cg = { pools: async () => { throw Object.assign(new Error('daily Coingecko call budget used up'), { name: 'BudgetError' }); } };
+  const fly = keep(await checker.check(POOL_FLY, 'a'));
+  assert.equal(fly.credits, 0);
+  assert.deepEqual(fly.notes, [LINES.budget]);
+  assert.equal(saved.credits, 10);
+});
+
+test('record values without a read time give no fact (built: solAt removed, Solana down)', async () => {
+  const bg = structuredClone(record(POOL_BG)[0]);
+  bg.chain.lpSupplyNow = 26457513110545;
+  bg.chain.solNow = 941.088923447;
+  delete bg.chain.solAt;
+  const r = keep(await setup({ pools: [bg], now: T('2026-12-06T14:31:08Z') }).checker.check(POOL_BG, 'a'));
+  assert.ok(texts(r).includes('LP tokens: not available.'));
+  assert.ok(r.facts.every((f) => Number.isFinite(f.at)));
+});
+
+test('percent: rounded, never shown as 100% or 0% unless it is', () => {
+  assert.deepEqual([0.29, 0.57, 0.4, 0.985, 0.995, 0.9999, 1, 0.004, 0].map(percent), ['29%', '57%', '40%', '99%', '99.5%', '99.9%', '100%', 'under 1%', '0%']);
 });
 
 test('wording: no answer says safe, buy, sell, avoid, scam, rug or profit', () => {
