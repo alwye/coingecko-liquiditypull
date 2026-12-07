@@ -153,12 +153,14 @@ test('csv: one row per pool, UTC times, quoted fields', () => {
   ];
   const lines = csv(pools).split('\n');
   assert.equal(lines.at(-1), '');
+  // The attribution is on every row, so a saved file keeps it.
+  const by = 'Data by Coingecko API (https://www.coingecko.com/en/api); pulls read on Solana';
   assert.deepEqual(lines.slice(0, -1), [
-    'pool,mint,symbol,creator,flaggedAt,counted,notCountedReason,status,pulledAt,minutesToPull,signedByCreator,solOut,shape',
-    'A,Amint,A,W1,2026-12-06T10:20:00.000Z,true,,pulled,2026-12-06T10:23:00.000Z,3,true,12.5,withdraw + sell',
-    'B,Bmint,"A,""B""",W1,2026-12-06T10:20:00.000Z,true,,pulled,2026-12-06T10:30:00.000Z,10,,,',
-    'X1,X1mint,X1,W1,2026-12-06T11:30:00.000Z,false,seenEmpty,pulled,2026-12-06T11:25:00.000Z,-5,,,',
-    'Z,Zmint,"\'=HYPERLINK(""x"")",W1,2026-12-06T11:55:00.000Z,true,,trading,,,,,',
+    'pool,mint,symbol,creator,flaggedAt,counted,notCountedReason,status,pulledAt,minutesToPull,signedByCreator,solOut,shape,attribution',
+    `A,Amint,A,W1,2026-12-06T10:20:00.000Z,true,,pulled,2026-12-06T10:23:00.000Z,3,true,12.5,withdraw + sell,${by}`,
+    `B,Bmint,"A,""B""",W1,2026-12-06T10:20:00.000Z,true,,pulled,2026-12-06T10:30:00.000Z,10,,,,${by}`,
+    `X1,X1mint,X1,W1,2026-12-06T11:30:00.000Z,false,seenEmpty,pulled,2026-12-06T11:25:00.000Z,-5,,,,${by}`,
+    `Z,Zmint,"'=HYPERLINK(""x"")",W1,2026-12-06T11:55:00.000Z,true,,trading,,,,,,${by}`,
   ]);
 });
 

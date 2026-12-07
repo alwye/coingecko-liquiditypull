@@ -6,7 +6,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHandler, clientIp, eventLog, SECURITY } from '../src/routes.js';
 import { LINES } from '../src/check.js';
@@ -220,8 +220,9 @@ test('replay: 404 with the attribution for a pool outside the record and for pat
   }
 });
 
-test('replay: the check answers recorded addresses only, says 400 for a bad one and 429 past the per-IP limit', async () => {
-  // One check already counted in this window (the G20 pool above). CHECKS_PER_IP is 4.
+test('replay: the check answers recorded addresses only, says 400 for a bad one, and has no per-IP limit', async () => {
+  // One check came before this test (the G20 pool above). CHECKS_PER_IP is 4, but it is a live limit: a
+  // replay check reads nothing outside the process.
   const wallet = json(await get(`/api/check?address=${DXX}`));
   assert.equal(wallet.status, 'wallet');
   assert.equal(wallet.credits, 0);
@@ -234,12 +235,34 @@ test('replay: the check answers recorded addresses only, says 400 for a bad one 
     assert.equal(r.status, 400);
     assert.deepEqual(json(r), { attribution: ATTRIBUTION, mode: 'replay', replay: { from: META.from, to: META.to }, error: LINES.badAddress });
   }
-  const limited = await get(`/api/check?address=${KUMA}`);
-  assert.equal(limited.status, 429);
-  assert.equal(json(limited).error, LINES.tooMany);
-  // retry-after: when the first of the 4 checks leaves the 10-minute window, a few seconds from 600.
-  const wait = Number(limited.headers['retry-after']);
-  assert.ok(Number.isInteger(wait) && wait > 500 && wait <= 600, limited.headers['retry-after']);
+  // Checks 5 to 10 from this address within the minute: all answered.
+  for (let i = 0; i < 6; i++) {
+    const r = await get(`/api/check?address=${i % 2 ? KUMA : DXX}`);
+    assert.equal(r.status, 200, `check ${i + 5}`);
+    assert.equal(r.headers['retry-after'], undefined);
+    const body = json(r);
+    assert.equal(body.error, undefined);
+    assert.equal(body.status, i % 2 ? 'pulled' : 'wallet');
+  }
+});
+
+test('live: without a key the server stops with one log line, no stack trace, and no outbound call', () => {
+  const target = `http://127.0.0.1:${sink.port}`;
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tollbooth-nokey-'));
+  try {
+    // No COINGECKO_API_KEY, and an env file that does not exist, so nothing can supply one.
+    const r = spawnSync(process.execPath, ['src/server.js'], {
+      cwd: APP, encoding: 'utf8', timeout: 10_000,
+      env: { PORT: '0', HOST: '127.0.0.1', ENV_FILE: path.join(dataDir, 'no.env'), DATA_DIR: dataDir, SOLANA_RPC_URL: target, COINGECKO_API_BASE: `${target}/api/v3` },
+    });
+    assert.equal(r.status, 1, r.stderr);
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, /^\S+Z error COINGECKO_API_KEY is not set\. Copy \.env\.example to \.env and add your key\.\n$/);
+    assert.deepEqual(fs.readdirSync(dataDir), []);
+  } finally {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+  assert.equal(sink.conns, 0);
 });
 
 test('replay: the skip list is gzipped when asked, polls with since, and refuses bad parameters', async () => {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Checker, statusOf, kindOf, pickPool, flagRule, percent, perWallet, pullFrom, under, sol, sentence, LINES, STATUS_TEXT, OTHER_HOLDERS } from '../src/check.js';
+import { Checker, statusOf, kindOf, pickPool, flagRule, percent, perWallet, pullFrom, under, sol, sentence, LINES, STATUS_TEXT, OTHER_HOLDERS, NOT_READ } from '../src/check.js';
 import { poolRow, walletPattern } from '../src/signals.js';
 import { b58encode } from '../src/solana.js';
 import { kaplanMeier, rowsFor } from '../src/record.js';
@@ -476,6 +476,40 @@ test('replay: only addresses in the recording, with no call to Solana or the Coi
   }
   assert.equal(calls.rpc.length, 0);
   assert.equal(calls.cg.length, 0);
+});
+
+test('replay: a fact that needs a read now says "Not read in replay", with no read time (built: BG with a watch read 4 s before the end)', async () => {
+  const bg = structuredClone(record(POOL_BG)[0]);
+  bg.chain.lpSupplyNow = 26457513110545;
+  bg.chain.solNow = 941.088923447;
+  bg.chain.solAt = T('2026-12-06T14:21:30Z');
+  const { checker, calls } = setup({ pools: [bg], now: T('2026-12-06T14:21:34Z'), mode: 'replay' });
+  const r = keep(await checker.check(POOL_BG, 'r'));
+  assert.equal(r.status, null);
+  assert.equal(r.sentence, LINES.replayChain);
+  const fact = (text) => r.facts.find((f) => f.text === text);
+  // The creator's LP balance is not in the record, and a replay reads nothing on Solana.
+  assert.deepEqual(fact('Who holds the LP tokens: not available.'), { text: 'Who holds the LP tokens: not available.', source: NOT_READ, at: null });
+  assert.deepEqual(fact('SOL in the pool: 941.1 SOL.'), { text: 'SOL in the pool: 941.1 SOL.', source: 'Record', at: T('2026-12-06T14:21:30Z') });
+  const rest = r.facts.filter((f) => f.source !== NOT_READ);
+  assert.equal(rest.length, r.facts.length - 1);
+  assert.ok(rest.every((f) => ['Solana', 'Coingecko API', 'Record'].includes(f.source) && Number.isFinite(f.at)));
+  assert.equal(calls.rpc.length, 0);
+  // Live, the same failed read keeps its Solana tag and time.
+  const live = keep(await setup({ rpc: ['BG_pool_info', 'BG_lp_vault'], cg: ['BG_pool_multi'], now: T('2026-12-06T14:31:08Z') }).checker.check(POOL_BG, 'e'));
+  const held = live.facts.find((f) => f.text === 'Who holds the LP tokens: not available.');
+  assert.equal(held.source, 'Solana');
+  assert.ok(Number.isFinite(held.at));
+});
+
+test('per-IP limit: none in replay (perIp Infinity), and no window is kept', async () => {
+  const { checker } = setup({ pools: RECORD, now: T('2026-12-06T14:21:34Z'), mode: 'replay', perIp: Infinity });
+  for (let i = 0; i < 25; i++) {
+    const r = await checker.check(i % 2 ? POOL_QAURA : WALLET_DXX, '203.0.113.7');
+    assert.equal(r.error, undefined, `check ${i + 1}`);
+    assert.equal(r.status, i % 2 ? 'pulled' : 'wallet');
+  }
+  assert.equal(checker.hits.size, 0);
 });
 
 test('errors: failed reads become "not available", never a thrown error', async () => {

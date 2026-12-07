@@ -62,10 +62,11 @@ if (replay) {
   const { loadSnapshot } = await import('./replay.js');
   const { createReplayApp } = await import('./app.js');
   app = createReplayApp(loadSnapshot(file));
+  // A replay check reads nothing outside the process, so it has no per-IP limit.
   const checker = new Checker({
     rpc: async () => { throw new Error('replay: no network'); },
     cg: null, store: app.store, creatorHistory: (wallet) => app.creators.get(wallet), recordStats: cachedSummary(app.store, app.now),
-    now: app.now, limitNow: Date.now, perIp: config.checksPerIp, mode: 'replay',
+    now: app.now, limitNow: Date.now, perIp: Infinity, mode: 'replay',
   });
   const byPool = new Map();
   for (const e of app.store.events) {
@@ -78,7 +79,13 @@ if (replay) {
   };
   started = `Replay of ${path.basename(file)}: ${app.store.all().length} pools recorded ${utc(app.replay.from)} to ${utc(app.replay.to)}. No network.`;
 } else {
-  assertConfig();
+  // No key: one log line with the message, no stack trace.
+  try {
+    assertConfig();
+  } catch (e) {
+    log.error(e.message);
+    process.exit(1);
+  }
   const { api, keepUsage, usageToday, checkLedger } = await import('./cg.js');
   const { createApp } = await import('./app.js');
   const dataDir = path.resolve(root, config.dataDir);

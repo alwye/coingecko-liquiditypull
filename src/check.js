@@ -40,6 +40,8 @@ export const STATUS_TEXT = {
 // creator_part when the creator holds none of the LP tokens.
 export const OTHER_HOLDERS = 'LP held by other wallets';
 const NOT_AVAILABLE = 'Not available';
+// The source of a fact a replay would have to read now: nothing is read, so it has no read time.
+export const NOT_READ = 'Not read in replay';
 
 export const LINES = {
   badAddress: 'Not a Solana address.',
@@ -454,8 +456,9 @@ export class Checker {
     }
   }
 
-  // A sliding window of accepted checks per IP.
+  // A sliding window of accepted checks per IP. With no limit (perIp Infinity: the replay) no window is kept.
   allow(ip, t) {
+    if (this.perIp === Infinity) return true;
     const recent = (this.hits.get(ip) || []).filter((x) => t - x < this.perIpWindowMs);
     const ok = recent.length < this.perIp;
     if (ok) recent.push(t);
@@ -611,7 +614,8 @@ export class Checker {
     const h = await this.history(address);
     const at = out.checkedAt;
     const mine = this.store.all().filter((p) => p.chain?.creator === address).sort((a, b) => b.flaggedAt - a.flaggedAt);
-    const facts = [{ text: historyText(h, true), source: 'Solana', at: h?.readAt ?? at }, { text: inRecordText(mine), source: 'Record', at }];
+    const made = h || this.mode !== 'replay' ? { source: 'Solana', at: h?.readAt ?? at } : { source: NOT_READ, at: null };
+    const facts = [{ text: historyText(h, true), ...made }, { text: inRecordText(mine), source: 'Record', at }];
     if (mine.length) facts.push({ text: LINES.skipList, source: 'Record', at });
     const pools = mine.map((p) => ({
       pool: p.pool, symbol: p.symbol, createdAt: p.createdAt ?? null, flaggedAt: p.flaggedAt, status: p.status,
@@ -740,16 +744,19 @@ export class Checker {
 
     const facts = [];
     const add = (text, source, at) => facts.push({ text, source, at });
+    // A Solana fact that was not read. Live: the read failed at `at`. Replay: nothing is read, so no time.
+    const notRead = (text, at) => (this.mode === 'replay' ? add(text, NOT_READ, null) : add(text, 'Solana', at));
     if (info) add(walletMade ? `Made by ${short(info.creator)}, a wallet, not pump.fun.` : 'Made by pump.fun, not by a wallet.', 'Solana', info.at);
-    else add('Who made the pool: not available.', 'Solana', now);
+    else notRead('Who made the pool: not available.', now);
     if (Number.isFinite(supply)) {
       if (supply === 0) add('LP tokens in supply: 0.', lp.source, lp.at);
       else if (share !== null) add(`The wallet that made the pool holds ${percent(share)} of the LP tokens.`, 'Solana', chain.creatorLp.at);
-      else add(walletMade ? 'Who holds the LP tokens: not available.' : 'Some LP tokens are in supply. Holders not read.', 'Solana', lp.at ?? now);
-    } else add('LP tokens: not available.', 'Solana', now);
+      else if (walletMade) notRead('Who holds the LP tokens: not available.', lp.at ?? now);
+      else add('Some LP tokens are in supply. Holders not read.', lp.source, lp.at);
+    } else notRead('LP tokens: not available.', now);
     if (Number.isFinite(solNow)) add(`SOL in the pool: ${sol(solNow)}.`, lp.source, lp.at);
     else if (info && !info.solVault) add('This pool has no SOL side.', 'Solana', info.at);
-    else add('SOL in the pool: not available.', 'Solana', now);
+    else notRead('SOL in the pool: not available.', now);
     if (readPull) add(`Pull transaction ${short(readPull.sig)}, signed by ${readPull.signers.map(short).join(', ')}.`, 'Solana', readPull.readAt);
     else if (pullTried) add(readPull === false ? `No remove in the LP mint's ${PULL_TXS} latest transactions.` : 'Pull transaction: not available.', 'Solana', now);
     if (row) {
@@ -758,7 +765,8 @@ export class Checker {
       add(`${int(row.tx.h24.buyers)} wallets bought and ${int(row.tx.h24.sellers)} sold in 24 hours.`, 'Coingecko API', rowAt);
     } else if (apiDown) add('Coingecko API figures: not available.', 'Coingecko API', now);
     if (walletMade && info) {
-      add(historyText(history, false), 'Solana', history?.readAt ?? now);
+      if (history) add(historyText(history, false), 'Solana', history.readAt ?? now);
+      else notRead(historyText(null, false), now);
       add(inRecordText(mine), 'Record', now);
     }
     if (record) {
