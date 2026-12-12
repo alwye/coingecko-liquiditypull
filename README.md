@@ -8,7 +8,7 @@ Before a trade, paste a token, pool or wallet into the check. It reads on Solana
 
 Coingecko's onchain API finds the pools and their trading pattern. Solana shows who holds the liquidity, when it leaves and who signed.
 
-Live: not deployed yet.
+Run the recorded board with no key: `npm run replay` (see [Run it](#run-it)).
 
 ![The board](docs/board.png)
 
@@ -66,7 +66,7 @@ read -rs COINGECKO_API_KEY && export COINGECKO_API_KEY             # live: paste
 docker run -e COINGECKO_API_KEY -p 3000:3000 -v tollbooth-data:/data tollbooth
 ```
 
-The image is `node:22-alpine` with `HOST=0.0.0.0`, `PORT=3000` and `DATA_DIR=/data`, so the record lives on the volume. The entrypoint gives `/data` to the `node` user and runs the server as `node`.
+The image is `node:22-alpine` with `HOST=0.0.0.0`, `PORT=3000` and `DATA_DIR=/data`, so the record lives on the volume. The entrypoint gives `/data` to the `node` user and runs the server as `node`. Not tested: the image has not been built yet (there was no Docker on the machine it was written on).
 
 ## Use it
 
@@ -213,6 +213,8 @@ Powered by [Coingecko API](https://www.coingecko.com/en/api/) · vaults, signers
 
 ## Deploy
 
+Not tested: no Fly.io deploy has run yet, and Fly builds the image on the first one.
+
 `fly.toml` runs one Fly.io machine that never stops, with a 1 GB volume at `/data` for the record and a health check on `/livez`. `/healthz` answers 503 when Solana reads stop, so it is for monitoring, not for Fly's check.
 
 ```sh
@@ -223,7 +225,14 @@ fly deploy
 
 `fly secrets import` reads the key from stdin, so it stays off the screen and out of the shell history. A keyed Solana RPC is set the same way, as `SOLANA_RPC_URL`. On Fly (`FLY_APP_NAME` set) the per-IP check limit reads Fly's `Fly-Client-IP` header.
 
-To start from an existing record, copy its data folder onto the volume, then restart the machine: the entrypoint hands the files to the `node` user on start. A host with no key can serve the replay instead: run the image with the command `node src/server.js --replay`, as in the Docker example above. It needs no volume.
+To start from an existing record, copy its data folder onto the volume, then restart the machine: the entrypoint hands the files to the `node` user on start.
+
+A host with no key can serve the replay instead. `fly.replay.toml` runs the same image with the command `node src/server.js --replay`, with no volume, no secrets and the same check on `/livez`:
+
+```sh
+fly apps create <name>      # then put <name> and a region code in fly.replay.toml
+fly deploy -c fly.replay.toml
+```
 
 ## Settings
 
@@ -294,7 +303,7 @@ Node 22, no dependencies, no build step.
 - `scripts/backfill.mjs`: reads histories into a data folder no server is running on, as the server does at start (`npm run backfill -- <data folder>`).
 - `scripts/rpc-check.mjs`: load test of the Solana RPC from a host, before the server depends on it.
 - `studies/toll-2026-12-06.json`: the recorded toll study shown on `/record`, with a source for each figure.
-- `Dockerfile`, `docker-entrypoint.sh`, `fly.toml`: the container and the Fly.io settings.
+- `Dockerfile`, `docker-entrypoint.sh`, `fly.toml`, `fly.replay.toml`: the container, and the Fly.io settings for a live host and a replay host.
 
 ## Licence
 

@@ -12,6 +12,7 @@ data/
 .env.*
 !.env.example
 *.log
+.DS_Store
 
 # agent tooling, kept out of the public repo
 .beads/

@@ -1,0 +1,37 @@
+# Fly.io settings for a replay host: the same image as fly.toml, serving the newest file in replay/
+# (npm run replay) with the clock stopped where the recording ends. It needs no Coingecko key, no
+# Solana RPC and no volume, and it reads nothing outside the process.
+# Replace the two placeholders before the first deploy:
+#   app: a name you own (fly apps create <name>); primary_region: a region code such as 'fra' or 'iad'.
+# Deploy with: fly deploy -c fly.replay.toml
+
+app = 'tollbooth-replay-change-me'
+primary_region = 'change-me'
+
+[env]
+  HOST = '0.0.0.0'
+  PORT = '3000'
+
+# The image's command with --replay added. No [mounts] and no secrets.
+[processes]
+  app = 'node src/server.js --replay'
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = 'off'
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ['app']
+
+  # /livez answers 200 while the server serves, as in fly.toml.
+  [[http_service.checks]]
+    grace_period = '15s'
+    interval = '30s'
+    method = 'GET'
+    path = '/livez'
+    timeout = '5s'
+
+[[vm]]
+  size = 'shared-cpu-1x'
+  memory = '512mb'

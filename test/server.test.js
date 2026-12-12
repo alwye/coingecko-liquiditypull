@@ -441,3 +441,16 @@ test('live: the board, a pool page and the flags read the creators as they are, 
     await s.close();
   }
 });
+
+// fly.replay.toml: the replay host the README links to. Same image as fly.toml, the replay command, and
+// nothing a replay does not need: no volume, no key, no RPC.
+test('fly.replay.toml runs the image in replay, with no volume or secrets, checked on /livez', () => {
+  const toml = fs.readFileSync(path.join(APP, 'fly.replay.toml'), 'utf8');
+  const lines = toml.split('\n').filter((l) => !l.trim().startsWith('#'));
+  const body = lines.join('\n');
+  assert.match(body, /\[processes\]\n\s+app = 'node src\/server\.js --replay'/);
+  assert.match(body, /path = '\/livez'/);
+  assert.doesNotMatch(body, /\[\[?mounts\]?\]|COINGECKO|SOLANA_RPC|DATA_DIR|\[build\]|image\s*=/);
+  assert.match(body, /internal_port = 3000/);
+  assert.match(body, /PORT = '3000'/);
+});
