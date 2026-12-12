@@ -57,7 +57,7 @@ export const LINES = {
   busy: 'Too many checks are running. Try again in a few seconds.',
   noAccount: 'No account on Solana.',
   skipList: 'Its flagged pools are on the skip list: /api/flags.',
-  study: 'How pulls went on 6 Dec (recorded study, 48 pulls): bots traded until a median 1.5 s before each pull, and the price in SOL was still rising.',
+  study: 'How pulls went on 6 Dec (recorded study, 48 pulls): the pools traded until a median 1.5 s before each pull, and the price in SOL was still rising.',
   repeatCreators: '615 of 623 recent pools of repeat creators were pulled, all by their creator, a median 10 min after creation. Most were small (recorded study, 3 to 6 Dec).',
   noBaseRate: 'No base rate yet for pools like this.',
 };

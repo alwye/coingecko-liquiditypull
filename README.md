@@ -122,7 +122,7 @@ The public RPC (`https://api.mainnet-beta.solana.com`) is the default. It thrott
 
 ## Can an outsider collect the toll?
 
-A paper test on recorded data, with no real money: 58 pools flagged on 6 Dec 2026, $50 per pool joined at the flag. An outside LP would have lost money under all 22 exit rules tested that do not know when the pull comes. Only perfect foresight, out the minute before the pull, came out ahead. The table, method and a source for each figure are on `/record`, in `studies/toll-2026-12-06.json` and in [docs/METHOD.md](docs/METHOD.md#the-toll-study). Powered by [Coingecko API](https://www.coingecko.com/en/api/).
+A paper test on recorded data, with no real money, of 58 pools flagged on 6 Dec 2026: an outside LP would have lost money under all 22 exit rules tested that do not know when the pull comes. Only perfect foresight, out the minute before the pull, came out ahead ([the toll study](docs/METHOD.md#the-toll-study)). Powered by [Coingecko API](https://www.coingecko.com/en/api/).
 
 ## Limits
 
@@ -134,7 +134,7 @@ A paper test on recorded data, with no real money: 58 pools flagged on 6 Dec 202
 
 ## Tests
 
-`npm test` runs the `node:test` suite in `test/`: no dependencies and no outbound calls. Its 40 fixture files (plus one probe script, `test/fixtures/server/probe.mjs`) are trimmed from real API replies, RPC replies and record files (a few are built from them, and say so), and each names its source in `_source`. All 371 tests passed on 12 Dec 2026 on Node 26.11.1 and 22.23.2.
+`npm test` runs the `node:test` suite in `test/`: no dependencies and no outbound calls. Its 40 fixture files (plus one probe script, `test/fixtures/server/probe.mjs`) are trimmed from real API replies, RPC replies and record files (a few are built from them, and say so), and each names its source in `_source`. All 373 tests passed on 12 Dec 2026 on Node 26.11.1 and 22.23.2.
 
 ## More
 

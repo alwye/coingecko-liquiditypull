@@ -17,7 +17,7 @@
     "assumption": "A pull counts as a total loss of the $50, fees included. This is an assumption: a pull withdraws only the creator's own LP tokens, so the loss would come from holders swapping tokens into what is left, and no outside LP was there to see it. At half that loss every realistic rule still lost.",
     "note": "Pools flagged while still trading. 2 are pump.fun pools: 1 was emptied by trades, not pulled, and 1 was still trading when the data ended. Pools still trading when the data ended are valued at that point.",
     "source": "backtest/results/counts.json#/pools_trading_when_flagged; backtest/results/counts.json#/kinds; backtest/results/counts.json#/flags; RESEARCH.json#/reports/backtest/findings/0/claim; verify-backtest/results/v_counts.json#/not_drained_at_data_end; verify-backtest/results/v_counts.json#/canonical; backtest/scripts/backtest.py#STAKE; backtest/scripts/backtest.py#Model; RESEARCH.json#/reports/backtest/findings/8/claim; RESEARCH.json#/verdicts/landscape/verdicts/8/note; RESEARCH.json#/reports/backtest/findings/13/claim",
-    "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/0; RESEARCH.json#/verdicts/landscape/verdicts/8; RESEARCH.json#/verdicts/backtest/verdicts/13",
+    "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/0; RESEARCH.json#/verdicts/landscape/verdicts/8; RESEARCH.json#/verdicts/backtest/verdicts/13",
     "corrected": false,
     "liquidityAtFlag": {
       "medianUsd": 84515,
@@ -25,7 +25,7 @@
       "maxUsd": 185471,
       "note": "Pool liquidity at the flag, from the server's API read.",
       "source": "verify-backtest/results/v_counts.json#/liq_flag_median; verify-backtest/results/v_counts.json#/liq_flag_min_max",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/0",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/0",
       "corrected": true,
       "reportSaid": {
         "medianUsd": 89394,
@@ -40,7 +40,7 @@
       "checkedAt": "2026-12-06T10:19:23Z",
       "note": "Pools still trading when the data ended and pulled by 10:19 UTC, when the second run last read the live record, all by their creators. Pulls after that are not counted here.",
       "source": "verify-backtest/results/v_censor2.json#/later_pulls; RESEARCH.json#/verdicts/backtest/verdicts/17/corrected; verify-backtest/results/v_counts.json#/live_copy_at",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/17",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/17",
       "corrected": true,
       "reportSaid": {
         "pools": 3,
@@ -59,7 +59,7 @@
       "note": "The least bad rule.",
       "onRecord": true,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/hold 5 min",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
@@ -71,7 +71,7 @@
       "totalUsd": -609.72,
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/hold 10 min",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
@@ -83,7 +83,7 @@
       "totalUsd": -624.17,
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/hold 15 min",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
@@ -95,7 +95,7 @@
       "totalUsd": -734.24,
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/hold 20 min",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
@@ -110,7 +110,7 @@
       "note": "No position was still held in the pools pulled after the data ended.",
       "onRecord": true,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/hold 30 min; verify-backtest/results/v_censor.json#/entry+0 hold 30",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9; RESEARCH.json#/verdicts/backtest/verdicts/17",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9; RESEARCH.json#/verdicts/backtest/verdicts/17",
       "corrected": false
     },
     {
@@ -125,7 +125,7 @@
       "note": "No position was still held in the pools pulled after the data ended. The report's table counted 1 that the rule had already left.",
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/hold 45 min; verify-backtest/results/v_censor2.json#/entry+0 hold 45",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9; RESEARCH.json#/verdicts/backtest/verdicts/17",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9; RESEARCH.json#/verdicts/backtest/verdicts/17",
       "corrected": true,
       "reportSaid": {
         "totalUsdLaterPulls": -1133.4,
@@ -144,7 +144,7 @@
       "note": "Counting the pools pulled after the data ended, 1 more position is lost. The report's figure differs only by rounding.",
       "onRecord": true,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/hold 60 min; verify-backtest/results/v_censor2.json#/entry+0 hold 60",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9; RESEARCH.json#/verdicts/backtest/verdicts/17",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9; RESEARCH.json#/verdicts/backtest/verdicts/17",
       "corrected": true,
       "reportSaid": {
         "totalUsdLaterPulls": -1338,
@@ -161,7 +161,7 @@
       "note": "Pools already older at the flag are left out.",
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/exit at pool age 30 min",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
@@ -174,7 +174,7 @@
       "note": "Pools already older at the flag are left out.",
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/exit at pool age 45 min",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
@@ -189,7 +189,7 @@
       "note": "Pools already older at the flag are left out. No position was still held in the pools pulled after the data ended. The report's table counted 1 that the rule had already left.",
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/exit at pool age 60 min; verify-backtest/results/v_censor2.json#/entry+0 age 60",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9; RESEARCH.json#/verdicts/backtest/verdicts/17",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9; RESEARCH.json#/verdicts/backtest/verdicts/17",
       "corrected": true,
       "reportSaid": {
         "totalUsdLaterPulls": -936.3,
@@ -208,7 +208,7 @@
       "note": "Pools already older at the flag are left out. Counting the pools pulled after the data ended, 1 more position is lost.",
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/exit at pool age 90 min; verify-backtest/results/v_censor2.json#/entry+0 age 90",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9; RESEARCH.json#/verdicts/backtest/verdicts/17",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9; RESEARCH.json#/verdicts/backtest/verdicts/17",
       "corrected": false
     },
     {
@@ -221,7 +221,7 @@
       "note": "Out 1 min after the signal.",
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/signal vol<0.3 (+1 min)",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
@@ -234,7 +234,7 @@
       "note": "Out 1 min after the signal.",
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/signal vol<0.5 (+1 min)",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
@@ -247,7 +247,7 @@
       "note": "Out 1 min after the signal.",
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/signal vol<0.7 (+1 min)",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
@@ -260,7 +260,7 @@
       "note": "Out 1 min after the signal.",
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/signal vol<0.5 x2 (+1 min)",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
@@ -273,7 +273,7 @@
       "note": "Out 1 min after the signal.",
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/signal vol<0.7 x2 (+1 min)",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
@@ -286,7 +286,7 @@
       "note": "Out 1 min after the signal.",
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/signal price -5% from high (+1 min)",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
@@ -299,7 +299,7 @@
       "note": "Out 1 min after the signal.",
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/signal 3-min return < -2% (+1 min)",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
@@ -313,7 +313,7 @@
       "note": "No new price high for 3 min, out 1 min later. 5 positions had no signal by 09:37:20 UTC and are valued there; the emptied pump.fun pool is valued after its crash. 3 of those 5 were in pools pulled by 10:19 UTC; this total does not count those pulls.",
       "onRecord": true,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/signal no new high 3 min (+1 min); verify-backtest/results/v_censor2.json#/later_pulls",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
@@ -326,7 +326,7 @@
       "note": "Out 1 min after the signal.",
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/signal vol<0.5 or pull (+1 min)",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
@@ -339,7 +339,7 @@
       "note": "Out at the first minute close 10% under the highest close since joining.",
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/trailing stop -10%",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
@@ -352,7 +352,7 @@
       "note": "Out at the first minute close 20% under the highest close since joining.",
       "onRecord": false,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/trailing stop -20%",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
@@ -367,7 +367,7 @@
       "note": "Positions still open at 09:37:20 UTC are valued there. The later-pull total counts the 4 pools pulled by 10:19 UTC as losses; the report knew 3 of them.",
       "onRecord": true,
       "source": "backtest/results/backtest_all.json#/entry+0_loss100/hold to end of data; verify-backtest/results/v_censor2.json#/entry+0 hold None",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9; RESEARCH.json#/verdicts/backtest/verdicts/17",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9; RESEARCH.json#/verdicts/backtest/verdicts/17",
       "corrected": true,
       "reportSaid": {
         "totalUsdLaterPulls": -2498.9,
@@ -383,11 +383,11 @@
     "totalUsd": 817.56,
     "note": "not a rule anyone can follow",
     "source": "backtest/results/backtest_all.json#/entry+0_loss100/perfect foresight (minute before drain)",
-    "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+    "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
     "corrected": false
   },
-  "buyAtFlagLead": "Holding the token from the flag instead (paper, 0.6% round trip, a pull counts as -100%, 5-min checks)",
-  "buyAtFlag": [
+  "tokenFromFlagLead": "Holding the token from the flag instead (paper, 0.6% round trip, a pull counts as -100%, 5-min checks)",
+  "tokenFromFlag": [
     {
       "exitMin": 5,
       "n": 57,
@@ -396,7 +396,7 @@
       "wipedOut": 7,
       "onRecord": true,
       "source": "landscape/data/exit_rules.json#/exit_at_check_1",
-      "verdict": "RESEARCH.json#/verdicts/landscape/verdicts/8",
+      "secondRun": "RESEARCH.json#/verdicts/landscape/verdicts/8",
       "corrected": false
     },
     {
@@ -407,7 +407,7 @@
       "wipedOut": 13,
       "onRecord": false,
       "source": "landscape/data/exit_rules.json#/exit_at_check_2",
-      "verdict": "RESEARCH.json#/verdicts/landscape/verdicts/8",
+      "secondRun": "RESEARCH.json#/verdicts/landscape/verdicts/8",
       "corrected": false
     },
     {
@@ -418,7 +418,7 @@
       "wipedOut": 16,
       "onRecord": false,
       "source": "landscape/data/exit_rules.json#/exit_at_check_3",
-      "verdict": "RESEARCH.json#/verdicts/landscape/verdicts/8",
+      "secondRun": "RESEARCH.json#/verdicts/landscape/verdicts/8",
       "corrected": false
     },
     {
@@ -429,7 +429,7 @@
       "wipedOut": 21,
       "onRecord": true,
       "source": "landscape/data/exit_rules.json#/exit_at_check_6",
-      "verdict": "RESEARCH.json#/verdicts/landscape/verdicts/8",
+      "secondRun": "RESEARCH.json#/verdicts/landscape/verdicts/8",
       "corrected": false
     },
     {
@@ -440,19 +440,19 @@
       "wipedOut": 24,
       "onRecord": true,
       "source": "landscape/data/exit_rules.json#/exit_at_check_12",
-      "verdict": "RESEARCH.json#/verdicts/landscape/verdicts/8",
+      "secondRun": "RESEARCH.json#/verdicts/landscape/verdicts/8",
       "corrected": false,
       "note": "The report rounds this mean to -29.4%; the data gives -29.345%."
     }
   ],
-  "whyLead": "Pulls come fast and without warning.",
+  "whyLead": "Pulls come fast and with little warning.",
   "why": [
     {
       "id": "lastTrade",
-      "text": "Bots traded until a median 1.5 s before each pull (48 pulls).",
+      "text": "Trading went on until a median 1.5 s before each pull (48 pulls).",
       "onRecord": true,
       "source": "backtest/results/drain_timing.txt#last trade before drain, s",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/2",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/2",
       "corrected": false
     },
     {
@@ -460,7 +460,7 @@
       "text": "The price in SOL rose a median 6.4% in the 15 minutes before each pull (46 pools).",
       "onRecord": true,
       "source": "backtest/results/drain_timing.txt#price return (SOL) over the 15 min before the drain minute, %",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/3",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/3",
       "corrected": false
     },
     {
@@ -468,7 +468,7 @@
       "text": "The best of 14 warning signals read each minute was right 35% of the time (a pull within 15 minutes), against a 17.7% base rate.",
       "onRecord": true,
       "source": "backtest/results/signals.json#/signals/vol<0.3/precision; backtest/results/signals.json#/meta/base_rate",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/4",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/4",
       "corrected": false
     },
     {
@@ -476,7 +476,7 @@
       "text": "The price fell over those 15 minutes in only 7 of the 46 pools.",
       "onRecord": false,
       "source": "verify-backtest/results/v_drain.json#/ret_last15_fell_all",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/3",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/3",
       "corrected": true,
       "reportSaid": {
         "text": "6 of 33: only pools with 30 minutes of candles before the pull",
@@ -488,7 +488,7 @@
       "text": "10 of 58 positions joined at the flag were pulled within 5 minutes, and 24 of 56 within 30.",
       "onRecord": false,
       "source": "backtest/results/hazard.json#/entry+0/5; backtest/results/hazard.json#/entry+0/30",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/11",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/11",
       "corrected": false
     },
     {
@@ -496,7 +496,7 @@
       "text": "A 5-min hold breaks even only if fewer than 2.8% of positions are pulled; 17% were. Positions not pulled made $1.44 on average (47, leaving out one pump.fun pool that crashed).",
       "onRecord": false,
       "source": "verify-backtest/results/v_rest.json#/entry+0 hold 5; backtest/results/economics.json#/holds/entry+0 hold 5/pulled_share",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/11",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/11",
       "corrected": true,
       "reportSaid": {
         "text": "under 0.9% pulled and $0.47 on average, with the crashed pump.fun pool mixed in",
@@ -508,7 +508,7 @@
       "text": "At the volume of the hour before the flag, fees on $50 came to a median $3.82 an hour ($3.62 while held). They stay in the pool as the token, so a pull takes them too.",
       "onRecord": false,
       "source": "backtest/results/tables.txt#fee yield on $50; RESEARCH.json#/verdicts/backtest/verdicts/11/note; RESEARCH.json#/verdicts/execution/verdicts/3/note",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/11; RESEARCH.json#/verdicts/execution/verdicts/3",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/11; RESEARCH.json#/verdicts/execution/verdicts/3",
       "corrected": false
     },
     {
@@ -516,7 +516,7 @@
       "text": "In 10 of the 48 pulls, the creator withdrew 90% of its liquidity and, in the same transaction, swapped tokens for about 89% of the SOL left. It removed the rest 3 to 133 s later.",
       "onRecord": false,
       "source": "RESEARCH.json#/reports/backtest/findings/6/claim; RESEARCH.json#/reports/backtest/findings/6/numbers; backtest/results/drain_timing.txt#creator sold in the drain block; backtest/results/drain_tx.txt#pool SOL vault; RESEARCH.json#/reports/backtest/findings/8/numbers",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/6; RESEARCH.json#/verdicts/backtest/verdicts/8",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/6; RESEARCH.json#/verdicts/backtest/verdicts/8",
       "corrected": false
     },
     {
@@ -524,7 +524,7 @@
       "text": "After a pull, the token had nowhere else to trade: 48 of the 49 tokens whose pool was pulled or emptied had no other pool, and the 49th had one with a $0.0178 reserve.",
       "onRecord": false,
       "source": "RESEARCH.json#/reports/backtest/findings/7/numbers; backtest/results/token_markets.json#/pools; backtest/results/token_markets_update.json#/pools; backtest/results/token_markets_update2.json#/pools",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/7",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/7",
       "corrected": false
     }
   ],
@@ -533,77 +533,77 @@
       "id": "holdout",
       "text": "Picked on the earlier half (29 pools flagged 04:52 to 06:26 UTC), a 5-min hold lost $276 there and $202 on the later half (29 pools flagged 06:36 to 09:17 UTC). No rule had a positive mean on either half. The same creators appear in both halves, so this is not a test on new creators.",
       "source": "backtest/results/holdout.json#/split; backtest/results/holdout.json#/entry+0/train/hold 5 min/total; backtest/results/holdout.json#/entry+0/test/hold 5 min/total; backtest/results/holdout.txt#rules with a positive mean",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/12",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/12",
       "corrected": false
     },
     {
       "id": "bestSignalLaterHalf",
       "text": "The best signal on the earlier half (no new price high for 3 min) lost $625 on the later half.",
       "source": "backtest/results/holdout.json#/entry+0/test/signal no new high 3 min (+1 min)/total",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/12",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/12",
       "corrected": false
     },
     {
       "id": "lateJoin",
       "text": "Joining 2 min after the flag: 3 pools were gone before the deposit, and the best realistic rule, a 5-min hold, lost $427 on 55 positions. Perfect foresight made $793.",
       "source": "backtest/results/backtest_all.json#/entry+2_loss100/hold 5 min; backtest/results/backtest_all.json#/entry+2_loss100/perfect foresight (minute before drain)/total",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/10",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/10",
       "corrected": false
     },
     {
       "id": "halfLoss",
       "text": "If a pull cost half the position, every realistic rule still lost. The best, out at pool age 30 min, lost $177 on 47 positions, and a 5-min hold lost $224. Joining 2 min late as well, the best rule lost $144.",
       "source": "backtest/results/backtest_all.json#/entry+0_loss50/exit at pool age 30 min; backtest/results/backtest_all.json#/entry+0_loss50/hold 5 min/total; backtest/results/backtest_all.json#/entry+2_loss50/exit at pool age 30 min/total",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/13",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/13",
       "corrected": false
     },
     {
       "id": "reproduced",
       "text": "The second run's own code, on the same cached data, reproduced every headline total to the cent, and its 13 fresh API calls matched the cache.",
       "source": "RESEARCH.json#/verdicts/backtest/overall",
-      "verdict": "RESEARCH.json#/verdicts/backtest/overall",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/overall",
       "corrected": false
     },
     {
       "id": "laterCopy",
       "text": "A separate check on the live record at 10:07 UTC (62 positions, the server's 5-min data, a pull as a total loss) also lost at every fixed hold: -$7.18 a position at 5 min, -$14.00 at 30 and -$24.17 at 60.",
       "source": "RESEARCH.json#/verdicts/sample72h/methodProblems/6",
-      "verdict": "RESEARCH.json#/verdicts/sample72h/methodProblems/6",
+      "secondRun": "RESEARCH.json#/verdicts/sample72h/methodProblems/6",
       "corrected": false
     },
     {
       "id": "tokenBootstrap",
       "text": "Holding the token from the flag: in the second run's bootstrap the mean stays under zero at every exit time, also when pools are resampled by creator. The top of the 95% range is close to zero at 5 min (-0.9%) and at 60 min (-0.04%).",
       "source": "verify-landscape/out/independent_0921.txt#/exit_rules_bootstrap",
-      "verdict": "RESEARCH.json#/verdicts/landscape/verdicts/8",
+      "secondRun": "RESEARCH.json#/verdicts/landscape/verdicts/8",
       "corrected": false
     },
     {
       "id": "foresightCrash",
       "text": "Perfect foresight also leaves the emptied pump.fun pool before its price crash. Holding that pool instead, foresight makes $773.",
       "source": "RESEARCH.json#/verdicts/backtest/verdicts/9/note",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/9",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/9",
       "corrected": false
     },
     {
       "id": "oldPaperFigure",
       "text": "The live server's old paper best case was this same foresight, read every 5 minutes: $538.07 on the 49 pools that ended. This model gives $537.85 at the same exits.",
       "source": "backtest/results/tables.txt#live paper results vs minute model",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/15",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/15",
       "corrected": false
     },
     {
       "id": "manyRules",
       "text": "Many rules were tried: 22 exit rules at 2 entry times and 2 pull costs, 14 signals and 9 trade features. The best row of any table overstates what to expect.",
       "source": "RESEARCH.json#/reports/backtest/findings/12",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/12",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/12",
       "corrected": false
     },
     {
       "id": "laterPulls",
       "text": "By 10:19 UTC, when the second run last read the live record, 4 of the 9 pools still trading when the data ended had been pulled, all by their creators, between 09:50:34 and 10:15:29 UTC. The later-pull totals count those positions as lost where the rule would still have held them. Pulls after 10:19 UTC are not counted.",
       "source": "verify-backtest/results/v_censor2.json#/later_pulls; RESEARCH.json#/verdicts/backtest/verdicts/17; verify-backtest/results/v_counts.json#/live_copy_at",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/17",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/17",
       "corrected": true,
       "reportSaid": {
         "text": "3 later pulls; the report missed the one at 10:15:29",
@@ -614,21 +614,21 @@
       "id": "laterPullsSignals",
       "text": "The signal and trailing-stop rows were not rechecked for those pulls. At 09:37:20 UTC the best signal rule still held positions in 3 of the 4 pools pulled by 10:19 UTC. The report's table, which knew 3 of the pulls, gives -$1,388 for that rule if 2 of those positions were lost; it leaves out the third, in the pool pulled at 10:15:29 UTC.",
       "source": "backtest/results/tables.txt#censoring; backtest/results/backtest_all.json#/entry+0_loss100/signal no new high 3 min (+1 min)/detail; verify-backtest/results/v_censor2.json#/later_pulls",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/17",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/17",
       "corrected": false
     },
     {
       "id": "bigPools",
       "text": "One filter chosen after looking at the data had a positive total: pools with $120k or more of liquidity at the flag, held 15 min, made $17.8 on 9 pools in the earlier half and $5.3 on 2 in the later half. 7 of those 11 pools came from the server's first scan, which caught pools already a median 121 min old, so it is an age effect as much as a size effect, and untested on new pools.",
       "source": "RESEARCH.json#/reports/backtest/findings/14/numbers; RESEARCH.json#/verdicts/backtest/verdicts/14/note",
-      "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/14",
+      "secondRun": "RESEARCH.json#/verdicts/backtest/verdicts/14",
       "corrected": false
     },
     {
       "id": "outRightAfter",
       "text": "An outside LP that got out right after the pull would keep about 50% after a plain withdraw and about 5.5% after a withdraw with a token swap in the same transaction (estimate). At a 50% loss every realistic rule still lost.",
       "source": "RESEARCH.json#/reports/execution/findings/11/numbers; RESEARCH.json#/verdicts/execution/verdicts/11/note",
-      "verdict": "RESEARCH.json#/verdicts/execution/verdicts/11; RESEARCH.json#/verdicts/backtest/verdicts/13",
+      "secondRun": "RESEARCH.json#/verdicts/execution/verdicts/11; RESEARCH.json#/verdicts/backtest/verdicts/13",
       "corrected": false
     }
   ],
@@ -678,18 +678,18 @@
     "pull": "The creator's remove that empties the pool, from liquidity events. A pull before the exit costs the whole $50, fees included, because fees stay in the pool.",
     "exits": "At the close of the exit minute. Signal exits come 1 minute after the signal is known. Positions with no exit and no pull by 09:37:20 UTC are valued at the last candle.",
     "signals": "Each signal is read at the close of a minute and counts as right if a pull follows within 15 minutes. The base rate is the share of pool-minutes with a pull in the next 15 minutes.",
-    "buyer": "The token is held from the server's check at the flag to a later 5-min check, at those checks' prices: 0.30% fee each way, a pull before the exit counts as -100%, price impact and SOL's own move are ignored. Pools flagged too recently for an exit time are left out of it. Pool files copied at 09:21:43 UTC.",
+    "tokenFromFlag": "The token is held from the server's check at the flag to a later 5-min check, at those checks' prices: 0.30% fee each way, a pull before the exit counts as -100%, price impact and SOL's own move are ignored. Pools flagged too recently for an exit time are left out of it. Pool files copied at 09:21:43 UTC.",
     "source": "RESEARCH.json#/reports/backtest/findings/0/evidence; backtest/results/counts.json#/api_calls_logged; backtest/results/counts.json#/lp_bps; backtest/scripts/backtest.py#Model; backtest/scripts/common.py#def drain_info; backtest/scripts/signals.py#A firing is a true warning; landscape/scripts/exit_rules.py#Assumptions; landscape/data/COPY_TIME.txt#2026-12-06T09:21:43Z"
   },
   "sources": {
     "root": "files from the 6 Dec 2026 research run, not in this repo",
     "format": "Each source is <path in that run>#<JSON pointer>, or #<table or line label> for text files. Several are joined by \"; \".",
-    "reviewed": "Each report was checked by a second run with its own code on the same data. Where that run corrected a figure, the corrected value is used, corrected is true and reportSaid keeps the report's value.",
+    "reviewed": "Each report was checked by a second run with its own code on the same data. secondRun points to its check of each figure. Where that run corrected a figure, the corrected value is used, corrected is true and reportSaid keeps the report's value.",
     "fields": {
       "date": "RESEARCH.json#/reports/backtest/findings/0/claim",
       "paperLine": "backtest/results/counts.json#/pools_trading_when_flagged; backtest/results/counts.json#/flags; backtest/scripts/backtest.py#STAKE; RESEARCH.json#/reports/backtest/findings/13/claim",
       "answer": "backtest/results/counts.json#/lp_bps; RESEARCH.json#/verdicts/execution/verdicts/3/note; RESEARCH.json#/verdicts/landscape/verdicts/6/note; RESEARCH.json#/reports/landscape/findings/9/numbers; RESEARCH.json#/verdicts/backtest/verdicts/9/note",
-      "buyAtFlagLead": "landscape/scripts/exit_rules.py#Assumptions"
+      "tokenFromFlagLead": "landscape/scripts/exit_rules.py#Assumptions"
     },
     "files": {
       "RESEARCH.json": "The research reports of 6 Dec 2026 and the second run's check of each.",

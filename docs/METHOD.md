@@ -72,7 +72,7 @@ Paper test on recorded data. 58 pools flagged on 6 Dec 2026, 04:52 to 09:17 UTC.
 
 In pools made by a wallet, every trade pays 0.25% to the pool's liquidity, and that wallet holds all of it. On recorded data, an outside LP would have lost money under all 22 exit rules tested that do not know when the pull comes. The least bad, Hold 5 min, came to −$477.26 over 58 positions; Hold 60 min to −$1,232.97. Only perfect foresight, out the minute before the pull, came out ahead (+$817.56), and it is not a rule anyone can follow.
 
-Pulls come without warning: bots traded until a median 1.5 s before each pull (48 pulls), and the price in SOL rose a median 6.4% in the 15 minutes before it (46 pools). The table, method and a source for each figure are on `/record` and in `studies/toll-2026-12-06.json`. The sources are files from the 6 Dec research run, not in this repo; a second run with its own code checked each report on the same data. The study covers one morning: 4 creators made 15 of its 48 pulls.
+Pulls come with little warning: trading went on until a median 1.5 s before each pull (48 pulls), and the price in SOL rose a median 6.4% in the 15 minutes before it (46 pools). The table and method are on `/record`, and a source for each figure is in `studies/toll-2026-12-06.json` (also in `/api/record`). The sources are files from the 6 Dec research run, not in this repo; a second run with its own code checked each report on the same data. The study covers one morning: 4 creators made 15 of its 48 pulls.
 
 Powered by [Coingecko API](https://www.coingecko.com/en/api/).
 

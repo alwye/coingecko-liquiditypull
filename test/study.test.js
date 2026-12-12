@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import module from 'node:module';
 
 const study = JSON.parse(fs.readFileSync(new URL('../studies/toll-2026-12-06.json', import.meta.url), 'utf8'));
 
-const NOT_COPY = new Set(['source', 'verdict', 'id', 'kind', 'fields']);
+const NOT_COPY = new Set(['source', 'secondRun', 'id', 'kind', 'fields']);
 const BARRED = /\b(safe|safer|safety|buys?|buying|buyers?|bought|sells?|sold|selling|sales?|avoid(s|ed|ing)?|scams?|rugs?|rugged|rugpulls?|profits?|profitable)\b/i;
 
 // Every object below the top level, with its path; the sources block is the key, not data.
@@ -52,8 +53,8 @@ test('every text with a figure in it has a source', () => {
   }
 });
 
-test('each source and verdict names a listed research file and a place in it', () => {
-  const refs = objects(study).flatMap(([, o]) => [o.source, o.verdict].filter((s) => typeof s === 'string'));
+test('each source and secondRun pointer names a listed research file and a place in it', () => {
+  const refs = objects(study).flatMap(([, o]) => [o.source, o.secondRun].filter((s) => typeof s === 'string'));
   refs.push(...Object.values(study.sources.fields));
   assert.ok(refs.length > 100);
   for (const r of refs.flatMap((s) => s.split('; '))) {
@@ -85,10 +86,10 @@ test('the figures shown on /record are present', () => {
     60: { n: 44, meanPct: -29.3 },
   };
   for (const [min, want] of Object.entries(tokens)) {
-    const row = study.buyAtFlag.find((r) => r.exitMin === Number(min));
+    const row = study.tokenFromFlag.find((r) => r.exitMin === Number(min));
     assert.deepEqual(pick(row, Object.keys(want)), want, `token at the flag, out after ${min} min`);
   }
-  assert.deepEqual(study.buyAtFlag.filter((r) => r.onRecord).map((r) => r.exitMin), [5, 30, 60]);
+  assert.deepEqual(study.tokenFromFlag.filter((r) => r.onRecord).map((r) => r.exitMin), [5, 30, 60]);
 
   const why = study.why.filter((w) => w.onRecord).map((w) => w.text).join(' ');
   for (const figure of ['1.5 s', '6.4%', '35%', '17.7%']) assert.ok(why.includes(figure), figure);
@@ -98,7 +99,7 @@ test('every realistic exit rule lost, and the answer says how many were tested',
   const realistic = study.exitRules.filter((r) => r.kind !== 'end');
   assert.equal(realistic.length, 22);
   for (const r of study.exitRules) assert.ok(r.totalUsd < 0, r.id);
-  for (const r of study.buyAtFlag) assert.ok(r.meanPct < 0, `${r.exitMin} min`);
+  for (const r of study.tokenFromFlag) assert.ok(r.meanPct < 0, `${r.exitMin} min`);
   assert.ok(study.answer.includes('22 exit rules'));
   assert.ok(study.foresight.totalUsd > 0);
 });
@@ -172,4 +173,51 @@ test('the sources say where they are, with no local paths and no reviewer wordin
   assert.match(study.sources.reviewed, /^Each report was checked by a second run with its own code on the same data\./);
   const shown = [...copy(study).map(([, t]) => t), study.sources.root, study.sources.format, study.sources.reviewed, ...Object.values(study.sources.files)];
   for (const t of shown) assert.doesNotMatch(t, /\b(reviewers?|verdicts?)\b/i, t);
+});
+
+// Keys are read by bots in /api/record: none says verdict or buy. The pointers' values keep RESEARCH.json's own
+// paths (#/verdicts/...), since they must stay true to the file they name.
+test('no key in the study is named verdict, reviewer, buy or sell', () => {
+  const keys = [];
+  const walk = (n) => {
+    if (Array.isArray(n)) n.forEach(walk);
+    else if (n && typeof n === 'object') for (const [k, v] of Object.entries(n)) (keys.push(k), walk(v));
+  };
+  walk(study);
+  for (const k of keys) assert.doesNotMatch(k, /verdict|reviewer|buy|sell/i, k);
+  assert.match(study.sources.reviewed, /secondRun points to its check of each figure/);
+});
+
+// The notes panel on /record, built by public/record.js in Node with a small stand-in for the DOM: it prints
+// the notes and corrections, and no pointer into the research files (they are not in this repo).
+test('the study notes on /record print no research file pointer and no reviewer or verdict wording (built)', async () => {
+  class FakeNode {
+    constructor(tag) { Object.assign(this, { tag, kids: [], dataset: {}, className: '' }); }
+    append(...k) { this.kids.push(...k); }
+    setAttribute() {}
+    addEventListener() {}
+    get textContent() { return this.kids.map((k) => (typeof k === 'string' ? k : k.textContent)).join(''); }
+    set textContent(v) { this.kids = [String(v)]; }
+  }
+  globalThis.Node = FakeNode;
+  globalThis.document = { createElement: (t) => new FakeNode(t), createElementNS: (_, t) => new FakeNode(t) };
+  const UI = new URL('../public/ui.js', import.meta.url).href;
+  if (module.registerHooks) module.registerHooks({ resolve: (spec, ctx, next) => next(spec === '/ui.js' ? UI : spec, ctx) });
+  else module.register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, n) => n(s === '/ui.js' ? ${JSON.stringify(UI)} : s, c);`)}`);
+  const { studyNotes } = await import('../public/record.js');
+
+  const rules = [...study.exitRules.filter((r) => r.onRecord), { ...study.foresight, id: 'foresight' }];
+  const out = studyNotes(study, rules, study.tokenFromFlag.filter((x) => x.onRecord), study.why.filter((x) => x.onRecord));
+  const shown = out.filter(Boolean).map((n) => n.textContent).join('\n').replace(/ /g, ' ');
+
+  assert.ok(shown.startsWith(`Sources: ${study.sources.root}. The source of each figure in that run is in /api/record.`), shown.slice(0, 120));
+  assert.ok(shown.includes('Later pulls: '), 'later pulls note');
+  assert.ok(shown.includes('Corrected by the second run: the report said 3 pools.'), 'a correction');
+  for (const r of rules.filter((x) => x.note && x.id !== 'foresight')) assert.ok(shown.includes(r.note), r.id);
+  // Every pointer the study holds, and every file it names, stays off the page.
+  const pointers = objects(study).flatMap(([, o]) => [o.source, o.secondRun, o.reportSaid?.source]).filter((x) => typeof x === 'string');
+  for (const ref of [...pointers, ...Object.values(study.sources.fields)].flatMap((x) => x.split('; '))) assert.ok(!shown.includes(ref), ref);
+  for (const file of Object.keys(study.sources.files)) assert.ok(!shown.includes(file), file);
+  assert.doesNotMatch(shown, /\.json|\.txt|\.py|#\//);
+  assert.doesNotMatch(shown, /\b(reviewers?|verdicts?)\b/i);
 });

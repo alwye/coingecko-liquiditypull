@@ -235,8 +235,8 @@ function tollColumns(later) {
 }
 
 // 'after 5 min, mean −9.6%, median +0.9%, 7 of 57 wiped out'
-function buyPart(x) {
-  const p = `study.buyAtFlag[exitMin=${x.exitMin}]`;
+function tokenPart(x) {
+  const p = `study.tokenFromFlag[exitMin=${x.exitMin}]`;
   return ['after ', int(x.exitMin, `${p}.exitMin`), ' min, mean ', fig(pctExact(x.meanPct), `${p}.meanPct`, 'pctx'), ', median ', fig(pctExact(x.medianPct), `${p}.medianPct`, 'pctx'),
     ', ', int(x.wipedOut, `${p}.wipedOut`), ' of ', int(x.n, `${p}.n`), ' wiped out'];
 }
@@ -250,37 +250,34 @@ function reportSaid(rs, p) {
   else if (Number.isFinite(rs.pools)) said.push(int(rs.pools, `${p}.reportSaid.pools`), ' pools');
   else if (typeof rs.text === 'string') said.push(text(rs.text, `${p}.reportSaid.text`));
   if (!said.length) return null;
-  return [' Corrected by the second run: the report said ', said, rs.note ? ['. ', text(rs.note, `${p}.reportSaid.note`)] : null,
-    rs.source ? [' (', text(rs.source, `${p}.reportSaid.source`, 'mono src'), ')'] : null, '.'];
+  return ['Corrected by the second run: the report said ', said, rs.note ? ['. ', text(rs.note, `${p}.reportSaid.note`)] : null, '.'];
 }
 
-// One source note: what it is for, the study's note, its source, and what the second run corrected. The
-// pointer to the second run's check (verdict in the JSON) stays in /api/record.
-function sourceItem(what, obj, p) {
-  if (!obj || typeof obj !== 'object' || !obj.source) return null;
-  return el('li', null,
-    el('span', 'src-what', what), ': ',
-    obj.note && p !== 'study.foresight' ? [text(obj.note, `${p}.note`), ' '] : null,
-    'Source: ', text(obj.source, `${p}.source`, 'mono src'), '.',
-    obj.corrected ? reportSaid(obj.reportSaid, p) : null);
+// One note on a figure: what it is for, the study's note, and what the second run corrected. The pointers
+// into the research files (source, secondRun, reportSaid.source) stay in /api/record and the study file:
+// those files are not in this repo, so the page does not list them.
+function noteItem(what, obj, p) {
+  if (!obj || typeof obj !== 'object') return null;
+  const note = obj.note && p !== 'study.foresight' ? text(obj.note, `${p}.note`) : null;
+  const fix = obj.corrected ? reportSaid(obj.reportSaid, p) : null;
+  if (!note && !fix) return null;
+  return el('li', null, el('span', 'src-what', what), ': ', note, note && fix ? ' ' : null, fix);
 }
 
-function sourceList(s, shownRules, buyRows, whyRows) {
-  const f = s.sources?.fields || {};
+// The study's notes panel: where its sources are, then a note for each figure that has one.
+export function studyNotes(s, shownRules, tokenRows, whyRows) {
   const items = [
-    sourceItem('Sample', s.sample, 'study.sample'),
-    sourceItem('Later pulls', s.sample?.laterPulls, 'study.sample.laterPulls'),
-    f.paperLine ? el('li', null, el('span', 'src-what', 'First line'), ': Source: ', text(f.paperLine, 'study.sources.fields.paperLine', 'mono src'), '.') : null,
-    f.answer ? el('li', null, el('span', 'src-what', 'Answer'), ': Source: ', text(f.answer, 'study.sources.fields.answer', 'mono src'), '.') : null,
-    ...shownRules.map((r) => sourceItem(text(r.rule, `${rulePath(r)}.rule`), r, rulePath(r))),
-    f.buyAtFlagLead ? el('li', null, el('span', 'src-what', 'Holding the token, method'), ': Source: ', text(f.buyAtFlagLead, 'study.sources.fields.buyAtFlagLead', 'mono src'), '.') : null,
-    ...buyRows.map((x) => sourceItem(['Holding the token, after ', int(x.exitMin, `study.buyAtFlag[exitMin=${x.exitMin}].exitMin`), ' min'], x, `study.buyAtFlag[exitMin=${x.exitMin}]`)),
-    ...whyRows.map((x) => sourceItem(text(x.text, `study.why[id=${x.id}].text`), { ...x, note: null }, `study.why[id=${x.id}]`)),
+    noteItem('Sample', s.sample, 'study.sample'),
+    noteItem('Later pulls', s.sample?.laterPulls, 'study.sample.laterPulls'),
+    ...shownRules.map((r) => noteItem(text(r.rule, `${rulePath(r)}.rule`), r, rulePath(r))),
+    ...tokenRows.map((x) => noteItem(['Holding the token, after ', int(x.exitMin, `study.tokenFromFlag[exitMin=${x.exitMin}].exitMin`), ' min'], x, `study.tokenFromFlag[exitMin=${x.exitMin}]`)),
+    ...whyRows.map((x) => noteItem(text(x.text, `study.why[id=${x.id}].text`), { ...x, note: null }, `study.why[id=${x.id}]`)),
   ].filter(Boolean);
   const src = s.sources || {};
   return [
-    el('p', null, src.root ? ['Sources: ', text(src.root, 'study.sources.root'), '. '] : null, src.format ? [text(src.format, 'study.sources.format'), ' '] : null, src.reviewed ? text(src.reviewed, 'study.sources.reviewed') : null),
-    el('ul', 'src-list', items),
+    el('p', null, src.root ? ['Sources: ', text(src.root, 'study.sources.root'), '. '] : null,
+      'The source of each figure in that run is in /api/record. A second run with its own code checked each report on the same data; where it corrected a figure, the note says what the report said.'),
+    items.length ? el('ul', 'src-list', items) : null,
   ];
 }
 
@@ -290,18 +287,18 @@ function tollBox(s) {
   const later = s.sample?.laterPulls?.pools;
   const t = ui.table({ columns: tollColumns(later), rows: shown, key: (r) => r.id, fold: 'labels', label: 'Exit rules of the recorded paper test', className: 'r-toll r-keep', rowClass: (r) => (r.id === 'foresight' ? 'is-foresight' : null) });
   t.table.dataset.rows = 'toll';
-  const buyRows = (Array.isArray(s.buyAtFlag) ? s.buyAtFlag : []).filter((x) => x && x.onRecord);
+  const tokenRows = (Array.isArray(s.tokenFromFlag) ? s.tokenFromFlag : []).filter((x) => x && x.onRecord);
   const whyRows = (Array.isArray(s.why) ? s.why : []).filter((x) => x && x.onRecord);
   const lp = s.sample?.laterPulls;
   const day = Date.parse(s.date);
-  const sourcesPanel = el('details', 'sources', el('summary', null, 'Sources and notes for each figure'), sourceList(s, shown, buyRows, whyRows));
+  const sourcesPanel = el('details', 'sources', el('summary', null, 'Sources and notes'), studyNotes(s, shown, tokenRows, whyRows));
   return section('toll-h', [text(s.title || 'Can an outsider collect the toll?', 'study.title', ''), ' ', el('span', 'h-sub', text(s.label || 'Recorded study', 'study.label', ''), Number.isFinite(day) ? [', ', fig(ui.utcDay(day), 'study.date', 'date', '')] : null)],
     el('div', 'toll',
       el('p', 'toll-paper', text(s.paperLine, 'study.paperLine')),
       s.answer ? el('p', 'toll-answer', text(s.answer, 'study.answer')) : null,
       t.el,
       lp && Number.isFinite(lp.pools) ? el('p', 'footnote', 'The ', int(lp.pools, 'study.sample.laterPulls.pools'), ' later pulls: ', lp.note ? text(lower(lp.note), 'study.sample.laterPulls.note') : 'pools pulled after the data ended.') : null,
-      buyRows.length ? el('p', 'toll-line', s.buyAtFlagLead ? text(s.buyAtFlagLead, 'study.buyAtFlagLead') : 'Holding the token from the flag instead', ': ', joinAll(buyRows.map(buyPart), '; '), '.') : null,
+      tokenRows.length ? el('p', 'toll-line', s.tokenFromFlagLead ? text(s.tokenFromFlagLead, 'study.tokenFromFlagLead') : 'Holding the token from the flag instead', ': ', joinAll(tokenRows.map(tokenPart), '; '), '.') : null,
       whyRows.length ? el('p', 'toll-line', 'Why: ', s.whyLead ? [text(s.whyLead, 'study.whyLead'), ' '] : null, joinAll(whyRows.map((x) => text(x.text, `study.why[id=${x.id}].text`)), ' ')) : null,
       sourcesPanel,
       ui.caption('recorded study: every figure in this box comes from the study in /api/record')));
