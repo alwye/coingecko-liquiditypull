@@ -128,7 +128,7 @@ const KM_COLUMNS = [
 ];
 
 const NOT_COUNTED = { lpBurned: 'LP burned', lpUnread: 'LP history not read', coldStart: 'late flag', seenEmpty: 'empty when first seen' };
-const SHAPES = { withdraw: 'Withdraw', 'withdraw + sell': 'Withdraw + swap', 'in steps': 'In steps', 'sold out': 'Sold out' };
+const SHAPES = { withdraw: 'Withdraw', 'withdraw + sell': 'Withdraw + swap', 'in steps': 'In steps', 'sold out': 'Emptied by trades' };
 
 function flagToPull(r) {
   const m = r.minutesToPull;
@@ -321,7 +321,7 @@ function summaryLine(r) {
   if (c.quiet > 0) parts.push([int(c.quiet, 'record.counted.quiet', 'fig'), ' quiet (no trade for an hour)']);
   if (c.emptied > 0) parts.push([int(c.emptied, 'record.counted.emptied', 'fig'), ' emptied by trades']);
   if (c.stopped > 0) parts.push([int(c.stopped, 'record.counted.stopped', 'fig'), ' no longer followed']);
-  return [int(c.n, 'record.counted.n', 'fig'), ` ${ui.plural(c.n, 'pool')} flagged while trading`, rule, ' ', joinAll(parts, ', '), '.',
+  return [int(c.n, 'record.counted.n', 'fig'), ` counted ${ui.plural(c.n, 'pool')} flagged while trading`, rule, ' ', joinAll(parts, ', '), '.',
     c.chainUnknown > 0 ? [' ', int(c.chainUnknown, 'record.counted.chainUnknown'), ' not read on Solana yet.'] : null];
 }
 
@@ -394,7 +394,8 @@ function addsLine(r) {
   const a = r.outsideAdds || {};
   if (!(r.counted?.n > 0)) return 'Liquidity added by other wallets: no counted pools yet.';
   return ['Liquidity added by other wallets: ',int(a.adds, 'record.outsideAdds.adds', 'fig'), ' in the ', int(a.poolsRead, 'record.outsideAdds.poolsRead'), ' of ',
-    int(r.counted?.n, 'record.counted.n'), ' counted pools whose liquidity history was read on Solana from their creation. The others were read from their flag on, so adds before the flag are not seen.'];
+    int(r.counted?.n, 'record.counted.n'), ' counted pools whose liquidity history was read on Solana from their creation, as for pools flagged before the 10 s watch started. ',
+    'At each flag the watch notes the pool\'s newest liquidity transaction and reads on from it, and reads from creation only without that note. So the others were read from their flag on, and adds before the flag are not seen.'];
 }
 
 function pullsSub(b) {

@@ -9,7 +9,7 @@ const UI = new URL('../public/ui.js', import.meta.url).href;
 if (module.registerHooks) module.registerHooks({ resolve: (spec, ctx, next) => next(spec === '/ui.js' ? UI : spec, ctx) });
 else module.register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, n) => n(s === '/ui.js' ? ${JSON.stringify(UI)} : s, c);`)}`);
 const { timelineRows } = await import('../public/check.js');
-const { tileTexts } = await import('../public/app.js');
+const { tileTexts, recordText } = await import('../public/app.js');
 
 // The page puts a no-break space between a number and its unit (ui.js NBSP).
 const flat = (x) => (Array.isArray(x) ? x.map(flat).join('') : x == null ? '' : String(x)).replace(/\u00a0/g, ' ');
@@ -68,12 +68,13 @@ test('the pages and the server carry the same attribution, in the guide\'s words
   assert.equal(server.attributionLine(), 'Powered by Coingecko API (https://www.coingecko.com/en/api/)');
 });
 
-// The copy rule: no verdict words in what the pages or the check show. 'withdraw + sell' is the shape key
-// the record stores (src/chain.js); the pages show it as 'Withdraw + swap'.
+// The copy rule: no verdict words in what the pages or the check show. 'withdraw + sell' and 'sold out' are
+// shape keys the record stores (src/chain.js, src/routes.js); the pages show them as 'Withdraw + swap' and
+// 'Emptied by trades'.
 test('copy: the strings the pages and the check show use no verdict words, and no "v1" (built)', async () => {
   const fs = await import('node:fs');
   const BARRED = /\b(safe|safer|safety|buy|buys|buying|sell|sells|selling|avoid|avoids|avoided|scams?|rugs?|rugged|profits?|profitable)\b/i;
-  const KEYS = new Set(["'withdraw + sell'"]);
+  const KEYS = new Set(["'withdraw + sell'", "'sold out'"]);
   const files = ['public/app.js', 'public/check.js', 'public/record.js', 'public/ui.js', 'public/index.html', 'src/check.js', 'src/flags.js', 'src/routes.js'];
   for (const f of files) {
     const code = fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
@@ -81,7 +82,18 @@ test('copy: the strings the pages and the check show use no verdict words, and n
     for (const s of strings) {
       if (KEYS.has(s)) continue;
       assert.doesNotMatch(s, BARRED, `${f}: ${s.slice(0, 80)}`);
+      assert.doesNotMatch(s, /\bsold out\b/i, `${f}: ${s.slice(0, 80)}`);
       assert.doesNotMatch(s, /\bby v1\b/i, `${f}: ${s.slice(0, 80)}`);
     }
   }
+});
+
+// The replay of 12 Dec: 1,905 counted of 1,947 flagged while trading (late-scan and LP-burned flags are listed,
+// not counted), and 201 counted pools read on Solana from creation.
+test('board: the record line says the pools are the counted ones, and the adds tile says which pools were read from creation (built)', () => {
+  const rec = { from: Date.parse('2026-12-06T04:52:31Z'), counted: { n: 1905, pulled: 1897 }, km: { n: 1905, medianMin: 39.158 } };
+  assert.equal(recordText(rec), 'Since 6 Dec 2026 04:52 UTC: 1,905 counted pools flagged while trading, 1,897 pulled. Half were pulled within 39 minutes of the flag (Kaplan-Meier, n=1,905).');
+  const adds = tileTexts({ record: { outsideAdds: { poolsRead: 201, adds: 0 } }, trading: [] })[3];
+  assert.equal(flat(adds.label), 'liquidity adds by other wallets');
+  assert.equal(flat(adds.note), 'in 201 pools whose liquidity history was read on Solana from creation, as for pools flagged before the 10 s watch started. The watch reads the others from their flag on.');
 });

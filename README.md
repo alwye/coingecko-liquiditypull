@@ -1,6 +1,6 @@
 # Tollbooth
 
-Tollbooth follows busy new PumpSwap pools on Solana whose maker holds all the liquidity. Since 6 Dec 2026 it flagged 1,905 of them while they traded, and the maker pulled the liquidity from 1,897, half within 39 minutes of the flag (as read on 12 Dec 2026 at 14:36 UTC). Paste a token before a trade, or read the flags as a skip list.
+Tollbooth follows busy new PumpSwap pools on Solana whose maker holds all the liquidity. Since 6 Dec 2026 its record counts 1,905 of them, each flagged while it traded. The maker pulled the liquidity from 1,897, half within 39 minutes of the flag (as read on 12 Dec 2026 at 14:36 UTC). Paste a token before a trade, or read the flags as a skip list.
 
 It is for traders and trading bots that pick new pools from volume rankings. The trading in these pools points to bots (inferred from the API's 24 h counts: 20 or more wallets bought for each one that sold, or 25 or more trades per wallet). Every trade pays 0.25% to the pool's liquidity (the toll), and the maker holds all of it.
 
@@ -134,7 +134,7 @@ A paper test on recorded data, with no real money, of 58 pools flagged on 6 Dec 
 
 ## Tests
 
-`npm test` runs the `node:test` suite in `test/`: no dependencies and no outbound calls. Its 40 fixture files (plus one probe script, `test/fixtures/server/probe.mjs`) are trimmed from real API replies, RPC replies and record files (a few are built from them, and say so), and each names its source in `_source`. All 373 tests passed on 12 Dec 2026 on Node 26.11.1 and 22.23.2.
+`npm test` runs the `node:test` suite in `test/`: no dependencies and no outbound calls. Its 40 fixture files (plus one probe script, `test/fixtures/server/probe.mjs`) are trimmed from real API replies, RPC replies and record files (a few are built from them, and say so), and each names its source in `_source`. All 374 tests passed on 12 Dec 2026 on Node 26.11.1 and 22.23.2.
 
 ## More
 

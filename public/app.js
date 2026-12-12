@@ -202,7 +202,7 @@ function markNew(table, seen, loaded) {
 
 const since = (from) => (Number.isFinite(from) ? `${ui.utcDay(from)} ${ui.utcClock(from)} UTC` : 'its start');
 
-function recordText(rec) {
+export function recordText(rec) {
   const c = rec.counted || {};
   const km = rec.km || {};
   const start = Number.isFinite(rec.from) ? `Since ${ui.utcDay(rec.from, { year: true })} ${ui.utcClock(rec.from)} UTC` : 'So far';
@@ -210,7 +210,7 @@ function recordText(rec) {
   const m = km.medianMin;
   const mins = Number.isFinite(m) ? Math.round(m) : null;
   const half = mins === null ? 'Fewer than half were pulled so far' : m < 0.5 ? 'Half were pulled within a minute of the flag' : `Half were pulled within ${mins} ${ui.plural(mins, 'minute')} of the flag`;
-  return `${start}: ${ui.int(c.n)} ${ui.plural(c.n, 'pool')} flagged while trading, ${ui.int(c.pulled)} pulled. ${half} (Kaplan-Meier, n=${ui.int(km.n)}).`;
+  return `${start}: ${ui.int(c.n)} counted ${ui.plural(c.n, 'pool')} flagged while trading, ${ui.int(c.pulled)} pulled. ${half} (Kaplan-Meier, n=${ui.int(km.n)}).`;
 }
 
 export function tileTexts(b) {
@@ -257,7 +257,7 @@ export function tileTexts(b) {
     {
       fig: ui.int(adds.adds),
       label: ui.plural(adds.adds, 'liquidity add by another wallet', 'liquidity adds by other wallets'),
-      note: `in ${ui.int(adds.poolsRead)} ${ui.plural(adds.poolsRead, 'pool')} whose liquidity history was read on Solana from creation. The rest were read from the flag on.`,
+      note: `in ${ui.int(adds.poolsRead)} ${ui.plural(adds.poolsRead, 'pool')} whose liquidity history was read on Solana from creation, as for pools flagged before the 10 s watch started. The watch reads the others from their flag on.`,
     },
   ];
 }
@@ -380,7 +380,7 @@ function signedBy(r) {
   return r.source === 'v1' ? el('span', { class: 'muted', title: V1_PULL }, 'not read') : notRead();
 }
 
-const SHAPES = { withdraw: 'Withdraw', 'withdraw + sell': 'Withdraw + swap', 'in steps': 'In steps', 'sold out': 'Sold out' };
+const SHAPES = { withdraw: 'Withdraw', 'withdraw + sell': 'Withdraw + swap', 'in steps': 'In steps', 'sold out': 'Emptied by trades' };
 
 // How long after the block the pull was seen: seconds up to 10 min.
 function seenAfter(ms) {
