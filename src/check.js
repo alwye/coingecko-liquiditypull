@@ -76,11 +76,11 @@ function clock(ms, now, secs = false) {
   return utcDay(ms) === utcDay(now) ? `${t} UTC` : `${date(ms)} ${t} UTC`;
 }
 
-function ago(ms, now) {
+export function ago(ms, now) {
   const m = Math.max(0, Math.round((now - ms) / MIN));
   if (m < 90) return `${m} ${plural(m, 'minute', 'minutes')} ago`;
   if (m < 48 * 60) return `${(m / 60).toFixed(1)} hours ago`;
-  return `${Math.round(m / 1440)} days ago`;
+  return `${Math.floor(m / 1440)} days ago`; // whole days: 5.5 days is 5 days ago
 }
 
 function usd(x) {
@@ -387,12 +387,12 @@ function volumeText(r, at) {
   return `${young ? 'Volume so far' : 'Volume in 24 hours'}: ${usd(v)}${rate}.`;
 }
 
-function recordLine(stats) {
+export function recordLine(stats) {
   const since = Number.isFinite(stats.from) ? `Record since ${date(stats.from)} ${new Date(stats.from).toISOString().slice(11, 16)} UTC` : 'Record';
   const { n, medianMin } = stats.km;
   return medianMin === null
-    ? `${since}: fewer than half of flagged pools were pulled so far (n=${n}).`
-    : `${since}: half of flagged pools were pulled within ${Math.round(medianMin)} min of the flag (n=${n}).`;
+    ? `${since}: fewer than half of flagged pools were pulled so far (n=${int(n)}).`
+    : `${since}: half of flagged pools were pulled within ${Math.round(medianMin)} min of the flag (n=${int(n)}).`;
 }
 
 // Of record pools still trading this pool's own time after their flag, the share pulled in the next 30 min.

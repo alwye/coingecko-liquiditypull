@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Checker, statusOf, kindOf, pickPool, flagRule, percent, perWallet, pullFrom, under, sol, sentence, LINES, STATUS_TEXT, OTHER_HOLDERS, NOT_READ } from '../src/check.js';
+import { Checker, ago, recordLine, statusOf, kindOf, pickPool, flagRule, percent, perWallet, pullFrom, under, sol, sentence, LINES, STATUS_TEXT, OTHER_HOLDERS, NOT_READ } from '../src/check.js';
 import { poolRow, walletPattern } from '../src/signals.js';
 import { b58encode } from '../src/solana.js';
 import { kaplanMeier, rowsFor } from '../src/record.js';
@@ -971,4 +971,16 @@ test('wording: no answer says safe, buy, sell, avoid, scam, rug or profit', () =
     if (r.flagRule) words.push(r.flagRule.text, ...r.flagRule.reasons);
   }
   for (const w of words.filter(Boolean)) assert.doesNotMatch(w, banned, w);
+});
+
+test('ages count whole days, and the record line groups thousands as the board does', () => {
+  const now = T('2026-12-12T14:36:40Z');
+  // The replay of 12 Dec: a pool made 12 min before its flag, both about 5.5 days before the end.
+  assert.equal(ago(T('2026-12-07T02:33:38Z'), now), '5 days ago');
+  assert.equal(ago(T('2026-12-07T02:45:14Z'), now), '5 days ago');
+  assert.equal(ago(T('2026-12-10T14:36:40Z'), now), '2 days ago');
+  assert.equal(ago(T('2026-12-12T13:06:40Z'), now), '1.5 hours ago');
+  const from = T('2026-12-06T04:52:31Z');
+  assert.equal(recordLine({ from, km: { n: 1905, medianMin: 39.158 } }), 'Record since 6 Dec 04:52 UTC: half of flagged pools were pulled within 39 min of the flag (n=1,905).');
+  assert.equal(recordLine({ from, km: { n: 12, medianMin: null } }), 'Record since 6 Dec 04:52 UTC: fewer than half of flagged pools were pulled so far (n=12).');
 });
