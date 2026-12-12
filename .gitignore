@@ -12,3 +12,11 @@ data/
 .env.*
 !.env.example
 *.log
+
+# agent tooling, kept out of the public repo
+.beads/
+.claude/
+.codex/
+.agents/
+AGENTS.md
+CLAUDE.md
