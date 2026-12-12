@@ -1048,10 +1048,10 @@
  "sources": {
   "note": "Built from files of the 8 Dec 2026 research run, not in this repo. Each row joins one pool across them by pool address.",
   "files": {
-   "holdout/run/dataset/pools.jsonl": "Tollbooth's new-pool log: first sight and the API's figures then.",
-   "holdout/run/dataset/chain/pools-chain.jsonl": "The Solana reads: pool account, LP mint history from creation, the pull and its signers.",
-   "holdout/run/dataset/chain/mints.jsonl": "The Solana reads of each mint account.",
-   "forward/pools.jsonl": "The 20 s research collector's first sight of each pool."
+   "new-pool log extract (pools.jsonl)": "Tollbooth's new-pool log: first sight and the API's figures then.",
+   "Solana pool reads (pools-chain.jsonl)": "The Solana reads: pool account, LP mint history from creation, the pull and its signers.",
+   "Solana mint reads (mints.jsonl)": "The Solana reads of each mint account.",
+   "20 s research collector (pools.jsonl)": "The 20 s research collector's first sight of each pool."
   }
  }
 }

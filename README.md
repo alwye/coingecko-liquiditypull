@@ -49,16 +49,7 @@ Without a key, `npm start` stops with `COINGECKO_API_KEY is not set. Copy .env.e
 
 ### Docker
 
-Not tested: the image has not been built yet (there was no Docker on the machine it was written on). Build from this folder:
-
-```sh
-docker build -t tollbooth .
-docker run -p 3000:3000 tollbooth node src/server.js --replay      # replay: no key, no volume
-read -rs COINGECKO_API_KEY && export COINGECKO_API_KEY             # live: paste the key; nothing is shown
-docker run -e COINGECKO_API_KEY -p 3000:3000 -v tollbooth-data:/data tollbooth
-```
-
-Fly.io settings for a live host and a replay host, also not tested: [docs/METHOD.md](docs/METHOD.md#deploy).
+Not tested: the image has not been built yet. The commands, and Fly.io settings for a live host and a replay host (also not tested): [docs/METHOD.md](docs/METHOD.md#deploy).
 
 ## Use it
 
@@ -84,11 +75,11 @@ The board on a phone (390 px wide), in replay, clock stopped at 12 Dec 2026 14:3
 On one night of new PumpSwap pools made by a wallet, nearly every pool lost its liquidity to that wallet, and busy trading, listed liquidity and token checks gave no sign of it.
 
 - 979 of 984 (99.5%) were pulled by the wallet that made them, always as the only signer. The other 5 were still open 4-9 h after launch.
-- About half were pulled within 7 minutes of launch, and 9 in 10 within an hour. Every pull came within 6 h.
+- About half were pulled within 7 minutes of launch, and 880 of 984 (89%) within an hour. Every pull came within 6 h.
 - Busy-looking pools were pulled too. When Tollbooth's new-pool log (read every 5 min) first saw them, the 694 still open showed a median 185 buyers and $16k of volume. 689 of those 694 were pulled.
 - Listed liquidity, token checks and tiny LP burns gave no sign: [more facts from that night](docs/METHOD.md#the-night-of-new-pools).
 
-Scope: the 984 wallet-made PumpSwap SOL pools born 7 Dec 2026 21:00 to 8 Dec 2026 06:00 UTC that Tollbooth's new-pool log found on the Coingecko API, checked on Solana. One row per pool, with the method, what the log missed, and each fact above recomputed in its test: [studies/newpools-2026-12-08.json](studies/newpools-2026-12-08.json). Powered by [Coingecko API](https://www.coingecko.com/en/api/)
+Scope: the 984 wallet-made PumpSwap SOL pools born 7 Dec 2026 21:00 to 8 Dec 2026 06:00 UTC that Tollbooth's new-pool log found on the Coingecko API, checked on Solana. One row per pool, with the method, what the log missed, and each fact above recomputed in its test: [studies/newpools-2026-12-08.json](studies/newpools-2026-12-08.json). Powered by [Coingecko API](https://www.coingecko.com/en/api/).
 
 ## How Coingecko API is used
 
@@ -134,7 +125,7 @@ A paper test on recorded data, with no real money, of 58 pools flagged on 6 Dec 
 
 ## Tests
 
-`npm test` runs the `node:test` suite in `test/`: no dependencies and no outbound calls. Its 40 fixture files (plus one probe script, `test/fixtures/server/probe.mjs`) are trimmed from real API replies, RPC replies and record files (a few are built from them, and say so), and each names its source in `_source`. All 374 tests passed on 12 Dec 2026 on Node 26.11.1 and 22.23.2.
+`npm test` runs the `node:test` suite in `test/`: no dependencies and no outbound calls. Its 40 fixture files (plus one probe script, `test/fixtures/server/probe.mjs`) are trimmed from real API replies, RPC replies and record files (a few are built from them, and say so), and each names its source in `_source`. All 375 tests passed on 12 Dec 2026 on Node 26.11.1 and 22.23.2.
 
 ## More
 

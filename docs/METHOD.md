@@ -42,7 +42,7 @@ In replay, click any row to open its check. Checks answer for the pools, tokens 
 
 ## The record in figures
 
-As read on 12 Dec 2026 at 14:36 UTC, from a copy of the live record taken at 14:37 UTC. `replay/record-2026-12-12.json.gz` is that copy, so `npm run replay` shows the same figures (the live pages have the current ones).
+As read on 12 Dec 2026 at 14:36 UTC, from a copy of the live record taken at 14:37 UTC. `replay/record-2026-12-12.json.gz` was made from that copy (`npm run snapshot`), so `npm run replay` shows the same figures. A live server shows the current ones.
 
 - 1,905 counted pools flagged while trading since 6 Dec 2026 04:52 UTC: 1,897 pulled, 8 still trading. Pulled by 30 min after the flag: 40%; by 60 min: 71%; by 2 h: 90%; half by 39 min (Kaplan-Meier, n=1,905).
 - 1,897 of 1,897 pull transactions were signed by the wallet that made the pool. 1,672 were one withdraw, 108 a withdraw and a swap in the same transaction, and 117 came in steps. Counted pools are not picked by who holds their LP tokens, so a pull by a wallet they were moved to would count as another wallet, and the signers come from the transaction, not from the API's `tx_from_address`, which can be a separate fee payer.
@@ -57,7 +57,7 @@ Powered by [Coingecko API](https://www.coingecko.com/en/api/) · pulls, signers 
 
 ## The night of new pools
 
-More of the facts behind the README's "Why Tollbooth exists", from the same 984 pools ([studies/newpools-2026-12-08.json](../studies/newpools-2026-12-08.json), each fact recomputed in `test/newpools-study.test.js`):
+More of the facts behind the README's "Why Tollbooth exists", from the same 984 pools (pools born 7 Dec 2026 21:00 to 8 Dec 2026 06:00 UTC; [studies/newpools-2026-12-08.json](../studies/newpools-2026-12-08.json), each fact recomputed in `test/newpools-study.test.js`):
 
 - Listed liquidity is not the creator's stake. 102 pools listed at $20k or more were seeded with exactly 1 SOL, by 7 wallets. All 102 were pulled within an hour.
 - A 20 s research poll of the Coingecko API (not part of Tollbooth) saw new pools a median 48 s after launch. By then 12.6% were already empty (96 of the 759 pools born after the poll started).
@@ -192,6 +192,21 @@ The record goes to `data/` in this folder (`DATA_DIR`): one JSON file per flagge
 
 ## Deploy
 
+### Docker
+
+Not tested: the image has not been built yet (there was no Docker on the machine it was written on). Build from this folder:
+
+```sh
+docker build -t tollbooth .
+docker run -p 3000:3000 tollbooth node src/server.js --replay      # replay: no key, no volume
+read -rs COINGECKO_API_KEY && export COINGECKO_API_KEY             # live: paste the key; nothing is shown
+docker run -e COINGECKO_API_KEY -p 3000:3000 -v tollbooth-data:/data tollbooth
+```
+
+The image is `node:22-alpine` with `HOST=0.0.0.0`, `PORT=3000` and `DATA_DIR=/data`, so the record lives on the volume. The entrypoint gives `/data` to the `node` user and runs the server as `node`. The Dockerfile stops a build whose context is another folder or that lets an env file or `data/` in.
+
+### Fly.io
+
 Not tested: no Fly.io deploy has run yet, and Fly builds the image on the first one.
 
 `fly.toml` runs one Fly.io machine that never stops, with a 1 GB volume at `/data` for the record and a health check on `/livez`. `/healthz` answers 503 when Solana reads stop, so it is for monitoring, not for Fly's check.
@@ -212,8 +227,6 @@ A host with no key can serve the replay instead. `fly.replay.toml` runs the same
 fly apps create <name>      # then put <name> and a region code in fly.replay.toml
 fly deploy -c fly.replay.toml
 ```
-
-The image is `node:22-alpine` with `HOST=0.0.0.0`, `PORT=3000` and `DATA_DIR=/data`, so the record lives on the volume. The entrypoint gives `/data` to the `node` user and runs the server as `node`. The Dockerfile stops a build whose context is another folder or that lets an env file or `data/` in. Not tested: the image has not been built yet (there was no Docker on the machine it was written on).
 
 ## Code
 

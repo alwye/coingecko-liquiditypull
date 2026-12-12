@@ -100,7 +100,16 @@ test('983 of 984 mints had no authority, fee or hook; 60 pools burnt LP 11-29 s 
 test('the study names no local path or host and has no trading or verdict wording', () => {
   assert.doesNotMatch(raw, /\/Users\/|\/private\/|\/tmp\/|\bruns\/|127\.0\.0\.1|localhost/);
   assert.deepEqual(raw.match(/https?:\/\/[^\s")]+/g), ['https://www.coingecko.com/en/api/']);
+  // Source files are named by their role and file name, not by the research run's folders.
+  for (const name of Object.keys(study.sources.files)) assert.doesNotMatch(name, /\//, name);
   const { rows, ...rest } = study;
   const text = JSON.stringify(rest);
   assert.doesNotMatch(text, /\b(profits?|profitable|returns?|P&L|PnL|entry|entries|exits?|sells?|selling|sold|safe|safety|avoid|scams?|rugs?|rugged|advice)\b/i);
+});
+
+// The README states the hour figure as a count of the pools, with its share rounded, not as "9 in 10".
+test('the README gives the pulls within an hour as the study counts them', () => {
+  const readme = fs.readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const f = fact('pullAge');
+  assert.ok(readme.includes(`and ${f.pulledWithin1h} of ${R.length} (${Math.round((f.pulledWithin1h / R.length) * 100)}%) within an hour`));
 });
