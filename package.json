@@ -1,7 +1,7 @@
 {
   "name": "tollbooth",
   "version": "0.1.0",
-  "description": "Busy new PumpSwap pools on Solana where bots make the volume and the wallet that made the pool holds the liquidity, followed until that liquidity leaves.",
+  "description": "Busy new PumpSwap pools on Solana whose maker holds all the liquidity, followed until that liquidity leaves.",
   "type": "module",
   "private": true,
   "engines": {

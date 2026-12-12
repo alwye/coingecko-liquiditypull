@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { flagsPayload, flagsText, lpDownPercent, updatedAt, RULE, ruleText } from '../src/flags.js';
 import { lpDownPct } from '../src/chain.js';
+import { turnover } from '../src/signals.js';
 
 const MIN = 60_000;
 const H = 60 * MIN;
@@ -237,4 +238,14 @@ test('the rule is one plain sentence, built from the thresholds in use', () => {
   const other = ruleText({ maxAgeHours: 48, minReserveUsd: 25000 });
   assert.match(other, /^A PumpSwap SOL pool up to 48 h old is flagged when it has a reserve of at least \$25k and/);
   assert.equal(flagsPayload([VIDA], { now: NOW, rule: other }).rule, other);
+});
+
+// src/signals.js turnover scales a young pool's 24 h volume to a day by its age, with a floor of 1 h.
+test('the rule says a pool under 1 h old counts as 1 h old for the daily rate, as turnover() does', () => {
+  assert.ok(RULE.includes('trades at least 20 times its liquidity a day (a pool under 1 h old counts as 1 h old for this rate)'));
+  const at = Date.parse('2026-12-06T12:00:00Z');
+  const row = (ageMin) => ({ reserveUsd: 50_000, createdAt: at - ageMin * 60_000, vol: { h24: 100_000, h1: 100_000 } });
+  assert.equal(turnover(row(20), at).day, turnover(row(60), at).day);
+  assert.equal(turnover(row(60), at).day, 48);
+  assert.equal(turnover(row(120), at).day, 24);
 });

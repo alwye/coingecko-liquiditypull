@@ -67,3 +67,21 @@ test('the pages and the server carry the same attribution, in the guide\'s words
   assert.deepEqual({ ...server.ATTRIBUTION }, { text: 'Powered by Coingecko API', url: 'https://www.coingecko.com/en/api/' });
   assert.equal(server.attributionLine(), 'Powered by Coingecko API (https://www.coingecko.com/en/api/)');
 });
+
+// The copy rule: no verdict words in what the pages or the check show. 'withdraw + sell' is the shape key
+// the record stores (src/chain.js); the pages show it as 'Withdraw + swap'.
+test('copy: the strings the pages and the check show use no verdict words, and no "v1" (built)', async () => {
+  const fs = await import('node:fs');
+  const BARRED = /\b(safe|safer|safety|buy|buys|buying|sell|sells|selling|avoid|avoids|avoided|scams?|rugs?|rugged|profits?|profitable)\b/i;
+  const KEYS = new Set(["'withdraw + sell'"]);
+  const files = ['public/app.js', 'public/check.js', 'public/record.js', 'public/ui.js', 'public/index.html', 'src/check.js', 'src/flags.js', 'src/routes.js'];
+  for (const f of files) {
+    const code = fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+    const strings = code.match(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g) || [];
+    for (const s of strings) {
+      if (KEYS.has(s)) continue;
+      assert.doesNotMatch(s, BARRED, `${f}: ${s.slice(0, 80)}`);
+      assert.doesNotMatch(s, /\bby v1\b/i, `${f}: ${s.slice(0, 80)}`);
+    }
+  }
+});

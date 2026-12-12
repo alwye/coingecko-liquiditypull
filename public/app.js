@@ -8,7 +8,8 @@ const { el, DASH } = ui;
 const MIN = 60_000;
 const REFRESH_MS = 10_000;
 const NEW_ROW_MS = 10_000;
-const VERDICT = 'Busy new PumpSwap pools where bots make the volume and the wallet that made the pool holds all the liquidity. Tollbooth follows each one on Solana until the liquidity leaves.';
+// 'Bots' is inferred from the flag rule's wallet pattern, so the headline says the pattern points to them.
+const VERDICT = 'Busy new PumpSwap pools whose trading pattern points to bots, and whose maker holds all the liquidity. Tollbooth follows each one on Solana until the liquidity leaves.';
 
 function decode(s) {
   try {
@@ -84,7 +85,7 @@ function board(root) {
 // 'live' or 'replay', from the last body. In replay nothing more will be read, so a blank is 'not read'.
 let mode = 'live';
 const notRead = (title = null) => el('span', { class: 'muted', title }, mode === 'replay' ? 'not read' : 'not read yet');
-const V1_PULL = "Found by v1 in the API's liquidity events. Its transaction was not read on Solana.";
+const V1_PULL = "Found in the API's liquidity events (before the 10 s watch started). Its transaction was not read on Solana.";
 
 // The board's sections, built once; update(body) rewrites what changed. Open panels, the check row's
 // text, focus and the scroll position stay as they are.
@@ -233,11 +234,15 @@ export function tileTexts(b) {
     unread > 0 ? `${ui.int(unread)} ${ui.plural(unread, 'has its', 'have their')} LP history not read yet.` : null,
   ].filter(Boolean).join(' ') || 'None have burned LP.';
   const adds = rec.outsideAdds || {};
+  // What the signer figure rules out: counted pools are not picked by who holds their LP tokens, so a pull by
+  // a wallet they were moved to counts as another wallet; and signers come from the transaction, not from the
+  // API's tx_from_address, which can be a separate fee payer.
+  const signerNote = 'Signers read from each pull transaction on Solana. LP tokens moved to another wallet would show as another signer.';
   return [
     {
       fig: s.read > 0 ? `${ui.int(s.byCreator)} of ${ui.int(s.read)}` : DASH,
       label: 'pulls signed by the wallet that made the pool',
-      note: s.read > 0 && s.read < s.pulls ? `Read from each pull transaction on Solana. ${ui.int(s.read)} of ${ui.int(s.pulls)} read so far.` : s.read > 0 ? 'Read from each pull transaction on Solana.' : 'No pull transaction read on Solana yet.',
+      note: s.read > 0 && s.read < s.pulls ? `${signerNote} ${ui.int(s.read)} of ${ui.int(s.pulls)} read so far.` : s.read > 0 ? signerNote : 'No pull transaction read on Solana yet.',
     },
     {
       fig: !Number.isFinite(m) ? DASH : m < 0.5 ? '<1 min' : `${Math.round(m)} min`,
@@ -252,7 +257,7 @@ export function tileTexts(b) {
     {
       fig: ui.int(adds.adds),
       label: ui.plural(adds.adds, 'liquidity add by another wallet', 'liquidity adds by other wallets'),
-      note: `in ${ui.int(adds.poolsRead)} ${ui.plural(adds.poolsRead, 'pool')} whose liquidity history was read on Solana.`,
+      note: `in ${ui.int(adds.poolsRead)} ${ui.plural(adds.poolsRead, 'pool')} whose liquidity history was read on Solana from creation. The rest were read from the flag on.`,
     },
   ];
 }
@@ -263,9 +268,9 @@ function proofLine(se) {
 
 function pulledLine(p, shown) {
   const parts = [`${ui.int(p.pulls)} ${ui.plural(p.pulls, 'pull')}`];
-  if (p.emptied > 0) parts.push(`${ui.int(p.emptied)} ${ui.plural(p.emptied, 'pool')} emptied by selling`);
+  if (p.emptied > 0) parts.push(`${ui.int(p.emptied)} ${ui.plural(p.emptied, 'pool')} emptied by trades`);
   // v1's pulls from the API's liquidity events, never read on Solana (only bodies that count them say so)
-  const apiOnly = p.apiOnly > 0 ? ` ${ui.int(p.apiOnly)} of the pulls ${p.apiOnly === 1 ? 'was' : 'were'} found by v1 in the API's liquidity events and not read on Solana.` : '';
+  const apiOnly = p.apiOnly > 0 ? ` ${ui.int(p.apiOnly)} of the pulls ${p.apiOnly === 1 ? 'was' : 'were'} found in the API's liquidity events (before the 10 s watch started), not read on Solana.` : '';
   const newest = p.last24h > shown ? ` The ${ui.int(shown)} newest:` : '';
   return `${parts.join(' and ')} in the last 24 hours.${apiOnly}${newest}`;
 }
@@ -320,7 +325,9 @@ function solCell(r) {
 const NOT_COUNTED = { lpBurned: 'LP burned', lpUnread: 'LP history not read', coldStart: 'late flag', seenEmpty: 'empty when first seen' };
 
 // On phones the label sits inside the cell, beside the first line only, so the cell stays narrow. Under 10
-// pools at risk the rate is blank (a dash, as the footnote says) and the count at risk says why.
+// pools at risk the rate is blank (a dash, as the footnote says) and the count at risk says why. A pool
+// left out of the record has no rate: on phones 'Next 30 min: no rate (LP burned)', so the reason does not
+// read as a forecast.
 function nextCell(r) {
   const n = r.next30 || {};
   const label = el('span', 'phone muted', 'Next 30 min ');
@@ -334,7 +341,9 @@ function nextCell(r) {
       el('span', 'brk mono muted', Number.isFinite(n.atRisk) ? `${ui.int(n.atRisk)} at risk` : 'too few at risk'),
     ];
   }
-  return [label, el('span', 'muted', NOT_COUNTED[n.why] ?? DASH)];
+  const why = NOT_COUNTED[n.why];
+  if (!why) return [label, el('span', 'muted', DASH)];
+  return [el('span', 'phone muted', 'Next 30 min: no rate ('), el('span', 'muted', why), el('span', 'phone muted', ')')];
 }
 
 function creatorCell(r) {
@@ -371,7 +380,7 @@ function signedBy(r) {
   return r.source === 'v1' ? el('span', { class: 'muted', title: V1_PULL }, 'not read') : notRead();
 }
 
-const SHAPES = { withdraw: 'Withdraw', 'withdraw + sell': 'Withdraw + sell', 'in steps': 'In steps', 'sold out': 'Sold out' };
+const SHAPES = { withdraw: 'Withdraw', 'withdraw + sell': 'Withdraw + swap', 'in steps': 'In steps', 'sold out': 'Sold out' };
 
 // How long after the block the pull was seen: seconds up to 10 min.
 function seenAfter(ms) {

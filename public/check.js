@@ -13,7 +13,7 @@ const CHECK_TIMEOUT_MS = 30_000; // a check reads Solana and the API, a few seco
 const BOARD_WAIT_MS = 5_000; // how long the chart caption waits for the status line's first board read
 const REPLAY_LINE = 'Replay: only addresses in the recording can be checked.';
 const BOX_TITLE = 'How pools like this ended';
-const SHAPES = { withdraw: 'Withdraw', 'withdraw + sell': 'Withdraw + sell', 'in steps': 'In steps' };
+const SHAPES = { withdraw: 'Withdraw', 'withdraw + sell': 'Withdraw + swap', 'in steps': 'In steps' };
 const STATUS_WORD = { trading: 'trading', quiet: 'quiet', emptied: 'emptied', stopped: 'not followed', pulled: 'pulled' };
 
 const finite = (x) => typeof x === 'number' && Number.isFinite(x);
@@ -205,12 +205,14 @@ function idLine(label, value, what) {
     ui.copyButton(value, { what }));
 }
 
-// 'Flag rule now: met (…). Reasons.' with its first words set apart. A rule read from stored record values
-// says when they were read; one read now gets the source tag.
+// 'Flag rule now: met. Reasons.' with its first words set apart. A rule from stored record values says
+// when they were read ('Flag rule at the last API read (06:10 UTC): met'); one read now gets the source tag.
+// 'values read' is the older server's wording of the same.
 function ruleLine(rule) {
   if (!rule || typeof rule.text !== 'string') return null;
-  const m = /^(Flag rule now: (?:not available|not known|not met|met))([\s\S]*)$/.exec(rule.text);
-  const tag = finite(rule.at) && !rule.text.includes('values read') ? sourceTag({ source: 'Coingecko API', at: rule.at }) : null;
+  const m = /^(Flag rule (?:now|at the last API read \([^)]*\)): (?:not available|not known|not met|met))([\s\S]*)$/.exec(rule.text);
+  const stored = rule.text.startsWith('Flag rule at the last API read') || rule.text.includes('values read');
+  const tag = finite(rule.at) && !stored ? sourceTag({ source: 'Coingecko API', at: rule.at }) : null;
   return el('p', 'ck-rule', m ? [el('span', 'ck-rule-k', m[1]), m[2]] : rule.text, tag ? [' ', tag] : null);
 }
 
@@ -468,7 +470,7 @@ export function timelineRows(rec) {
     const v1 = pull.source === 'v1' && typeof pull.byCreator !== 'boolean';
     const out = !v1 && finite(pull.solOut) ? [', ', `${ui.sol(pull.solOut)} out`] : null;
     const text = [finite(pull.at) ? 'Pull, ' : 'Pull seen, ', signerParts(pull, { v1 }), out, '.', SHAPES[pull.shape] ? ` ${SHAPES[pull.shape]}.` : '',
-      v1 ? " Found by v1 in the API's liquidity events. Its transaction was not read on Solana." : ''];
+      v1 ? " Found in the API's liquidity events (before the 10 s watch started). Its transaction was not read on Solana." : ''];
     add(pt, 6, 'pull', text, v1 ? 'Coingecko API' : 'Solana', typeof pull.sig === 'string' ? pull.sig : null);
   }
   if (p.status === 'emptied') add(p.emptiedAt, 7, 'emptied', 'Emptied by trading, with no LP change.', 'Solana');

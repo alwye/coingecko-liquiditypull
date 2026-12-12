@@ -136,7 +136,7 @@ test('one_wallet: a pool or mint in the record costs 0 credits and uses the stor
   assert.equal(r.kind, 'pool');
   assert.equal(r.status, 'one_wallet');
   assert.equal(r.credits, 0);
-  assert.equal(r.flagRule.text, 'Flag rule now: met (Coingecko API values read 14:14 UTC). Traded 15 times its liquidity in 23 minutes; 1,147 wallets bought, 14 sold.');
+  assert.equal(r.flagRule.text, 'Flag rule at the last API read (14:14 UTC): met. Traded 15 times its liquidity in 23 minutes; 1,147 wallets bought, 14 sold.');
   assert.deepEqual(r.inRecord, { flaggedAt: T('2026-12-06T13:59:04.953Z'), status: 'trading', pull: null, counted: true });
   assert.ok(texts(r).includes('In this record: 1 flagged pool from this wallet, 0 pulled.'));
   assert.ok(texts(r).includes('Flagged 13:59 UTC, 32 minutes ago: traded 5.4 times its liquidity in 8 minutes; 414 wallets bought, 14 sold.'));
@@ -234,7 +234,7 @@ test('pulled: a v1 pull in the record, not read on Solana, gives its time as the
   const { checker } = setup({ rpc: ['G20_lp_vault'], pools: RECORD, now: T('2026-12-06T14:33:11Z') });
   const r = keep(await checker.check(POOL_G20, 'a'));
   assert.equal(r.status, 'pulled');
-  assert.equal(r.sentence, "The liquidity was withdrawn: no LP tokens are left. The API's liquidity events show the remove at 14:09:36 UTC, 11 min after the flag (found by v1, not read on Solana).");
+  assert.equal(r.sentence, "The liquidity was withdrawn: no LP tokens are left. The API's liquidity events show the remove at 14:09:36 UTC, 11 min after the flag (found before the 10 s watch started, not read on Solana).");
   assert.deepEqual([r.pull.byCreator, r.pull.source], [null, 'Coingecko API']);
   assert.ok(texts(r).includes('In this record: 8 flagged pools from this wallet, 8 pulled.'));
 });
@@ -321,7 +321,7 @@ test('emptied: a pump.fun pool the record has as emptied, at 1.21 SOL (under 5% 
   assert.ok(texts(low).includes('Listed in the record, not counted: a pump.fun pool with burned LP tokens.'));
   // Flagged on trades per wallet, which the stored API values cannot show again: the liquidity floor alone decides.
   assert.equal(low.flagRule.met, false);
-  assert.equal(low.flagRule.text, 'Flag rule now: not met (Coingecko API values read 06:10 UTC). Liquidity $1.3k is under $20k; wallet pattern not known: 391 wallets bought and 1,351 sold, and the record keeps no trade counts.');
+  assert.equal(low.flagRule.text, 'Flag rule at the last API read (06:10 UTC): not met. Liquidity $1.3k is under $20k; wallet pattern not known: 391 wallets bought and 1,351 sold, and the record keeps no trade counts.');
   assert.deepEqual(low.box, { kind: 'none', lines: [LINES.noBaseRate] });
 
   const emptied = keep(await setup({ rpc: ['Jesus_lp_vault_low'], pools: RECORD, now: T('2026-12-06T14:28:00Z') }).checker.check(POOL_JESUS, 'a'));
@@ -619,7 +619,7 @@ test('wording: a value just under a floor, SOL amounts, times from the flag and 
   const s = { now: T('2026-12-06T14:28:00Z'), record: null };
   // A v1 pull 579 min before the flag: in hours from 90 min on, and no signer or SOL claimed.
   const v1 = { ...s, supply: null, record: { flaggedAt: T('2026-12-06T04:52:31Z') }, pull: { at: T('2026-12-05T19:13:07Z'), source: 'Coingecko API', byCreator: null, solOut: 12 } };
-  assert.equal(sentence('pulled', v1), "The record has this pool as pulled. The API's liquidity events show the remove at 5 Dec 19:13:07 UTC, 9.7 hours before the flag (found by v1, not read on Solana).");
+  assert.equal(sentence('pulled', v1), "The record has this pool as pulled. The API's liquidity events show the remove at 5 Dec 19:13:07 UTC, 9.7 hours before the flag (found before the 10 s watch started, not read on Solana).");
   assert.equal(sentence('emptied', { ...s, sol: 0.004, canonical: false, supply: 1e12 }), 'Under 0.01 SOL is left in the pool, and its LP tokens were not all withdrawn.');
   assert.equal(sentence('emptied', { ...s, sol: 0.21, canonical: false, supply: 1e12 }), 'Only 0.21 SOL is left in the pool, and its LP tokens were not all withdrawn.');
   assert.equal(sentence('emptied', { ...s, sol: 0.004, canonical: true, supply: 0 }), 'The LP tokens are burned and under 0.01 SOL is left in the pool: trading took its SOL out.');
@@ -669,7 +669,7 @@ test('flag rule: stored values without trade counts give "not known", not "not m
   assert.ok(texts(r).includes('Flagged 14:49 UTC, 17 minutes ago: traded 9.9 times its liquidity in 16 minutes; 51 trades per wallet.'));
   // The live API row read at 15:07 UTC had 107 trades per wallet, so the rule was met then.
   assert.equal(r.flagRule.met, null);
-  assert.equal(r.flagRule.text, 'Flag rule now: not known (Coingecko API values read 14:54 UTC). Wallet pattern not known: 159 wallets bought and 155 sold, and the record keeps no trade counts.');
+  assert.equal(r.flagRule.text, 'Flag rule at the last API read (14:54 UTC): not known. Wallet pattern not known: 159 wallets bought and 155 sold, and the record keeps no trade counts.');
   assert.equal(r.box.kind, 'flagged');
 });
 

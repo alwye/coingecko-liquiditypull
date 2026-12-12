@@ -208,6 +208,7 @@ a.sym:hover { text-decoration: underline; }
 .t-trading .c-why { width: 13%; }
 .t-trading .c-sol { width: 22%; }
 .t-trading .c-next { width: 9%; }
+.t-trading td.c-next .brk { white-space: nowrap; } /* '1,682 at risk' stays on one line */
 .t-trading .c-creator { width: 24%; }
 .t-trading .c-flag .muted, .t-trading .c-why .muted-2 { font-size: 12.5px; }
 
@@ -357,11 +358,12 @@ a.sym:hover { text-decoration: underline; }
   .wide, .brk.wide { display: none; }
 
   .replay { padding: 6px var(--pad); font-size: 12.5px; }
-  .top-in { flex-wrap: wrap; height: auto; gap: 0 12px; padding-top: 2px; padding-bottom: 4px; }
+  .top-in { flex-wrap: wrap; height: auto; gap: 0 6px; padding-top: 2px; padding-bottom: 4px; }
   .brand { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; }
   .nav { gap: 4px; }
-  .nav-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; }
-  .top-attr { display: inline-flex; align-items: center; min-height: 44px; margin-left: auto; }
+  .nav-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }
+  /* 'Powered by Coingecko API' on the first row beside the nav, down to a 375 px screen */
+  .top-attr { display: inline-flex; align-items: center; min-height: 44px; margin-left: auto; font-size: 12px; }
   .top-attr a { display: inline-flex; align-items: center; min-height: 44px; margin-left: 0.25em; }
   .status { order: 5; flex: 1 0 100%; margin: 0; white-space: normal; }
 

@@ -55,7 +55,7 @@ function usdExact(x, { signed = true, cents = true } = {}) {
 
 // 'live' or 'replay', from the last body. In replay nothing more will be read, so a blank is 'not read'.
 let mode = 'live';
-const V1_PULL = "Found by v1 in the API's liquidity events. Its transaction was not read on Solana.";
+const V1_PULL = "Found in the API's liquidity events (before the 10 s watch started). Its transaction was not read on Solana.";
 
 // A value in percent exactly as the study gives it, signed: -9.6 → '−9.6%', 0.9 → '+0.9%'.
 function pctExact(p) {
@@ -128,7 +128,7 @@ const KM_COLUMNS = [
 ];
 
 const NOT_COUNTED = { lpBurned: 'LP burned', lpUnread: 'LP history not read', coldStart: 'late flag', seenEmpty: 'empty when first seen' };
-const SHAPES = { withdraw: 'Withdraw', 'withdraw + sell': 'Withdraw + sell', 'in steps': 'In steps', 'sold out': 'Sold out' };
+const SHAPES = { withdraw: 'Withdraw', 'withdraw + sell': 'Withdraw + swap', 'in steps': 'In steps', 'sold out': 'Sold out' };
 
 function flagToPull(r) {
   const m = r.minutesToPull;
@@ -184,7 +184,7 @@ const EMPTY_COLUMNS = [
   { label: 'First seen (UTC)', num: true, cell: (r) => cellTime(r.firstSeenAt, 'row.firstSeenAt') },
 ];
 
-const STATUS = { trading: 'trading', quiet: 'quiet', pulled: 'pulled', emptied: 'emptied by selling', stopped: 'no longer followed' };
+const STATUS = { trading: 'trading', quiet: 'quiet', pulled: 'pulled', emptied: 'emptied by trades', stopped: 'no longer followed' };
 
 const LEFT_COLUMNS = [
   { label: 'Token', cls: 'c-tok', cell: tokenCell },
@@ -322,7 +322,7 @@ function summaryLine(r) {
   if (!(c.n > 0)) return ['No pools flagged while trading yet', rule];
   const parts = [[int(c.pulled, 'record.counted.pulled', 'fig'), ' pulled'], [int(c.trading, 'record.counted.trading', 'fig'), ' trading']];
   if (c.quiet > 0) parts.push([int(c.quiet, 'record.counted.quiet', 'fig'), ' quiet (no trade for an hour)']);
-  if (c.emptied > 0) parts.push([int(c.emptied, 'record.counted.emptied', 'fig'), ' emptied by selling']);
+  if (c.emptied > 0) parts.push([int(c.emptied, 'record.counted.emptied', 'fig'), ' emptied by trades']);
   if (c.stopped > 0) parts.push([int(c.stopped, 'record.counted.stopped', 'fig'), ' no longer followed']);
   return [int(c.n, 'record.counted.n', 'fig'), ` ${ui.plural(c.n, 'pool')} flagged while trading`, rule, ' ', joinAll(parts, ', '), '.',
     c.chainUnknown > 0 ? [' ', int(c.chainUnknown, 'record.counted.chainUnknown'), ' not read on Solana yet.'] : null];
@@ -382,7 +382,7 @@ function lateLine(r) {
 
 function signersLine(r) {
   const s = r.signers || {};
-  const fee = " The API's tx_from_address can be a separate fee payer, so it is not used.";
+  const fee = " The API's tx_from_address can be a separate fee payer, so it is not used. Counted pools are not picked by who holds their LP tokens, so a pull by a wallet they were moved to would count as another wallet.";
   if (!(s.pulls > 0)) return ['No counted pulls in the record yet.', fee];
   if (!(s.read > 0)) return ['None of the ', int(s.pulls, 'record.signers.pulls'), ' counted pulls has been read on Solana yet.', fee];
   const all = s.read >= s.pulls;
@@ -397,7 +397,7 @@ function addsLine(r) {
   const a = r.outsideAdds || {};
   if (!(r.counted?.n > 0)) return 'Liquidity added by other wallets: no counted pools yet.';
   return ['Liquidity added by other wallets: ',int(a.adds, 'record.outsideAdds.adds', 'fig'), ' in the ', int(a.poolsRead, 'record.outsideAdds.poolsRead'), ' of ',
-    int(r.counted?.n, 'record.counted.n'), ' counted pools whose liquidity history was read on Solana from their creation.'];
+    int(r.counted?.n, 'record.counted.n'), ' counted pools whose liquidity history was read on Solana from their creation. The others were read from their flag on, so adds before the flag are not seen.'];
 }
 
 function pullsSub(b) {
@@ -406,10 +406,10 @@ function pullsSub(b) {
   if (!(p.total > 0)) return 'No flagged pool has been pulled or emptied yet.';
   // v1's pulls from the API's liquidity events, never read on Solana (only bodies that count them say so)
   const apiOnly = p.apiOnly > 0
-    ? [' ', int(p.apiOnly, 'pulls.apiOnly'), ` of the pulls ${p.apiOnly === 1 ? 'was' : 'were'} found by v1 in the API's liquidity events and not read on Solana.`]
+    ? [' ', int(p.apiOnly, 'pulls.apiOnly'), ` of the pulls ${p.apiOnly === 1 ? 'was' : 'were'} found in the API's liquidity events (before the 10 s watch started), not read on Solana.`]
     : '';
   return [int(p.total, 'pulls.total'), ` flagged ${ui.plural(p.total, 'pool')} whose liquidity left: `, int(p.pulls, 'pulls.pulls'), ' pulled and ', int(p.emptied, 'pulls.emptied'),
-    ' emptied by selling.', apiOnly, ' Pools flagged ', dayTime(r.from, 'record.from'), ' to ', dayTime(r.to, 'record.to'), ', newest first, ', int(p.perPage, 'pulls.perPage'),
+    ' emptied by trades.', apiOnly, ' Pools flagged ', dayTime(r.from, 'record.from'), ' to ', dayTime(r.to, 'record.to'), ', newest first, ', int(p.perPage, 'pulls.perPage'),
     ' a page. A row marked not counted is listed but left out of the figures above.'];
 }
 
@@ -493,8 +493,8 @@ function recordView({ go }) {
   const pullsSec = el('section', { class: 'sec', id: 'pulls', 'aria-labelledby': 'pulls-h', 'aria-busy': 'false' },
     el('h2', { id: 'pulls-h' }, 'All pulls'), pSub, pagers[0].el, pulls.el, pagers[1].el, ui.caption('pulls and signers read on Solana'));
 
-  // Not counted: a line with the count, a line with the UTC range and Show, and the table. The
-  // already-empty table starts open, as in the spec; the other two lists start closed.
+  // Not counted: a line with the count, a line with the UTC range and Show, and the table. Every list
+  // starts closed, as the board's already-empty list does.
   const leftOut = (id, rows, columns, label, open, cap) => {
     const t = ui.table({ columns, key: (r) => r.pool, href: (r) => ui.checkHref(r.pool), fold: 'labels', label, className: `r-left r-${id}` });
     t.table.dataset.rows = rows;
@@ -504,7 +504,7 @@ function recordView({ go }) {
     const btn = toggle(panel, label);
     return { t, panel, line, range, btn, sub: el('p', 'left-sub', range, ' ', btn) };
   };
-  const empty = leftOut('empty', 'notCounted.seenEmpty', EMPTY_COLUMNS, 'pools already empty when first seen', true, 'Reserve from the API at first sight, vaults read on Solana.');
+  const empty = leftOut('empty', 'notCounted.seenEmpty', EMPTY_COLUMNS, 'pools already empty when first seen', false, 'Reserve from the API at first sight, vaults read on Solana.');
   const burned = leftOut('burned', 'notCounted.lpBurned', LEFT_COLUMNS, 'pools with burned LP', false, 'Flags from the API, status read on Solana.');
   const lateFlags = leftOut('late', 'notCounted.coldStart', LEFT_COLUMNS, 'pools flagged in a late scan', false, 'Flags from the API, pulls read on Solana.');
   const unread = leftOut('unread', 'notCounted.lpUnread', LEFT_COLUMNS, 'pools whose LP history is not read yet', false, 'Flags from the API, LP read on Solana.');
@@ -609,7 +609,7 @@ function recordView({ go }) {
     const other = lbRows.filter((x) => x.status !== 'emptied' && x.status !== 'trading');
     const otherBy = [...new Set(other.map((x) => x.status))].map((s) => [int(other.filter((x) => x.status === s).length, `notCounted.lpBurned*status=${s}`), ` ${STATUS[s] ?? s}`]);
     fill(burned.line, 'Pools with burned LP: ', int(lb.n, 'record.notCounted.lpBurned.n', 'fig'),
-      lb.n > 0 ? [' (', joinAll([[int(lb.emptied, 'record.notCounted.lpBurned.emptied'), ' emptied by selling'], [int(lb.trading, 'record.notCounted.lpBurned.trading'), ' trading'], ...otherBy], ', '), ').'] : '.');
+      lb.n > 0 ? [' (', joinAll([[int(lb.emptied, 'record.notCounted.lpBurned.emptied'), ' emptied by trades'], [int(lb.trading, 'record.notCounted.lpBurned.trading'), ' trading'], ...otherBy], ', '), ').'] : '.');
     fill(burned.range, lbRows.length ? ['Flagged ', rangeOf(lbRows, 'flaggedAt', 'notCounted.lpBurned'), '.'] : null);
     burned.sub.hidden = !lbRows.length;
     burned.panel.classList.toggle('no-rows', !lbRows.length);

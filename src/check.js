@@ -232,9 +232,10 @@ export function flagRule(r, at, now, stored = false) {
   if (!wash) why.push(noWash(r, at));
   const met = unknown ? null : why.length === 0;
   const reasons = met ? wash : why;
-  const read = stored ? ` (Coingecko API values read ${clock(at, now)})` : '';
+  // Stored values can be hours older than the check: the rule is then given at that read, not now.
+  const lead = stored ? `Flag rule at the last API read (${clock(at, now)})` : 'Flag rule now';
   const word = met === null ? 'not known' : met ? 'met' : 'not met';
-  return { met, text: `Flag rule now: ${word}${read}. ${upper(reasons.join('; '))}.`, reasons, at };
+  return { met, text: `${lead}: ${word}. ${upper(reasons.join('; '))}.`, reasons, at };
 }
 
 function readLp(res, info) {
@@ -276,7 +277,7 @@ function apiPullSentence(s) {
   const lead = s.supply === 0 ? 'The liquidity was withdrawn: no LP tokens are left.' : 'The record has this pool as pulled.';
   const flaggedAt = s.record?.flaggedAt;
   const when = Number.isFinite(flaggedAt) ? `, ${fromFlag(s.pull.at, flaggedAt)}` : '';
-  return `${lead} The API's liquidity events show the remove at ${clock(s.pull.at, s.now, true)}${when} (found by v1, not read on Solana).`;
+  return `${lead} The API's liquidity events show the remove at ${clock(s.pull.at, s.now, true)}${when} (found before the 10 s watch started, not read on Solana).`;
 }
 
 // What the LP history adds to a pulled or burned pool's sentence: the share burnt, or withdrawn, when both

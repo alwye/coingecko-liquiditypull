@@ -11,7 +11,7 @@ const k = (usd) => `$${(usd / 1000).toLocaleString('en')}k`;
 // The flag rule as one sentence, from the thresholds in use (config.js), or the defaults.
 export function ruleText(c = RULE_DEFAULTS) {
   const t = { ...RULE_DEFAULTS, ...c };
-  return `A PumpSwap SOL pool up to ${t.maxAgeHours} h old is flagged when it has a reserve of at least ${k(t.minReserveUsd)} and 24 h volume of at least ${k(t.minVolume24hUsd)} ($30k if under 2 h old), trades at least ${t.minTurnoverPerDay} times its liquidity a day, and in 24 h either at least 200 wallets bought with ${t.minBuyerSellerRatio} or more for each wallet that sold, or it had at least 1,000 trades at ${t.minTradesPerWallet} or more per wallet.`;
+  return `A PumpSwap SOL pool up to ${t.maxAgeHours} h old is flagged when it has a reserve of at least ${k(t.minReserveUsd)} and 24 h volume of at least ${k(t.minVolume24hUsd)} ($30k if under 2 h old), trades at least ${t.minTurnoverPerDay} times its liquidity a day (a pool under 1 h old counts as 1 h old for this rate), and in 24 h either at least 200 wallets bought with ${t.minBuyerSellerRatio} or more for each wallet that sold, or it had at least 1,000 trades at ${t.minTradesPerWallet} or more per wallet.`;
 }
 
 export const RULE = ruleText();
