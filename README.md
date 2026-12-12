@@ -20,13 +20,13 @@ On one night of new PumpSwap pools made by a wallet, nearly every pool lost its 
 
 - 979 of 984 (99.5%) were pulled by the wallet that made them, always as the only signer. The other 5 were still open 4-9 h after launch.
 - About half were pulled within 7 minutes of launch, and 9 in 10 within an hour. Every pull came within 6 h.
-- A 20 s poll of the Coingecko API saw new pools a median 48 s after launch. By then 12.6% were already empty (96 of the 759 pools born after the poll started).
+- A 20 s research poll of the Coingecko API (not part of Tollbooth) saw new pools a median 48 s after launch. By then 12.6% were already empty (96 of the 759 pools born after the poll started).
 - Busy-looking pools were pulled too. When Tollbooth's new-pool log (read every 5 min) first saw them, the 694 still open showed a median 185 buyers and $16k of volume. 689 of those 694 were pulled.
 - Listed liquidity is not the creator's stake. 102 pools listed at $20k or more were seeded with exactly 1 SOL, by 7 wallets. All 102 were pulled within an hour.
 - Token checks do not warn. 983 of 984 mints had no mint or freeze authority, fee or hook (read after the pulls).
 - A tiny LP burn is not a lock. 60 pools burnt a sliver of LP 11-29 s after launch, and all 60 were pulled within 8 minutes. Tollbooth counts such a pool as withdrawn once its LP history shows the withdraw. Until then it counts it as neither open nor withdrawn.
 
-Scope: the 984 wallet-made PumpSwap SOL pools born 7 Dec 2026 21:00 to 8 Dec 2026 06:00 UTC that Tollbooth's new-pool log found on the Coingecko API, checked on Solana. Pools Coingecko never listed are not in it, and the log missed at least one that it did list. Powered by [Coingecko API](https://www.coingecko.com/en/api/)
+Scope: the 984 wallet-made PumpSwap SOL pools born 7 Dec 2026 21:00 to 8 Dec 2026 06:00 UTC that Tollbooth's new-pool log found on the Coingecko API, checked on Solana. Pools Coingecko never listed are not in it, and the log missed at least one that it did list. One row per pool, with the method and each fact above recomputed in its test: [studies/newpools-2026-12-08.json](studies/newpools-2026-12-08.json). Powered by [Coingecko API](https://www.coingecko.com/en/api/)
 
 ## Run it
 
@@ -303,6 +303,7 @@ Node 22, no dependencies, no build step.
 - `scripts/backfill.mjs`: reads histories into a data folder no server is running on, as the server does at start (`npm run backfill -- <data folder>`).
 - `scripts/rpc-check.mjs`: load test of the Solana RPC from a host, before the server depends on it.
 - `studies/toll-2026-12-06.json`: the recorded toll study shown on `/record`, with a source for each figure.
+- `studies/newpools-2026-12-08.json`: the night of new pools behind "Why Tollbooth exists", one row per pool (`test/newpools-study.test.js` recomputes each fact).
 - `Dockerfile`, `docker-entrypoint.sh`, `fly.toml`, `fly.replay.toml`: the container, and the Fly.io settings for a live host and a replay host.
 
 ## Licence
