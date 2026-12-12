@@ -32,7 +32,7 @@ test('the study file parses and opens as a labelled paper test', () => {
   assert.ok(study.paperLine.includes('58 pools flagged on 6 Dec 2026, 04:52 to 09:17 UTC'));
   assert.equal(study.sample.pools, 58);
   assert.equal(study.sample.pulled + study.sample.emptied + study.sample.stillTrading, study.sample.pools);
-  assert.equal(study.sources.root, 'runs/tollbooth-research-2026-12-06');
+  assert.equal(study.sources.root, 'files from the 6 Dec 2026 research run, not in this repo');
 });
 
 test('every object holding a number has a source', () => {
@@ -162,4 +162,14 @@ test('the answer keeps the paper result a paper result', () => {
 
 test('the method gives each data window as it was fetched', () => {
   assert.match(study.method.data, /all liquidity events, and trades from 60 s before the pull to 30 min after it/);
+});
+
+// The research files are not in this repo: the study says so and names no local folder, and its text speaks
+// of the second run that checked each report, not of reviewers or verdicts.
+test('the sources say where they are, with no local paths and no reviewer wording', () => {
+  const raw = fs.readFileSync(new URL('../studies/toll-2026-12-06.json', import.meta.url), 'utf8');
+  assert.doesNotMatch(raw, /\/Users\/|\/private\/|\/tmp\/|\bruns\//);
+  assert.match(study.sources.reviewed, /^Each report was checked by a second run with its own code on the same data\./);
+  const shown = [...copy(study).map(([, t]) => t), study.sources.root, study.sources.format, study.sources.reviewed, ...Object.values(study.sources.files)];
+  for (const t of shown) assert.doesNotMatch(t, /\b(reviewers?|verdicts?)\b/i, t);
 });

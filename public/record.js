@@ -250,18 +250,18 @@ function reportSaid(rs, p) {
   else if (Number.isFinite(rs.pools)) said.push(int(rs.pools, `${p}.reportSaid.pools`), ' pools');
   else if (typeof rs.text === 'string') said.push(text(rs.text, `${p}.reportSaid.text`));
   if (!said.length) return null;
-  return [' Corrected by the reviewer: the report said ', said, rs.note ? ['. ', text(rs.note, `${p}.reportSaid.note`)] : null,
+  return [' Corrected by the second run: the report said ', said, rs.note ? ['. ', text(rs.note, `${p}.reportSaid.note`)] : null,
     rs.source ? [' (', text(rs.source, `${p}.reportSaid.source`, 'mono src'), ')'] : null, '.'];
 }
 
-// One source note: what it is for, the study's note, its source and the reviewer's verdict.
+// One source note: what it is for, the study's note, its source, and what the second run corrected. The
+// pointer to the second run's check (verdict in the JSON) stays in /api/record.
 function sourceItem(what, obj, p) {
   if (!obj || typeof obj !== 'object' || !obj.source) return null;
   return el('li', null,
     el('span', 'src-what', what), ': ',
     obj.note && p !== 'study.foresight' ? [text(obj.note, `${p}.note`), ' '] : null,
     'Source: ', text(obj.source, `${p}.source`, 'mono src'), '.',
-    obj.verdict ? [' Reviewed: ', text(obj.verdict, `${p}.verdict`, 'mono src'), '.'] : null,
     obj.corrected ? reportSaid(obj.reportSaid, p) : null);
 }
 
@@ -279,7 +279,7 @@ function sourceList(s, shownRules, buyRows, whyRows) {
   ].filter(Boolean);
   const src = s.sources || {};
   return [
-    el('p', null, src.root ? ['Sources are paths under ', text(src.root, 'study.sources.root', 'mono src'), '. '] : null, src.format ? [text(src.format, 'study.sources.format'), ' '] : null, src.reviewed ? text(src.reviewed, 'study.sources.reviewed') : null),
+    el('p', null, src.root ? ['Sources: ', text(src.root, 'study.sources.root'), '. '] : null, src.format ? [text(src.format, 'study.sources.format'), ' '] : null, src.reviewed ? text(src.reviewed, 'study.sources.reviewed') : null),
     el('ul', 'src-list', items),
   ];
 }

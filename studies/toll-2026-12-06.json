@@ -38,7 +38,7 @@
       "from": "2026-12-06T09:50:34Z",
       "to": "2026-12-06T10:15:29Z",
       "checkedAt": "2026-12-06T10:19:23Z",
-      "note": "Pools still trading when the data ended and pulled by 10:19 UTC, when a reviewer last read the live record, all by their creators. Pulls after that are not counted here.",
+      "note": "Pools still trading when the data ended and pulled by 10:19 UTC, when the second run last read the live record, all by their creators. Pulls after that are not counted here.",
       "source": "verify-backtest/results/v_censor2.json#/later_pulls; RESEARCH.json#/verdicts/backtest/verdicts/17/corrected; verify-backtest/results/v_counts.json#/live_copy_at",
       "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/17",
       "corrected": true,
@@ -559,21 +559,21 @@
     },
     {
       "id": "reproduced",
-      "text": "A reviewer's own code, run on the same cached data, reproduced every headline total to the cent, and the reviewer's 13 fresh API calls matched the cache.",
+      "text": "The second run's own code, on the same cached data, reproduced every headline total to the cent, and its 13 fresh API calls matched the cache.",
       "source": "RESEARCH.json#/verdicts/backtest/overall",
       "verdict": "RESEARCH.json#/verdicts/backtest/overall",
       "corrected": false
     },
     {
       "id": "laterCopy",
-      "text": "Another reviewer's check on the live record at 10:07 UTC (62 positions, the server's 5-min data, a pull as a total loss) also lost at every fixed hold: -$7.18 a position at 5 min, -$14.00 at 30 and -$24.17 at 60.",
+      "text": "A separate check on the live record at 10:07 UTC (62 positions, the server's 5-min data, a pull as a total loss) also lost at every fixed hold: -$7.18 a position at 5 min, -$14.00 at 30 and -$24.17 at 60.",
       "source": "RESEARCH.json#/verdicts/sample72h/methodProblems/6",
       "verdict": "RESEARCH.json#/verdicts/sample72h/methodProblems/6",
       "corrected": false
     },
     {
       "id": "tokenBootstrap",
-      "text": "Holding the token from the flag: in a reviewer's bootstrap the mean stays under zero at every exit time, also when pools are resampled by creator. The top of the 95% range is close to zero at 5 min (-0.9%) and at 60 min (-0.04%).",
+      "text": "Holding the token from the flag: in the second run's bootstrap the mean stays under zero at every exit time, also when pools are resampled by creator. The top of the 95% range is close to zero at 5 min (-0.9%) and at 60 min (-0.04%).",
       "source": "verify-landscape/out/independent_0921.txt#/exit_rules_bootstrap",
       "verdict": "RESEARCH.json#/verdicts/landscape/verdicts/8",
       "corrected": false
@@ -601,7 +601,7 @@
     },
     {
       "id": "laterPulls",
-      "text": "By 10:19 UTC, when a reviewer last read the live record, 4 of the 9 pools still trading when the data ended had been pulled, all by their creators, between 09:50:34 and 10:15:29 UTC. The later-pull totals count those positions as lost where the rule would still have held them. Pulls after 10:19 UTC are not counted.",
+      "text": "By 10:19 UTC, when the second run last read the live record, 4 of the 9 pools still trading when the data ended had been pulled, all by their creators, between 09:50:34 and 10:15:29 UTC. The later-pull totals count those positions as lost where the rule would still have held them. Pulls after 10:19 UTC are not counted.",
       "source": "verify-backtest/results/v_censor2.json#/later_pulls; RESEARCH.json#/verdicts/backtest/verdicts/17; verify-backtest/results/v_counts.json#/live_copy_at",
       "verdict": "RESEARCH.json#/verdicts/backtest/verdicts/17",
       "corrected": true,
@@ -682,9 +682,9 @@
     "source": "RESEARCH.json#/reports/backtest/findings/0/evidence; backtest/results/counts.json#/api_calls_logged; backtest/results/counts.json#/lp_bps; backtest/scripts/backtest.py#Model; backtest/scripts/common.py#def drain_info; backtest/scripts/signals.py#A firing is a true warning; landscape/scripts/exit_rules.py#Assumptions; landscape/data/COPY_TIME.txt#2026-12-06T09:21:43Z"
   },
   "sources": {
-    "root": "runs/tollbooth-research-2026-12-06",
-    "format": "Each source is <path under root>#<JSON pointer>, or #<table or line label> for text files. Several are joined by \"; \".",
-    "reviewed": "Each report was checked by an independent reviewer; verdict points to the verdict. Where a verdict corrected a figure, the corrected value is used, corrected is true and reportSaid keeps the report's value.",
+    "root": "files from the 6 Dec 2026 research run, not in this repo",
+    "format": "Each source is <path in that run>#<JSON pointer>, or #<table or line label> for text files. Several are joined by \"; \".",
+    "reviewed": "Each report was checked by a second run with its own code on the same data. Where that run corrected a figure, the corrected value is used, corrected is true and reportSaid keeps the report's value.",
     "fields": {
       "date": "RESEARCH.json#/reports/backtest/findings/0/claim",
       "paperLine": "backtest/results/counts.json#/pools_trading_when_flagged; backtest/results/counts.json#/flags; backtest/scripts/backtest.py#STAKE; RESEARCH.json#/reports/backtest/findings/13/claim",
@@ -692,7 +692,7 @@
       "buyAtFlagLead": "landscape/scripts/exit_rules.py#Assumptions"
     },
     "files": {
-      "RESEARCH.json": "The research reports of 6 Dec 2026 and the reviewers' verdicts.",
+      "RESEARCH.json": "The research reports of 6 Dec 2026 and the second run's check of each.",
       "backtest/results/backtest_all.json": "LP paper test: every exit rule, 2 entry times, 2 pull costs (scripts/backtest.py).",
       "backtest/results/tables.txt": "Tables of the LP paper test (scripts/make_tables.py).",
       "backtest/results/counts.json": "Sample counts, flag times and fee rates (scripts/counts.py).",
@@ -709,15 +709,15 @@
       "backtest/scripts/backtest.py": "The LP paper test model.",
       "backtest/scripts/common.py": "Pull timing from liquidity events.",
       "backtest/scripts/signals.py": "Signal definitions and scoring.",
-      "verify-backtest/results/v_censor2.json": "Reviewer: later pulls, counted only where the rule still held the position.",
-      "verify-backtest/results/v_censor.json": "Reviewer: later pulls, first pass.",
-      "verify-backtest/results/v_counts.json": "Reviewer: sample counts and liquidity at the flag.",
-      "verify-backtest/results/v_drain.json": "Reviewer: timing around each pull.",
-      "verify-backtest/results/v_rest.json": "Reviewer: break-even without the crashed pump.fun pool.",
+      "verify-backtest/results/v_censor2.json": "Second run: later pulls, counted only where the rule still held the position.",
+      "verify-backtest/results/v_censor.json": "Second run: later pulls, first pass.",
+      "verify-backtest/results/v_counts.json": "Second run: sample counts and liquidity at the flag.",
+      "verify-backtest/results/v_drain.json": "Second run: timing around each pull.",
+      "verify-backtest/results/v_rest.json": "Second run: break-even without the crashed pump.fun pool.",
       "landscape/data/exit_rules.json": "Paper test of holding the token from the flag (the token test), on the server's 5-min checks (scripts/exit_rules.py).",
       "landscape/data/COPY_TIME.txt": "When the pool files for the token test were copied.",
       "landscape/scripts/exit_rules.py": "The token test model.",
-      "verify-landscape/out/independent_0921.txt": "Reviewer: bootstrap ranges for the token test (JSON)."
+      "verify-landscape/out/independent_0921.txt": "Second run: bootstrap ranges for the token test (JSON)."
     }
   }
 }
