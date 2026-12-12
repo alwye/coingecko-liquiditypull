@@ -176,6 +176,10 @@ test('replay: every JSON answer carries the attribution, the mode and the record
   // That pool's events from the recording, oldest first.
   assert.deepEqual(pool.events.map((e) => e.type), ['flag', 'pull']);
   assert.equal(pool.events[1].sig, pool.pool.pull.sig);
+  // Its creator entry was saved before burned and unclear were counted: 0, as /api/check gives them.
+  assert.deepEqual([pool.creator.made, pool.creator.burned, pool.creator.unclear], [1, 0, 0]);
+  const check = json(await get(`/api/check?address=${pool.creator.wallet}`));
+  assert.deepEqual([check.wallet.burned, check.wallet.unclear], [0, 0]);
   const csv = await get('/api/record.csv');
   assert.equal(csv.status, 200);
   assert.equal(csv.headers['content-type'], 'text/csv; charset=utf-8');
@@ -427,7 +431,7 @@ test('live: the board, a pool page and the flags read the creators as they are, 
     const page = await request(s.port, `/api/pools/${G20}`);
     assert.equal(page.status, 200);
     const body = json(page);
-    assert.equal(body.creator.made, 27);
+    assert.deepEqual([body.creator.made, body.creator.burned, body.creator.unclear], [27, 0, 0]);
     assert.deepEqual([body.liq.length, body.liq[0].sig, body.liq.at(-1).sig, body.liqTotal], [200, 'T5', 'T204', 205]);
     for (const p of ['/api/board', '/api/flags?status=all', '/api/flags.txt']) assert.equal((await request(s.port, p)).status, 200, p);
     assert.equal(json(await request(s.port, `/api/flags?since=${g20.flaggedAt}`)).flags[0].creatorPools, 27);

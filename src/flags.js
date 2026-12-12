@@ -23,8 +23,9 @@ const MINT = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const finite = (x) => (Number.isFinite(x) ? x : null);
 const list = (x) => (Array.isArray(x) ? x : []);
 
-// How far the LP mint supply fell since the flag, in percent rounded to 0.1 (negative if it grew), from
-// chain.js lpDownPct (a fraction). Null without both reads. The API shows this figure everywhere.
+// The share of the LP mint supply at the flag withdrawn since, in percent rounded to 0.1 (negative after
+// adds), from chain.js lpDownPct (a fraction): LP burnt since the flag lowers the supply but takes no SOL, so
+// it does not count. Null without both reads. The API shows this figure everywhere.
 export function lpDownPercent(p) {
   const f = lpDownPct(p);
   return f === null ? null : Math.round(f * 1000) / 10;
@@ -61,12 +62,16 @@ function listed(p, now, statusAll, polled) {
   return (statusAll || polled) && Number.isFinite(end) && now - end <= DAY;
 }
 
-// The creators.js rule on the creator's latest read. A read made after this pool's pull counts the
-// pull itself, so that one is taken off.
+// The creators.js rule on the creator's latest read, this pool left out. A read that names its withdrawn
+// pools says whether this is one of them. An older read does not: one made after this pool's pull counts
+// the pull itself, so that one is taken off. A pool with no LP in supply at its flag whose pull time or LP
+// history is not read yet (pulled with no time, chain.lpUnsettled) counts from its flag: a read after it
+// may count it withdrawn.
 function withdrewBefore(p, history) {
-  const end = p.status === 'pulled' ? p.pull?.at ?? p.pull?.seenAt : null;
+  const atFlag = (p.status === 'pulled' && p.seenEmpty) || !!p.chain?.lpUnsettled ? p.flaggedAt : null;
+  const end = (p.status === 'pulled' ? p.pull?.at ?? p.pull?.seenAt : null) ?? atFlag;
   const poolWithdrawn = Number.isFinite(end) && Number.isFinite(history?.readAt) && history.readAt >= end;
-  return creatorWithdrewBefore(history, { poolWithdrawn });
+  return creatorWithdrewBefore(history, { pool: p.pool, poolWithdrawn });
 }
 
 function reasons(p, history, lpDown) {
@@ -75,7 +80,7 @@ function reasons(p, history, lpDown) {
   if (p.status === 'pulled') out.push('pulled');
   if (p.status === 'emptied') out.push('emptied');
   if (lpDown !== null && lpDown >= LP_DOWN_PCT) out.push('lp_down');
-  if (p.lpBurned) out.push('lp_burned');
+  if (p.lpBurned && !p.chain?.lpUnsettled) out.push('lp_burned'); // unsettled: no read shows a burn of the LP yet
   if (withdrewBefore(p, history)) out.push('creator_withdrew_before');
   return out;
 }

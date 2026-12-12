@@ -240,14 +240,21 @@ test('pulled: a v1 pull in the record, not read on Solana, gives its time as the
 });
 
 test('pulled: Solana shows the pull before the record does, and the check reads it', async () => {
-  const { checker, calls } = setup({ rpc: ['VAULT_lp_vault', 'VAULT_creator_lp', ...PULL_READ('VAULT')], pools: RECORD, now: T('2026-12-06T14:32:47Z') });
+  // No LP tokens in supply and the record has no pull: the pool account's lp_supply (100) says withdrawn.
+  const { checker, calls } = setup({ rpc: ['VAULT_lp_vault', 'VAULT_creator_lp', 'VAULT_pool_info', ...PULL_READ('VAULT')], pools: RECORD, now: T('2026-12-06T14:32:47Z') });
   const r = keep(await checker.check(POOL_VAULT, 'a'));
   assert.equal(r.inRecord.status, 'trading');
   assert.equal(r.status, 'pulled');
   assert.equal(r.sentence, `Pulled at 14:22:43 UTC by the wallet that made the pool: ${r.pull.solOut.toFixed(1).replace(/\.0$/, '')} SOL out in one transaction, 64 min after the flag.`);
   assert.deepEqual([r.pull.signers, r.pull.byCreator, r.pull.source], [[CREATOR_VAULT], true, 'Solana']);
   assert.deepEqual(r.box, { kind: 'flagged', lines: [RECORD_LINE] });
-  assert.deepEqual(calls.rpc.map((c) => c.method), ['getMultipleAccounts', 'getTokenAccountsByOwner', 'getSignaturesForAddress', 'getTransaction', 'getTransaction']);
+  assert.deepEqual(calls.rpc.map((c) => c.method), ['getMultipleAccounts', 'getTokenAccountsByOwner', 'getAccountInfo', 'getSignaturesForAddress', 'getTransaction', 'getTransaction']);
+  // Without the pool account it cannot tell a withdrawal from a burn: no LP tokens, nothing more.
+  const blind = setup({ rpc: ['VAULT_lp_vault', 'VAULT_creator_lp'], pools: RECORD, now: T('2026-12-06T14:32:47Z') });
+  const b = keep(await blind.checker.check(POOL_VAULT, 'a'));
+  assert.deepEqual([b.status, b.statusText, b.pull], ['no_lp', 'No LP tokens left', null]);
+  assert.equal(b.sentence, 'No LP tokens are in supply. The pool account could not be read just now, so a withdrawal cannot be told from a burn of the LP tokens.');
+  assert.deepEqual(b.box, { kind: 'flagged', lines: [RECORD_LINE] });
 });
 
 test('pulled: a v1 pull in the record gets its signer read on Solana, with the record\'s time as the fallback', async () => {
@@ -351,7 +358,7 @@ test('wallet: read on Solana, from the record without a chain call, and with no 
   assert.equal(fmy.status, 'wallet');
   assert.equal(fmy.statusText, 'Wallet');
   assert.equal(fmy.sentence, 'This wallet made 559 PumpSwap pools. 558 are withdrawn.');
-  assert.deepEqual(fmy.wallet, { address: WALLET_FMY, made: 559, withdrawn: 558, open: 1, readAt: T('2026-12-06T14:32:20.627Z'), pools: [] });
+  assert.deepEqual(fmy.wallet, { address: WALLET_FMY, made: 559, withdrawn: 558, open: 1, burned: null, unclear: null, readAt: T('2026-12-06T14:32:20.627Z'), pools: [] });
   assert.deepEqual(texts(fmy), ['This wallet made 559 PumpSwap pools. 558 are withdrawn.', 'In this record: no flagged pools from this wallet.']);
   assert.deepEqual(live.calls.history, [[WALLET_FMY, 'check']]);
 
@@ -370,7 +377,8 @@ test('wallet: read on Solana, from the record without a chain call, and with no 
   assert.equal(fresh.status, 'wallet');
   assert.equal(fresh.sentence, LINES.noAccount);
   assert.deepEqual(texts(fresh), ['No account on Solana.']);
-  assert.deepEqual(fresh.wallet, { address: FRESH, made: null, withdrawn: null, open: null, readAt: null, pools: [] });
+  // The same keys as a wallet read: burned and unclear null here too.
+  assert.deepEqual(fresh.wallet, { address: FRESH, made: null, withdrawn: null, open: null, burned: null, unclear: null, readAt: null, pools: [] });
   assert.deepEqual(none.calls.history, []);
   assert.deepEqual(none.calls.rpc.map((c) => c.method), ['getAccountInfo']);
 });
@@ -560,11 +568,18 @@ test('statusOf: each status from the chain values', () => {
   const W = { walletMade: true, canonical: false };
   const P = { walletMade: false, canonical: true };
   const rows = [
-    [{ ...W, lpSupply: 0, sol: 0.000000001 }, 'pulled'],
-    [{ ...W, lpSupply: 0, sol: null }, 'pulled'],
-    [{ ...W, lpSupply: 0, sol: 941.088923447 }, 'lp_burned'], // LP burned by a wallet, SOL still in
+    // A wallet pool with no LP tokens: withdrawn or burnt (src/lpstate.js) decides, never the SOL alone.
+    [{ ...W, lpSupply: 0, sol: 0.000000001 }, 'no_lp'],
+    [{ ...W, lpSupply: 0, sol: null }, 'no_lp'],
+    [{ ...W, lpSupply: 0, sol: 941.088923447 }, 'no_lp'],
+    [{ ...W, lpSupply: 0, sol: 0.000000001, withdrawn: true }, 'pulled'],
     [{ ...W, lpSupply: 0, sol: 2.5, withdrawn: true }, 'pulled'], // pool lp_supply at the locked 100: withdrawn, whatever came in since
-    [{ ...W, lpSupply: 0, sol: 941.088923447, withdrawn: false }, 'lp_burned'],
+    [{ ...W, lpSupply: 0, sol: 941.088923447, withdrawn: false }, 'lp_burned'], // LP burned by a wallet, SOL still in
+    [{ ...W, lpSupply: 0, sol: 0.1, withdrawn: false }, 'lp_burned'], // LP burned; nothing read shows it held more SOL
+    [{ ...W, lpSupply: 0, sol: 0.1, withdrawn: false, heldSol: 12 }, 'emptied'], // LP burned, then the SOL left
+    [{ ...W, lpSupply: 0, sol: null, withdrawn: false }, 'lp_burned'],
+    [{ ...W, lpSupply: 0, sol: null, recorded: 'pulled' }, 'pulled'],
+    [{ ...W, lpSupply: 0, sol: 5, recorded: 'pulled' }, 'no_lp'],
     [{ ...P, lpSupply: 0, sol: 354.02951699 }, 'lp_burned'],
     [{ ...P, lpSupply: 0, sol: null }, 'lp_burned'],
     [{ ...P, lpSupply: 0, sol: 0.209003298 }, 'emptied'],
@@ -578,7 +593,9 @@ test('statusOf: each status from the chain values', () => {
     // pump.fun, LP supply 0, 2.37 SOL left of a 184.12 SOL peak.
     [{ ...P, lpSupply: 0, sol: 2.37, peakSol: 184.12 }, 'emptied'],
     [{ ...P, lpSupply: 0, sol: 9.3, peakSol: 184.12 }, 'lp_burned'], // over 5% of the peak
-    [{ ...W, lpSupply: 0, sol: 2.5, peakSol: 184.12 }, 'pulled'],
+    [{ ...W, lpSupply: 0, sol: 2.5, peakSol: 184.12, withdrawn: true }, 'pulled'],
+    [{ ...W, lpSupply: 0, sol: 2.5, peakSol: 184.12, withdrawn: false }, 'emptied'],
+    [{ ...W, lpSupply: 0, sol: 9.3, peakSol: 184.12, withdrawn: false }, 'lp_burned'],
     [{ ...W, lpSupply: 26457513110545, sol: 30, creatorShare: 1, peakSol: 941.088923447 }, 'emptied'],
     // SOL not read now (a replay): the record's ended status stands; a read that contradicts it wins.
     [{ ...P, lpSupply: null, sol: null, recorded: 'emptied' }, 'emptied'],
@@ -712,11 +729,22 @@ test('pulled: SOL sent into a withdrawn pool does not turn it into "LP burned" (
 });
 
 test('lp_burned: a wallet-made pool with its LP burned gets no pull lines in the box (built: LP supply 0)', async () => {
-  const { checker } = setup({ rpc: ['BG_lp_vault_burned'], pools: record(POOL_BG), now: T('2026-12-06T14:31:08Z') });
+  // The record has the burn (the tracker read the LP history from creation at adoption): no further read.
+  const burnt = record(POOL_BG).map((p) => ({ ...p, lpBurned: true, chain: { ...p.chain, historyFrom: 'creation' } }));
+  const { checker, calls } = setup({ rpc: ['BG_lp_vault_burned'], pools: burnt, now: T('2026-12-06T14:31:08Z') });
   const r = keep(await checker.check(POOL_BG, 'a'));
+  assert.deepEqual(calls.rpc.map((c) => c.method), ['getMultipleAccounts', 'getTokenAccountsByOwner']);
   assert.equal(r.status, 'lp_burned');
   assert.equal(r.sentence, 'The LP tokens are burned, so no one can withdraw the liquidity. Trading can still empty the pool.');
   assert.deepEqual(r.box, { kind: 'none', lines: [LINES.noBaseRate] });
+});
+
+test('lp_burned: a wallet record marked LP burned without its history from creation (the rule before lpstate.js) is read again (built)', async () => {
+  const burnt = record(POOL_BG).map((p) => ({ ...p, lpBurned: true }));
+  const { checker, calls } = setup({ rpc: ['BG_lp_vault_burned'], pools: burnt, now: T('2026-12-06T14:31:08Z') });
+  await checker.check(POOL_BG, 'a');
+  // The record's burn is not taken: the pool account is read for its lp_supply.
+  assert.ok(calls.rpc.some((c) => c.method === 'getAccountInfo'), calls.rpc.map((c) => c.method).join());
 });
 
 test('lp_burned: a pump.fun pool with LP tokens in supply does not say no one can withdraw (built: 1 LP token)', async () => {
@@ -834,6 +862,99 @@ test('record values without a read time give no fact (built: solAt removed, Sola
   const r = keep(await setup({ pools: [bg], now: T('2026-12-06T14:31:08Z') }).checker.check(POOL_BG, 'a'));
   assert.ok(texts(r).includes('LP tokens: not available.'));
   assert.ok(r.facts.every((f) => Number.isFinite(f.at)));
+});
+
+// The LP-burn cases (test/fixtures/lp/cases.json, read 12 Dec): each pool's account, LP mint, SOL vault and,
+// for BKxP and 8JVS, every LP-mint transaction, as the check would read them.
+const LP = JSON.parse(fs.readFileSync(new URL('./fixtures/lp/cases.json', import.meta.url), 'utf8'));
+const LP_CASE = Object.fromEntries(Object.entries(LP.pools).map(([pool, x]) => [x.case, pool]));
+const LP_NOW = T('2026-12-12T00:40:00Z');
+function lpReplies(name) {
+  const pool = LP_CASE[name];
+  const x = LP.pools[pool];
+  const creator = b58encode(Buffer.from(x.account.data[0], 'base64').subarray(11, 43));
+  const ctx = { slot: x.slot };
+  const reply = (suffix, method, params, result) => RPC.push({ name: `LP_${name}_${suffix}`, method, params, result }) && `LP_${name}_${suffix}`;
+  const names = [
+    reply('pool_info', 'getAccountInfo', [pool], { context: ctx, value: x.account }),
+    reply('lp_vault', 'getMultipleAccounts', [[x.lpMint, x.solVault]], { context: ctx, value: [x.lpMintAccount, x.solVaultAccount] }),
+    reply('creator_lp', 'getTokenAccountsByOwner', [creator], { context: ctx, value: [] }),
+  ];
+  const h = LP.history[pool];
+  if (h) {
+    names.push(reply('lp_sigs', 'getSignaturesForAddress', [x.lpMint], h.signatures));
+    for (const t of h.txs) names.push(reply(`tx_${t.transaction.signatures[0].slice(0, 6)}`, 'getTransaction', [t.transaction.signatures[0]], t));
+  }
+  return { pool, creator, names };
+}
+
+test('pulled: a sliver of LP burnt, then the rest withdrawn (BKxP): read as pulled, not open or burned', async () => {
+  const { pool, creator, names } = lpReplies('withdrawnAfterSliverBurn');
+  // The creator's pools as a check-lane read left them: this pool among the unclear ones.
+  const history = (w) => (w === creator ? { made: 3, withdrawn: 1, open: 0, burned: 0, unclear: 2, unclearPools: [pool, POOL_G20], readAt: LP_NOW - 5000 } : null);
+  const { checker, calls } = setup({ rpc: names, history, now: LP_NOW });
+  const r = keep(await checker.check(pool, 'a'));
+  assert.deepEqual([r.status, r.statusText], ['pulled', 'Pulled']);
+  assert.equal(r.sentence, 'Pulled at 11 Dec 06:25:01 UTC by the wallet that made the pool: 637.2 SOL out in one transaction. Under 1% of the LP tokens were burned and the rest withdrawn.');
+  assert.deepEqual([r.pull.sig.slice(0, 6), r.pull.byCreator, r.pull.shape, r.pull.source], ['3TKNJb', true, 'withdraw', 'Solana']);
+  // The pool account came with the address read; the LP mint's newest 3 transactions serve the burn and the pull alike.
+  assert.deepEqual(calls.rpc.map((c) => c.method), ['getAccountInfo', 'getMultipleAccounts', 'getTokenAccountsByOwner', 'getSignaturesForAddress', 'getTransaction', 'getTransaction', 'getTransaction']);
+  assert.ok(texts(r).includes('This wallet made 3 PumpSwap pools. 2 are withdrawn. 1 has no LP tokens left and some burned; whether the rest was withdrawn is not known yet.'));
+  assert.deepEqual(r.creator, { wallet: creator, made: 3, withdrawn: 2, readAt: LP_NOW - 5000 });
+  assert.deepEqual(r.box, { kind: 'creator_history', lines: [LINES.repeatCreators] });
+});
+
+test('lp_burned: all the LP burnt by the wallet that made the pool (8JVS), read from its whole history', async () => {
+  const { pool, names } = lpReplies('allBurntWallet');
+  const { checker } = setup({ rpc: names, now: LP_NOW });
+  const r = keep(await checker.check(pool, 'a'));
+  // It was made with 0.1 SOL and never held more: LP burned, not emptied, though under 0.5 SOL.
+  assert.deepEqual([r.status, r.statusText], ['lp_burned', 'LP burned']);
+  assert.equal(r.sentence, 'The LP tokens are burned, so no one can withdraw the liquidity. Trading can still empty the pool.');
+  assert.ok(texts(r).includes('SOL in the pool: 0.10 SOL.'));
+  // The same pool made with 5 SOL (built: the create transaction's vault balance changed): emptied, and with no
+  // peak on record no word on how the SOL left.
+  const c = RPC.find((x) => x.name === 'LP_allBurntWallet_tx_3XMR5b');
+  const seeded = structuredClone(c.result);
+  const keys = seeded.transaction.message.accountKeys.map((k) => k.pubkey ?? k);
+  const vaultBal = seeded.meta.postTokenBalances.find((b) => keys[b.accountIndex] === LP.pools[pool].solVault);
+  vaultBal.uiTokenAmount = { ...vaultBal.uiTokenAmount, amount: '5000000000', uiAmount: 5, uiAmountString: '5' };
+  RPC.push({ ...c, name: 'LP_allBurntWallet_tx_3XMR5b_5', result: seeded });
+  const five = setup({ rpc: [...names.filter((n) => n !== c.name), 'LP_allBurntWallet_tx_3XMR5b_5'], now: LP_NOW });
+  const e5 = keep(await five.checker.check(pool, 'a'));
+  assert.deepEqual([e5.status, e5.statusText], ['emptied', 'Emptied']);
+  assert.equal(e5.sentence, 'The LP tokens are burned and only 0.10 SOL is left in the pool.');
+  // The same pool with 5 SOL in it (built: the vault amount changed): burned, and trading can still empty it.
+  const e = RPC.find((x) => x.name === 'LP_allBurntWallet_lp_vault');
+  const more = structuredClone(e.result.value[1]);
+  more.data.parsed.info.tokenAmount = { ...more.data.parsed.info.tokenAmount, amount: '5000000000', uiAmount: 5, uiAmountString: '5' };
+  RPC.push({ ...e, name: 'LP_allBurntWallet_lp_vault_5', result: { ...e.result, value: [e.result.value[0], more] } });
+  const full = setup({ rpc: [...names.filter((n) => n !== e.name), 'LP_allBurntWallet_lp_vault_5'], now: LP_NOW });
+  const b = keep(await full.checker.check(pool, 'a'));
+  assert.equal(b.status, 'lp_burned');
+  assert.equal(b.sentence, 'The LP tokens are burned, so no one can withdraw the liquidity. Trading can still empty the pool.');
+  assert.deepEqual(b.box, { kind: 'none', lines: [LINES.noBaseRate] });
+});
+
+test('no_lp: a pool whose LP was all burnt with no LP history to read (HpUf) is neither pulled nor burned', async () => {
+  const { pool, names } = lpReplies('dustAllBurnt');
+  const { checker, calls } = setup({ rpc: names, now: LP_NOW });
+  const r = keep(await checker.check(pool, 'a'));
+  assert.deepEqual([r.status, r.statusText, r.pull], ['no_lp', 'No LP tokens left', null]);
+  // Its signatures were not saved: the read fails, the pool stays unclear, and the sentence says no LP
+  // transaction was read (not "the LP transactions read do not show").
+  assert.equal(r.sentence, 'No LP tokens are in supply. Its LP transactions could not be read just now, so a withdrawal cannot be told from a burn of the LP tokens.');
+  assert.ok(r.facts.some((f) => f.text === 'LP transactions: not available.' && f.source === 'Solana'));
+  assert.ok(calls.rpc.some((c) => c.method === 'getSignaturesForAddress'));
+  assert.deepEqual(r.box, { kind: 'none', lines: [LINES.noBaseRate] });
+});
+
+test('open: LP tokens in supply after a burn of some of them (ELxX) are no pull and no burn', async () => {
+  const { pool, names } = lpReplies('openAfterBurn');
+  const { checker, calls } = setup({ rpc: names, now: LP_NOW });
+  const r = keep(await checker.check(pool, 'a'));
+  assert.ok(!['pulled', 'lp_burned', 'no_lp'].includes(r.status), r.status);
+  assert.ok(!calls.rpc.some((c) => c.method === 'getSignaturesForAddress'));
 });
 
 test('percent: rounded, never shown as 100% or 0% unless it is', () => {

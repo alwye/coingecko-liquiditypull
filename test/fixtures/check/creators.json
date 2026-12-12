@@ -1,5 +1,5 @@
 {
- "_source": "Creator history counts from saved getProgramAccounts replies, as src/creators.js counts them.",
+ "_source": "Creator history counts from saved getProgramAccounts replies, as src/creators.js counted them before 12 Dec (lp_supply only).",
  "wallets": [
   {
    "wallet": "9rce4Cjij9oWqmgKYW151LtuF7CKbZzZKdbZ9zLUoHbi",

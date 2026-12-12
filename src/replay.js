@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { ATTRIBUTION } from './flags.js';
-import { firstScanAt, migrateV1 } from './migrate.js';
+import { firstScanAt, migrateLpBurned, migrateV1, migrateV2 } from './migrate.js';
 
 export { blockNetwork, blockedCalls } from './offline.js';
 
@@ -21,9 +21,9 @@ const NESTED = {
   rates: ['lpBps', 'protocolBps', 'creatorBps', 'tier'],
   volume: ['lifeUsd', 'exact'],
   last: ['at', 'reserveUsd', 'liquidityUsd', 'solSideUsd', 'solOnChain', 'quotePriceUsd', 'volH1', 'volH24', 'buys24h', 'sells24h', 'buyers24h', 'sellers24h', 'traders24h', 'apiStale'],
-  chain: ['creator', 'canonical', 'lpMint', 'solVault', 'solIsBase', 'coinCreator', 'lpSupplyAtFlag', 'lpSupplyNow', 'solAtFlag', 'peakSol', 'solNow', 'solAt', 'lastSig', 'historyFrom', 'otherTxs'],
+  chain: ['creator', 'canonical', 'lpMint', 'solVault', 'solIsBase', 'coinCreator', 'lpSupplyAtFlag', 'lpSupplyNow', 'solAtFlag', 'peakSol', 'solNow', 'solAt', 'lastSig', 'historyFrom', 'otherTxs', 'lpUnsettled'],
 };
-const LIQ_KEYS = ['sig', 'at', 'seenAt', 'kind', 'signers', 'feePayer', 'byCreator', 'lpDelta', 'lpShare', 'solBefore', 'solAfter', 'solOut', 'sellInTx'];
+const LIQ_KEYS = ['sig', 'at', 'seenAt', 'kind', 'signers', 'feePayer', 'byCreator', 'lpDelta', 'lpShare', 'solBefore', 'solAfter', 'solOut', 'sellInTx', 'withdraw', 'create', 'lpBurnt'];
 const PULL_KEYS = ['at', 'seenAt', 'sig', 'signers', 'feePayer', 'byCreator', 'solOut', 'shape', 'source'];
 const FOLLOW_UP_KEYS = ['sig', 'at', 'solOut'];
 // A record that was not migrated keeps what migrateV1 reads, so the snapshot can still be migrated. Its drain
@@ -31,7 +31,7 @@ const FOLLOW_UP_KEYS = ['sig', 'at', 'solOut'];
 const V1_KEYS = ['seenDrained', 'solSeenAt'];
 const V1_CHAIN_KEYS = ['lpSupply', 'sol', 'lpSupplyAfter', 'solAfter'];
 const V1_DRAIN_KEYS = ['at', 'tx', 'how'];
-const CREATOR_KEYS = ['made', 'withdrawn', 'open', 'readAt', 'withdrewBeforeUntil'];
+const CREATOR_KEYS = ['made', 'withdrawn', 'open', 'burned', 'unclear', 'unclearPools', 'withdrawnPools', 'readAt', 'withdrewBeforeUntil'];
 const GAP_KEYS = ['from', 'to', 'why'];
 const EVENT_KEYS = ['type', 't', 'seenAt', 'pool', 'symbol', 'sig', 'at', 'signers', 'byCreator', 'solOut', 'lpShare', 'shape', 'reasons'];
 
@@ -296,7 +296,10 @@ export class ReplayStore {
     const raw = snapshot.pools;
     const ctx = { firstScanAt: firstScanAt(raw) };
     this.unmigrated = [];
-    this.pools = new Map(raw.map((p) => [p.pool, p.ruleVersion === undefined ? this.migrate(p, ctx) : p]));
+    // A v2 record gets the current pull before the flag (migrateV2), its changedAt as recorded. A wallet-made
+    // record the rule before src/lpstate.js marked LP burned is shown with its LP history not read
+    // (migrateLpBurned): a replay reads nothing to settle it.
+    this.pools = new Map(raw.map((p) => [p.pool, migrateLpBurned(p.ruleVersion === undefined ? this.migrate(p, ctx) : migrateV2(p))]));
   }
 
   // A record migrateV1 cannot read stays as recorded, and /healthz lists it.
@@ -312,7 +315,10 @@ export class ReplayStore {
   // A creator's counts as recorded, without a call: {made, withdrawn, open, readAt} or null.
   creator(wallet) {
     const e = Object.hasOwn(this.creators, wallet) ? this.creators[wallet] : null;
-    return e ? { made: e.made, withdrawn: e.withdrawn, open: e.open, readAt: e.readAt } : null;
+    if (!e) return null;
+    // Entries saved before burned and unclear were counted have neither (src/creators.js).
+    const unclearPools = Array.isArray(e.unclearPools) ? e.unclearPools.filter((a) => ADDRESS.test(a)) : [];
+    return { made: e.made, withdrawn: e.withdrawn, open: e.open, burned: e.burned ?? 0, unclear: e.unclear ?? 0, unclearPools, readAt: e.readAt };
   }
 
   has(pool) { return this.pools.has(pool); }

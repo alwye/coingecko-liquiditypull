@@ -47,6 +47,18 @@ test('counted: one rule, and the first reason a pool is left out', () => {
   assert.deepEqual([...eight, ...left].map(notCountedReason), [...Array(8).fill(null), 'seenEmpty', 'lpBurned', 'coldStart', 'lpBurned']);
 });
 
+test('a pool with no LP in supply at its flag and its LP history not read is left out, not called LP burned', () => {
+  // src/tracker.js settleBurnt has not read the history yet: it may be a lock, or a pull after a small burn.
+  const unread = pool('U1', 40, { chain: { creator: 'W4', lastSig: 's5', lpUnsettled: { poolLp: 319_293, tries: 3 } } });
+  assert.deepEqual([unread.lpBurned, counted(unread), notCountedReason(unread)], [false, false, 'lpUnread']);
+  // Seen empty comes first, as for any other pool.
+  assert.equal(notCountedReason({ ...unread, seenEmpty: true }), 'seenEmpty');
+  const s = summary([...eight, ...left, unread], NOW);
+  assert.deepEqual([s.counted.n, s.notCounted.lpUnread.n, s.notCounted.lpBurned.n, s.withLate.n], [8, 1, 2, 9]);
+  // Settled, it counts again.
+  assert.equal(counted({ ...unread, chain: { ...unread.chain, lpUnsettled: undefined } }), true);
+});
+
 test('Kaplan-Meier by hand: 8 rows with ties and censoring', () => {
   const rows = rowsFor([...left, ...eight], NOW);
   assert.deepEqual(rows.map((r) => [r.pool, r.minutes, r.event]), [
@@ -128,6 +140,7 @@ test('summary on hand-made pools', () => {
     seenEmpty: { n: 1, apiReserveUsd: 50000, vaultsRead: 1 },
     lpBurned: { n: 2, emptied: 1, trading: 1 },
     coldStart: { n: 1 },
+    lpUnread: { n: 0 },
   });
   assert.deepEqual(s.km.table.map((r) => r.atRisk), [7, 4, 2, 0, 0]);
   [0.125, 0.375, 0.53125].forEach((p, i) => near(s.km.table[i].pulled, p));

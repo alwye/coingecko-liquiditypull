@@ -1,0 +1,103 @@
+{
+ "_source": "runs/tollbooth-v2/data/pools/8efoN3H2VoitWk6BRoeV4k32gecH641btArSVWr5oqkJ.json (the live record), copied 2026-12-12T01:35:11Z, cut to the fields the pull rule and the Store read. Saved before 12 Dec: its pull before the flag is the last remove (5uJafv, 6.34 SOL), not the 90% withdraw + sell that emptied the vault (2QhmkB, 568.7 SOL).",
+ "pool": "8efoN3H2VoitWk6BRoeV4k32gecH641btArSVWr5oqkJ",
+ "symbol": "QRL",
+ "createdAt": 1796647627000,
+ "flaggedAt": 1796649695975,
+ "reasons": [
+  "traded 1.7 times its liquidity in 34 minutes",
+  "2,068 wallets bought, 64 sold"
+ ],
+ "ruleVersion": 1,
+ "walletMade": true,
+ "lpBurned": false,
+ "coldStart": false,
+ "seenEmpty": true,
+ "chain": {
+  "creator": "HBFcLR11VxSBZSgGwwSDb1NEjAfbF9EQeBimvhKy2jPj",
+  "canonical": false,
+  "lpMint": "Ca6RoaS3fT4wNnxAvKNnh5buY64aAPuxTkU9hY3MobdS",
+  "solVault": "6CM9LhPwSxaGzfri11uWaLxYrefH7Q5rokjTLpx1EFQ4",
+  "solIsBase": true,
+  "coinCreator": "11111111111111111111111111111111",
+  "lpSupplyAtFlag": 0,
+  "lpSupplyNow": 0,
+  "solAtFlag": 1e-9,
+  "peakSol": 0.000310554,
+  "solNow": 0.000310554,
+  "solAt": 1796650250011,
+  "lastSig": "5uJafvCsBpr4w8LiQXKHruSsUZ3Z9KFaVfLpzQsXanzXqAMsKUronZa71QGy5zYMdaSfn896PWFN31SAhVKB324C",
+  "historyFrom": "creation"
+ },
+ "liq": [
+  {
+   "sig": "2ykjD8b9eWp7M6Jri4uWCZpehnd56ormJjLkhTpeDQtzAvDvPuAvev686HCdyvUnaj9QKG7uVWa9ZhTX2HY5jYcJ",
+   "at": 1796647619000,
+   "seenAt": null,
+   "kind": "add",
+   "signers": [
+    "HBFcLR11VxSBZSgGwwSDb1NEjAfbF9EQeBimvhKy2jPj"
+   ],
+   "feePayer": "HBFcLR11VxSBZSgGwwSDb1NEjAfbF9EQeBimvhKy2jPj",
+   "byCreator": true,
+   "lpDelta": 12884098726625,
+   "lpShare": null,
+   "solBefore": 0,
+   "solAfter": 166,
+   "solOut": -166,
+   "sellInTx": false
+  },
+  {
+   "sig": "2QhmkBSwBSBf8gq3U9WkobR6DUbzaWy59k3kuEHq8Tb8Xm452Fx4zqaNMDGgMA9wKdPCKF32Tmi9gibHYtz5QB9J",
+   "at": 1796649542000,
+   "seenAt": null,
+   "kind": "remove",
+   "signers": [
+    "HBFcLR11VxSBZSgGwwSDb1NEjAfbF9EQeBimvhKy2jPj"
+   ],
+   "feePayer": "HBFcLR11VxSBZSgGwwSDb1NEjAfbF9EQeBimvhKy2jPj",
+   "byCreator": true,
+   "lpDelta": -11595688853962,
+   "lpShare": 0.8999999999999612,
+   "solBefore": 575.074649943,
+   "solAfter": 6.336371241,
+   "solOut": 568.738278702,
+   "sellInTx": true
+  },
+  {
+   "sig": "5uJafvCsBpr4w8LiQXKHruSsUZ3Z9KFaVfLpzQsXanzXqAMsKUronZa71QGy5zYMdaSfn896PWFN31SAhVKB324C",
+   "at": 1796649598000,
+   "seenAt": null,
+   "kind": "remove",
+   "signers": [
+    "HBFcLR11VxSBZSgGwwSDb1NEjAfbF9EQeBimvhKy2jPj"
+   ],
+   "feePayer": "HBFcLR11VxSBZSgGwwSDb1NEjAfbF9EQeBimvhKy2jPj",
+   "byCreator": true,
+   "lpDelta": -1288409872663,
+   "lpShare": 1,
+   "solBefore": 6.336421241,
+   "solAfter": 1e-9,
+   "solOut": 6.33642124,
+   "sellInTx": false
+  }
+ ],
+ "pull": {
+  "at": 1796649598000,
+  "seenAt": null,
+  "sig": "5uJafvCsBpr4w8LiQXKHruSsUZ3Z9KFaVfLpzQsXanzXqAMsKUronZa71QGy5zYMdaSfn896PWFN31SAhVKB324C",
+  "signers": [
+   "HBFcLR11VxSBZSgGwwSDb1NEjAfbF9EQeBimvhKy2jPj"
+  ],
+  "feePayer": "HBFcLR11VxSBZSgGwwSDb1NEjAfbF9EQeBimvhKy2jPj",
+  "byCreator": true,
+  "solOut": 6.33642124,
+  "shape": "in steps",
+  "followUps": [],
+  "source": "chain"
+ },
+ "status": "pulled",
+ "emptiedAt": null,
+ "stoppedAt": null,
+ "changedAt": 1796652276696
+}

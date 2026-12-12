@@ -1,7 +1,7 @@
 {
- "_source": "getProgramAccounts on https://api.mainnet-beta.solana.com at 2026-12-06T14:29:53Z with creatorPoolsParams('EGGuvXireJ5CVbpBpkAFNFeo3x9yBG16P6ztQGcrYP9n') from src/creators.js. The wallet is the coin creator of QAURA (pool 4p7B29rZvjvCVbzjUSZDJJiMdWe6ywu8JhoduXgygn7m, a pump.fun pool in the record); it made no PumpSwap pool.",
+ "_source": "getProgramAccounts on https://api.mainnet-beta.solana.com at 2026-12-06T14:29:53Z with creatorPoolsParams('EGGuvXireJ5CVbpBpkAFNFeo3x9yBG16P6ztQGcrYP9n') from src/creators.js. The wallet is the coin creator of QAURA (pool 4p7B29rZvjvCVbzjUSZDJJiMdWe6ywu8JhoduXgygn7m, a pump.fun pool in the record); it made no PumpSwap pool. Its params are shown with the slice creatorPoolsParams asks for since 12 Dec (offset 43, length 168): a wallet with no pools gets [] whatever the slice.",
  "wallet": "EGGuvXireJ5CVbpBpkAFNFeo3x9yBG16P6ztQGcrYP9n",
  "at": "2026-12-06T14:29:53Z",
- "params": ["pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",{"encoding":"base64","commitment":"confirmed","dataSlice":{"offset":203,"length":8},"filters":[{"memcmp":{"offset":0,"bytes":"hQrXeCntzbV"}},{"memcmp":{"offset":11,"bytes":"EGGuvXireJ5CVbpBpkAFNFeo3x9yBG16P6ztQGcrYP9n"}}]}],
+ "params": ["pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",{"encoding":"base64","commitment":"confirmed","dataSlice":{"offset":43,"length":168},"filters":[{"memcmp":{"offset":0,"bytes":"hQrXeCntzbV"}},{"memcmp":{"offset":11,"bytes":"EGGuvXireJ5CVbpBpkAFNFeo3x9yBG16P6ztQGcrYP9n"}}]}],
  "result": []
 }

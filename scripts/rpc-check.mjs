@@ -1,8 +1,10 @@
 // Load check of the Solana RPC from this host, before the server depends on it.
 //   node scripts/rpc-check.mjs [--minutes 30] [--gpa 20] [--gpa-every 3] [--every 10] [--gap 0]
-// getProgramAccounts as the creator lookup makes it, for wallets that made pools in DATA_DIR/pools,
-// one call every --gpa-every s. getMultipleAccounts as the chain watch makes it, [LP mint, SOL vault]
-// of the followed pools, every --every s for --minutes. --gap: least seconds between any two requests.
+// getProgramAccounts as the creator lookup makes it (src/creators.js creatorPoolsParams: 168 bytes a pool,
+// from the base mint at offset 43 to lp_supply), for wallets that made pools in DATA_DIR/pools, one call
+// every --gpa-every s. The lookup's LP-mint and LP-history reads that follow it are not probed.
+// getMultipleAccounts as the chain watch makes it, [LP mint, SOL vault] of the followed pools, every
+// --every s for --minutes. --gap: least seconds between any two requests.
 // No retries. Prints status counts and latency per method, and only the host of SOLANA_RPC_URL:
 // keyed URLs carry the key in the path or query.
 import fs from 'node:fs';
@@ -13,6 +15,9 @@ import { fileURLToPath } from 'node:url';
 const PUBLIC_RPC = 'https://api.mainnet-beta.solana.com';
 const PUMP_AMM = 'pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA';
 const POOL_DISC = 'hQrXeCntzbV'; // base58 of the Pool discriminator [241, 154, 109, 4, 17, 177, 109, 188]
+// The pool account from the base mint (offset 43) to lp_supply (u64 at offset 203), as src/creators.js asks.
+const SLICE = { offset: 43, length: 168 };
+const LP_SUPPLY_AT = 203 - SLICE.offset;
 const GPA = 'getProgramAccounts';
 const GMA = 'getMultipleAccounts';
 const FOLLOWED = new Set(['trading', 'quiet']);
@@ -83,7 +88,7 @@ export function targets(pools) {
 export const gpaParams = (wallet) => [PUMP_AMM, {
   encoding: 'base64',
   commitment: 'confirmed',
-  dataSlice: { offset: 203, length: 8 },
+  dataSlice: { ...SLICE },
   filters: [{ memcmp: { offset: 0, bytes: POOL_DISC } }, { memcmp: { offset: 11, bytes: wallet } }],
 }];
 
@@ -144,14 +149,16 @@ async function send(call, url, fetchFn, now) {
   }
 }
 
-// lp_supply of each pool the wallet made (the 8 bytes asked for); 100 or less means withdrawn.
+// lp_supply of each pool the wallet made, from the 168 bytes asked for (a slice of another length is not
+// read). 100 or less means withdrawn. A pool above 100 can be withdrawn too, after a burn of some LP
+// (src/lpstate.js); this probe reads no LP mints, so its withdrawn count is a floor.
 export function readGpa(result) {
   const lp = (Array.isArray(result) ? result : [])
     .map((a) => a?.account?.data?.[0])
     .filter((d) => typeof d === 'string')
     .map((d) => Buffer.from(d, 'base64'))
-    .filter((d) => d.length === 8)
-    .map((d) => d.readBigUInt64LE(0));
+    .filter((d) => d.length === SLICE.length)
+    .map((d) => d.readBigUInt64LE(LP_SUPPLY_AT));
   return { pools: lp.length, withdrawn: lp.filter((x) => x <= 100n).length };
 }
 

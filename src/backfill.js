@@ -1,6 +1,6 @@
 // Backfill: a pool's whole LP-mint history read on Solana and applied as history (no seenAt), for pulls
 // taken from v1 (never read on Solana) and for flagged wallet-made pools whose history was never read.
-import { applyLiquidity, readLiquidity } from './chain.js';
+import { applyLiquidity, pullBeforeFlag, readLiquidity } from './chain.js';
 import { sleep as defaultSleep } from './util.js';
 
 const OPEN = new Set(['trading', 'quiet']);
@@ -30,12 +30,16 @@ export function backfillTargets(pools, now) {
 }
 
 // The whole history from the pool's creation, or null when the read stopped short of the newest
-// signature (the RPC could not return a transaction yet). Throws when a call failed.
-export async function readWhole(rpc, p) {
+// signature (the RPC could not return a transaction yet) or found none. Throws when a call failed.
+// seen.none: the RPC returned an empty signature list for the LP mint.
+export async function readWhole(rpc, p, seen = {}) {
   let newest;
   const spy = async (method, params, opts) => {
     const out = await rpc(method, params, opts);
-    if (method === 'getSignaturesForAddress' && newest === undefined) newest = out?.[0]?.signature ?? null;
+    if (method === 'getSignaturesForAddress' && newest === undefined) {
+      newest = out?.[0]?.signature ?? null;
+      seen.none = Array.isArray(out) && !out.length;
+    }
     return out;
   };
   const r = await readLiquidity(spy, { ...p, chain: { ...p.chain, lastSig: null, lpSupplyNow: null } }, { lane: 'bg' });
@@ -43,15 +47,9 @@ export async function readWhole(rpc, p) {
   return newest && r.lastSig === newest ? r : null;
 }
 
-// Did a remove before the flag take the LP supply to 0? Then the pool was withdrawn when flagged.
-function withdrawnBeforeFlag(p) {
-  let supply = 0;
-  for (const e of p.liq || []) {
-    supply += e.lpDelta ?? 0;
-    if (e.kind === 'remove' && e.at < p.flaggedAt && supply <= 0) return true;
-  }
-  return false;
-}
+// Was the pool withdrawn when flagged? The record's rule for a pull before the flag (chain.js
+// pullBeforeFlag): no LP in supply and most of it withdrawn. An SPL burn of every LP token is not one.
+const withdrawnBeforeFlag = (p) => pullBeforeFlag(p) !== null;
 
 const key = (p) => JSON.stringify([p.status, p.pull, p.seenEmpty, p.emptiedAt, p.liq?.length ?? 0]);
 

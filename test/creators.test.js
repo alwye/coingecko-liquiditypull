@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Creators, creatorPoolsParams, creatorWithdrewBefore, decodeCreatorPools } from '../src/creators.js';
-import { PUMP_AMM, b58decode, b58encode } from '../src/solana.js';
+import { Creators, creatorPoolsParams, creatorWithdrewBefore, decodeCreatorPools, decodeMintSupplies, mintSupplyParams } from '../src/creators.js';
+import { PUMP_AMM, b58decode, b58encode, decodePool } from '../src/solana.js';
 
 const fixture = (name) => JSON.parse(fs.readFileSync(new URL(`./fixtures/creators/${name}`, import.meta.url), 'utf8'));
 const GPA = fixture('gpa-dxxvv4et.json');
@@ -25,6 +25,36 @@ const QUEUE = [
   'H9KE9q9tViKSKa9bi3ibea5GTRv4cjGzT8ccQHovvdt7',
 ];
 const FMYH = 'FmYHv4LFP55r5M1Gv5nUPPT9jWP8Ur5Q6v4tn9uwNnhr';
+// Every pool of DxxVv4eT reads lp_supply 100 in the saved reply: all 27 withdrawn.
+const VIEW = { made: 27, withdrawn: 27, open: 0, burned: 0, unclear: 0, unclearPools: [] };
+const EMPTY_VIEW = { made: 0, withdrawn: 0, open: 0, burned: 0, unclear: 0, unclearPools: [] };
+
+// One pool per LP case (test/fixtures/lp/cases.json), cut to the slice creatorPoolsParams asks for, and
+// the LP mint supplies, as getProgramAccounts and getMultipleAccounts return them.
+const LP = JSON.parse(fs.readFileSync(new URL('./fixtures/lp/cases.json', import.meta.url), 'utf8'));
+const CASE = Object.fromEntries(Object.entries(LP.pools).map(([pool, x]) => [x.case, pool]));
+const gpaEntry = (pool) => {
+  const d = Buffer.from(LP.pools[pool].account.data[0], 'base64');
+  return { pubkey: pool, account: { data: [d.subarray(43, 211).toString('base64'), 'base64'] } };
+};
+const u64 = (n) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b.toString('base64'); };
+const supplyOf = new Map(Object.values(LP.pools).map((x) => [x.lpMint, x.lpMintAccount.data.parsed.info.supply]));
+const mintReply = (mints) => ({ context: { slot: 1 }, value: mints.map((m) => (supplyOf.has(m) ? { data: [u64(supplyOf.get(m)), 'base64'] } : null)) });
+const lpMintOf = (pool) => LP.pools[pool].lpMint;
+const poolOfMint = new Map(Object.entries(LP.pools).map(([pool, x]) => [x.lpMint, pool]));
+// Signatures and transactions of the LP mints whose history was saved; any other LP mint has none to give.
+function historyRpc(method, params) {
+  if (method === 'getMultipleAccounts') return mintReply(params[0]);
+  if (method === 'getSignaturesForAddress') return LP.history[poolOfMint.get(params[0])]?.signatures.slice(0, params[1].limit) ?? [];
+  if (method === 'getTransaction') {
+    for (const h of Object.values(LP.history)) {
+      const tx = h.txs.find((t) => t.transaction.signatures[0] === params[0]);
+      if (tx) return structuredClone(tx);
+    }
+    return null;
+  }
+  throw new Error(`unexpected ${method}`);
+}
 
 const T0 = Date.parse('2026-12-06T14:30:00Z');
 const DAY = 86_400_000;
@@ -65,6 +95,10 @@ function fakeClock({ early = 0 } = {}) {
 function fakeRpc(clock, reply = replyFor) {
   const calls = [];
   const rpc = async (method, params, { lane } = {}) => {
+    if (method !== 'getProgramAccounts') {
+      calls.push({ t: clock.now(), method, key: params[0], lane });
+      return historyRpc(method, params);
+    }
     const wallet = params[1].filters[1].memcmp.bytes;
     calls.push({ t: clock.now(), method, wallet, lane });
     return reply(wallet);
@@ -74,11 +108,11 @@ function fakeRpc(clock, reply = replyFor) {
 
 const make = (clock, rpc, over = {}) => new Creators({ rpc, now: clock.now, sleep: clock.sleep, log: quiet, ...over });
 
-test('creatorPoolsParams asks PumpSwap for pool accounts by creator and only their lp_supply', () => {
+test('creatorPoolsParams asks PumpSwap for pool accounts by creator, from the base mint to lp_supply', () => {
   const [program, cfg] = creatorPoolsParams(DXX);
   assert.equal(program, PUMP_AMM);
   assert.equal(cfg.encoding, 'base64');
-  assert.deepEqual(cfg.dataSlice, { offset: 203, length: 8 });
+  assert.deepEqual(cfg.dataSlice, { offset: 43, length: 168 });
   assert.equal(cfg.filters[0].memcmp.offset, 0);
   assert.deepEqual([...b58decode(cfg.filters[0].memcmp.bytes)], [241, 154, 109, 4, 17, 177, 109, 188]);
   assert.deepEqual(cfg.filters[1].memcmp, { offset: 11, bytes: DXX });
@@ -87,20 +121,32 @@ test('creatorPoolsParams asks PumpSwap for pool accounts by creator and only the
   assert.deepEqual(creatorPoolsParams(NONE), EMPTY.params);
 });
 
-test('decodeCreatorPools counts the pools in a saved reply and which are withdrawn', () => {
-  const d = decodeCreatorPools(GPA.result);
-  assert.equal(d.made, 27);
-  assert.equal(d.withdrawn, 26);
-  assert.equal(d.open, 1);
-  assert.deepEqual(d.pools.filter((p) => p.lpSupply > 100), [{ pool: 'F15PfSfhrqqo6qyi3WbWdZNv5WmKy2NoMtaSoaaYSedh', lpSupply: 14142135623730 }]);
+test('decodeCreatorPools reads each pool\'s LP mint, SOL vault and lp_supply from a saved reply', () => {
+  const pools = decodeCreatorPools(GPA.result);
+  assert.equal(pools.length, 27);
+  assert.ok(pools.every((p) => p.lpSupply === 100));
   // Every pull of this wallet in the record reads 100 here: only the locked units are left.
-  const lp = new Map(d.pools.map((p) => [p.pool, p.lpSupply]));
+  const lp = new Map(pools.map((p) => [p.pool, p.lpSupply]));
   assert.equal(RECORD.pools.length, 8);
   for (const p of RECORD.pools) assert.equal(lp.get(p.pool), p.lpSupplyAfter, p.pool);
+  // The same fields as the whole pool account gives.
+  for (const pool of Object.keys(LP.pools)) {
+    const full = decodePool(Buffer.from(LP.pools[pool].account.data[0], 'base64'));
+    const [one] = decodeCreatorPools([gpaEntry(pool)]);
+    assert.deepEqual(one, { pool, lpMint: full.lpMint, solVault: LP.pools[pool].solVault, lpSupply: full.lpSupply }, pool);
+  }
+});
+
+test('LP mint supplies: 8 bytes at offset 36 of each mint, and a mint not read fails the read', () => {
+  const mints = [lpMintOf(CASE.open), lpMintOf(CASE.withdrawnAfterSliverBurn)];
+  assert.deepEqual(mintSupplyParams(mints), [mints, { encoding: 'base64', commitment: 'confirmed', dataSlice: { offset: 36, length: 8 } }]);
+  assert.deepEqual(decodeMintSupplies(mintReply(mints).value, mints), [30846923630040, 0]);
+  assert.throws(() => decodeMintSupplies([null, null], mints), /not read/);
+  assert.throws(() => decodeMintSupplies([], mints), /bad getMultipleAccounts reply/);
 });
 
 test('a wallet with no pools reads as made 0, and a reply that cannot be read throws', () => {
-  assert.deepEqual(decodeCreatorPools(EMPTY.result), { made: 0, withdrawn: 0, open: 0, pools: [] });
+  assert.deepEqual(decodeCreatorPools(EMPTY.result), []);
   assert.throws(() => decodeCreatorPools(null), /bad getProgramAccounts reply/);
   const cut = { ...GPA.result[0], account: { data: [GPA.result[0].account.data[0].slice(0, 4), 'base64'] } };
   assert.throws(() => decodeCreatorPools([cut]), /bad pool slice/);
@@ -119,7 +165,7 @@ test('background lookups go one per 3 s, and a check does not wait behind them',
   const check = c.history(DXX, { lane: 'check' });
   await flush();
   assert.deepEqual(calls.at(-1), { t: T0, method: 'getProgramAccounts', wallet: DXX, lane: 'check' });
-  assert.deepEqual(await check, { made: 27, withdrawn: 26, open: 1, readAt: T0 });
+  assert.deepEqual(await check, { ...VIEW, readAt: T0 });
 
   // Nor a second later, while the next background lookup waits for its turn.
   await clock.advance(1000);
@@ -176,7 +222,7 @@ test('history answers from the cache for 10 min, then reads Solana again', LIMIT
   const { rpc, calls } = fakeRpc(clock);
   const c = make(clock, rpc);
   const first = await c.history(DXX, { lane: 'check' });
-  assert.deepEqual(first, { made: 27, withdrawn: 26, open: 1, readAt: T0 });
+  assert.deepEqual(first, { ...VIEW, readAt: T0 });
   await clock.advance(600_000 - 1);
   assert.deepEqual(await c.history(DXX, { lane: 'check' }), first);
   assert.deepEqual(await c.history(DXX, { lane: 'bg' }), first);
@@ -214,11 +260,11 @@ test('the latest read decides whether the creator withdrew before, at any age, a
   // Before D3 this ended 24 h after the read; now the last read counts at any age.
   await clock.advance(30 * DAY);
   assert.equal(c.withdrewBefore(DXX), true);
-  assert.deepEqual(c.get(DXX), { made: 27, withdrawn: 26, open: 1, readAt: T0 });
+  assert.deepEqual(c.get(DXX), { ...VIEW, readAt: T0 });
 
   // A later read that shows no withdrawn pool decides from then on (before D3 the 24 h ran on).
   // withdrewBeforeUntil is still written, as data.
-  const openOnly = GPA.result.filter((a) => Buffer.from(a.account.data[0], 'base64').readBigUInt64LE(0) > 100n);
+  const openOnly = [gpaEntry(CASE.open)]; // one pool with its LP in supply
   const clock2 = fakeClock();
   let reads = 0;
   const c2 = make(clock2, fakeRpc(clock2, () => (++reads === 1 ? GPA.result : openOnly)).rpc);
@@ -253,12 +299,15 @@ test('creators.json is saved with a rename, read back on start, and a corrupt fi
     const c = make(clock, rpc, { file, log });
     await c.history(DXX, { lane: 'check' });
     assert.deepEqual(fs.readdirSync(dir), ['creators.json']);
-    assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), {
-      [DXX]: { made: 27, withdrawn: 26, open: 1, readAt: T0, withdrewBeforeUntil: T0 + DAY },
+    const first = JSON.parse(fs.readFileSync(file, 'utf8'));
+    // The first 20 withdrawn pools are named (src/flags.js: is a flagged pool the only one?).
+    assert.equal(first[DXX].withdrawnPools.length, 20);
+    assert.deepEqual(first, {
+      [DXX]: { ...VIEW, withdrawnPools: first[DXX].withdrawnPools, readAt: T0, withdrewBeforeUntil: T0 + DAY, lane: 'check', lpRule: 3 },
     });
 
     const again = make(clock, rpc, { file, log });
-    assert.deepEqual(await again.history(DXX, { lane: 'check' }), { made: 27, withdrawn: 26, open: 1, readAt: T0 });
+    assert.deepEqual(await again.history(DXX, { lane: 'check' }), { ...VIEW, readAt: T0 });
     assert.equal(again.withdrewBefore(DXX), true);
     assert.equal(calls.length, 1);
     assert.equal(warned.length, 0);
@@ -292,7 +341,7 @@ test('enqueue skips wallets already queued, fresh in the cache, or not addresses
   await clock.advance(10_000);
   assert.equal(c.stats().queued, 0);
   assert.deepEqual(calls.map((x) => [x.wallet, x.lane]), [[DXX, 'check'], [NONE, 'bg']]);
-  assert.deepEqual(c.get(NONE), { made: 0, withdrawn: 0, open: 0, readAt: T0 });
+  assert.deepEqual(c.get(NONE), { ...EMPTY_VIEW, readAt: T0 });
   // Once the entry is stale the wallet can be queued again.
   await clock.advance(600_000);
   assert.equal(c.enqueue(NONE), true);
@@ -370,7 +419,7 @@ test('background calls run one at a time, so slow 429 replies cannot pile up, an
   const storm = QUEUE.slice(0, 4).map((w) => c.history(w, { lane: 'bg' }));
   for (const w of QUEUE.slice(4)) c.enqueue(w);
   await clock.advance(10_000);
-  assert.deepEqual(await c.history(DXX, { lane: 'check' }), { made: 27, withdrawn: 26, open: 1, readAt: T0 + 10_000 });
+  assert.deepEqual(await c.history(DXX, { lane: 'check' }), { ...VIEW, readAt: T0 + 10_000 });
   await clock.advance(3_600_000);
   assert.deepEqual(await Promise.all(storm), [null, null, null, null]);
   assert.equal(c.stats().queued, 0);
@@ -417,9 +466,11 @@ test('an entry saved without withdrewBeforeUntil loads, and its last read counts
     assert.equal(c.withdrewBefore(DXX), true);
     // withdrewBeforeUntil is filled in as data, as one of ours would have it.
     assert.deepEqual(c.snapshot(), {
-      [DXX]: { made: 18, withdrawn: 17, open: 1, readAt, withdrewBeforeUntil: readAt + DAY },
-      [D9]: { made: 1, withdrawn: 0, open: 1, readAt: probe[D9].readAt, withdrewBeforeUntil: null },
+      [DXX]: { made: 18, withdrawn: 17, open: 1, burned: 0, unclear: 0, unclearPools: [], readAt, withdrewBeforeUntil: readAt + DAY },
+      [D9]: { made: 1, withdrawn: 0, open: 1, burned: 0, unclear: 0, unclearPools: [], readAt: probe[D9].readAt, withdrewBeforeUntil: null },
     });
+    // Read by the rule before lpstate.js, with a pool counted open: it may be withdrawn after an LP burn.
+    assert.deepEqual([c.oldRule(DXX), c.oldRule(D9), c.oldRule(NONE)], [true, true, false]);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -499,9 +550,10 @@ test('the rpc is asked once per attempt (retries: 0), and onChange hears first r
   const opts = [];
   const changes = [];
   let reads = 0;
-  const openOnly = GPA.result.filter((a) => Buffer.from(a.account.data[0], 'base64').readBigUInt64LE(0) > 100n);
+  const openOnly = [gpaEntry(CASE.open)]; // one pool with its LP in supply: its LP mint is read too
   const rpc = async (method, params, o) => {
     opts.push(o);
+    if (method !== 'getProgramAccounts') return historyRpc(method, params);
     return ++reads === 3 ? openOnly : GPA.result;
   };
   const c = make(clock, rpc, { onChange: (wallet, e) => changes.push([wallet, e.made, e.withdrawn]) });
@@ -510,8 +562,170 @@ test('the rpc is asked once per attempt (retries: 0), and onChange hears first r
   await c.history(DXX, { lane: 'check' }); // same counts: no change
   await clock.advance(600_000);
   await c.history(DXX, { lane: 'bg' });
-  assert.deepEqual(opts, [{ lane: 'check', retries: 0 }, { lane: 'check', retries: 0 }, { lane: 'bg', retries: 0 }]);
-  assert.deepEqual(changes, [[DXX, 27, 26], [DXX, 1, 0]]);
+  assert.deepEqual(opts, [{ lane: 'check', retries: 0 }, { lane: 'check', retries: 0 }, { lane: 'bg', retries: 0 }, { lane: 'bg', retries: 0 }]);
+  assert.deepEqual(changes, [[DXX, 27, 27], [DXX, 1, 0]]);
+});
+
+// A wallet made the 8 LP-case pools (BKxP's maker, so BKxP's withdraws are its own): the saved reply is
+// built from their accounts, in the order of test/fixtures/lp/cases.json.
+const BKXP_MAKER = decodePool(Buffer.from(LP.pools[CASE.withdrawnAfterSliverBurn].account.data[0], 'base64')).creator;
+const casesReply = (wallet) => (wallet === BKXP_MAKER ? Object.keys(LP.pools).map(gpaEntry) : EMPTY.result);
+const gpaLp = (pool) => decodePool(Buffer.from(LP.pools[pool].account.data[0], 'base64')).lpSupply;
+const sigReads = (calls) => calls.filter((c) => c.method === 'getSignaturesForAddress').map((c) => LP.pools[poolOfMint.get(c.key)].case);
+
+test('oldRule: an entry read before lpstate.js with pools counted open, until it is read again', LIMIT, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'toll-creators-'));
+  try {
+    const file = path.join(dir, 'creators.json');
+    const old = { [DXX]: { made: 27, withdrawn: 26, open: 1, readAt: T0 - DAY }, [FMYH]: { made: 3, withdrawn: 3, open: 0, readAt: T0 - DAY } };
+    fs.writeFileSync(file, JSON.stringify(old));
+    const clock = fakeClock();
+    const { rpc } = fakeRpc(clock);
+    const c = make(clock, rpc, { file });
+    assert.deepEqual([c.oldRule(DXX), c.oldRule(FMYH)], [true, false]); // all withdrawn: nothing to read again
+    await c.history(DXX, { lane: 'bg' });
+    assert.equal(c.oldRule(DXX), false);
+    c.flush({ force: true });
+    assert.equal(make(clock, rpc, { file }).oldRule(DXX), false);
+    // An entry of an earlier version of the rule (2: half the LP withdrawn was withdrawn) is read again
+    // whatever it counted: its withdrawn and burned counts may differ now.
+    fs.writeFileSync(file, JSON.stringify({ [FMYH]: { made: 3, withdrawn: 3, open: 0, burned: 0, unclear: 0, readAt: T0 - DAY, lpRule: 2 } }));
+    assert.equal(make(clock, rpc, { file }).oldRule(FMYH), true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a lookup reads the LP mints of pools above 100 units and, in the background, the LP history of up to 3 burnt ones', LIMIT, async () => {
+  const clock = fakeClock();
+  const { rpc, calls } = fakeRpc(clock, casesReply);
+  const c = make(clock, rpc);
+  // On the check lane: one getMultipleAccounts for the 7 LP mints, no history. A burnt pool is unclear.
+  const check = await c.history(BKXP_MAKER, { lane: 'check' });
+  assert.deepEqual(calls.map((x) => [x.method, x.lane]), [['getProgramAccounts', 'check'], ['getMultipleAccounts', 'check']]);
+  assert.deepEqual(check, {
+    made: 8, withdrawn: 1, open: 3, burned: 0, unclear: 4,
+    unclearPools: [CASE.withdrawnAfterSliverBurn, CASE.allBurntWallet, CASE.allBurntPumpEmptied, CASE.dustAllBurnt], readAt: T0,
+  });
+  // That read is not fresh for the background, which reads the LP history of the first 3: BKxP withdrawn,
+  // 8JVS burned, 5ApA unclear (no signatures saved: an empty list is no history from creation). HpUf waits.
+  const bg = await c.history(BKXP_MAKER, { lane: 'bg' });
+  assert.deepEqual(bg, { made: 8, withdrawn: 2, open: 3, burned: 1, unclear: 2, unclearPools: [CASE.allBurntPumpEmptied, CASE.dustAllBurnt], readAt: T0 });
+  assert.deepEqual(sigReads(calls), ['withdrawnAfterSliverBurn', 'allBurntWallet', 'allBurntPumpEmptied']);
+  assert.ok(calls.slice(2).every((x) => x.lane === 'bg'));
+  assert.equal(calls.filter((x) => x.method === 'getTransaction').length, 6); // 4 of BKxP, 2 of 8JVS
+  // 10 min on: BKxP and 8JVS are known from that read, and 5ApA from its empty signature list (not asked again
+  // for 6 h); HpUf gets its read.
+  await clock.advance(600_000);
+  const n = calls.length;
+  const again = await c.history(BKXP_MAKER, { lane: 'bg' });
+  assert.deepEqual([again.withdrawn, again.burned, again.unclear], [2, 1, 2]);
+  assert.deepEqual(sigReads(calls.slice(n)), ['dustAllBurnt']);
+  // A check reads no history, and uses what the background read.
+  await clock.advance(600_000);
+  const m = calls.length;
+  assert.deepEqual((await c.history(BKXP_MAKER, { lane: 'check' })).unclearPools, [CASE.allBurntPumpEmptied, CASE.dustAllBurnt]);
+  assert.deepEqual(calls.slice(m).map((x) => x.method), ['getProgramAccounts', 'getMultipleAccounts']);
+});
+
+test('after a restart, a check read keeps the pools the background found withdrawn or burned from their LP history', LIMIT, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'toll-creators-'));
+  try {
+    const file = path.join(dir, 'creators.json');
+    const clock = fakeClock();
+    const { rpc, calls } = fakeRpc(clock, casesReply);
+    // The background reads BKxP withdrawn and 8JVS burned from their history; the entry names both.
+    const bg = await make(clock, rpc, { file }).history(BKXP_MAKER, { lane: 'bg' });
+    assert.deepEqual([bg.withdrawn, bg.burned, bg.unclear], [2, 1, 2]);
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'))[BKXP_MAKER];
+    assert.deepEqual([saved.withdrawnPools, saved.burnedPools], [[CASE.withdrawnNoBurn, CASE.withdrawnAfterSliverBurn], [CASE.allBurntWallet]]);
+    // A restart (no history reads in memory), then a check 10 min on: no history read, the same counts.
+    await clock.advance(600_000);
+    const c = make(clock, rpc, { file });
+    const n = calls.length;
+    const check = await c.history(BKXP_MAKER, { lane: 'check' });
+    assert.deepEqual(calls.slice(n).map((x) => x.method), ['getProgramAccounts', 'getMultipleAccounts']);
+    assert.deepEqual(check, { ...bg, readAt: T0 + 600_000 });
+    // BKxP still counts for the creator rule on the creator's other pools.
+    assert.equal(c.withdrewBefore(BKXP_MAKER, { pool: CASE.withdrawnNoBurn }), true);
+    // An entry read by an earlier rule names nothing the check takes: those pools are unclear.
+    fs.writeFileSync(file, JSON.stringify({ [BKXP_MAKER]: { ...saved, lpRule: 2 } }));
+    await clock.advance(600_000);
+    const old = await make(clock, rpc, { file }).history(BKXP_MAKER, { lane: 'check' });
+    assert.deepEqual([old.withdrawn, old.burned, old.unclear], [1, 0, 4]);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the record settles a burnt pool without its history (known()); the new-pool log only puts one first to read (earlierLp())', LIMIT, async () => {
+  const clock = fakeClock();
+  const { rpc, calls } = fakeRpc(clock, casesReply);
+  // The record has BKxP pulled and 8JVS burned; HpUf was first seen with 20x the lp_supply it has now. That
+  // read does not know who withdrew: a wallet that deposited into a burnt pool and took it back out looks the
+  // same. So HpUf stays unclear on the check lane, which reads no history.
+  const known = (pool) => ({ [CASE.withdrawnAfterSliverBurn]: 'withdrawn', [CASE.allBurntWallet]: 'burned' })[pool] ?? null;
+  const earlierLp = (pool) => (pool === CASE.dustAllBurnt ? 2_000_000_000 : null);
+  const c = make(clock, rpc, { known, earlierLp });
+  const r = await c.history(BKXP_MAKER, { lane: 'check' });
+  assert.deepEqual([r.withdrawn, r.open, r.burned, r.unclear, r.unclearPools], [2, 3, 1, 2, [CASE.allBurntPumpEmptied, CASE.dustAllBurnt]]);
+  assert.equal(calls.filter((x) => x.method === 'getSignaturesForAddress').length, 0);
+  // The background reads HpUf's history first. publicnode no longer has it (no signatures saved): unclear.
+  const bg = await c.history(BKXP_MAKER, { lane: 'bg' });
+  assert.deepEqual(sigReads(calls), ['dustAllBurnt', 'allBurntPumpEmptied']);
+  assert.deepEqual([bg.withdrawn, bg.unclear], [2, 2]);
+});
+
+test('an LP history the RPC no longer keeps (no signatures) leaves the pool unclear for 6 h without asking again', LIMIT, async () => {
+  // 5ApA and HpUf: no signatures saved, as publicnode answers for pools from 7-9 Dec.
+  const clock = fakeClock();
+  const { rpc, calls } = fakeRpc(clock, casesReply);
+  const c = make(clock, rpc);
+  const counts = (r) => [r.withdrawn, r.burned, r.unclear];
+  assert.deepEqual(counts(await c.history(BKXP_MAKER, { lane: 'bg' })), [2, 1, 2]);
+  await clock.advance(600_000);
+  assert.deepEqual(counts(await c.history(BKXP_MAKER, { lane: 'bg' })), [2, 1, 2]);
+  assert.deepEqual(sigReads(calls), ['withdrawnAfterSliverBurn', 'allBurntWallet', 'allBurntPumpEmptied', 'dustAllBurnt']);
+  assert.deepEqual(c.settled.get(CASE.allBurntPumpEmptied), { lpSupply: gpaLp(CASE.allBurntPumpEmptied), state: 'unclear', until: T0 + 6 * 3_600_000 });
+  // Lookups in the next 6 h ask for neither again.
+  for (let i = 0; i < 5; i++) {
+    await clock.advance(3_000_000);
+    assert.deepEqual(counts(await c.history(BKXP_MAKER, { lane: 'bg' })), [2, 1, 2]);
+  }
+  assert.equal(sigReads(calls).length, 4);
+  // 6 h on, both are asked again (still nothing there: still unclear).
+  await clock.advance(6 * 3_600_000);
+  const n = calls.length;
+  assert.deepEqual(counts(await c.history(BKXP_MAKER, { lane: 'bg' })), [2, 1, 2]);
+  assert.deepEqual(sigReads(calls.slice(n)), ['allBurntPumpEmptied', 'dustAllBurnt']);
+  // A pool whose lp_supply moved (a withdraw since) is asked again at once.
+  c.settled.set(CASE.dustAllBurnt, { lpSupply: gpaLp(CASE.dustAllBurnt) + 1, state: 'unclear', until: clock.now() + 6 * 3_600_000 });
+  await clock.advance(600_000);
+  const m = calls.length;
+  await c.history(BKXP_MAKER, { lane: 'bg' });
+  assert.deepEqual(sigReads(calls.slice(m)), ['dustAllBurnt']);
+});
+
+test('a history read that fails leaves the pool unclear, and a mint read that fails fails the lookup', LIMIT, async () => {
+  const clock = fakeClock();
+  const warned = [];
+  const log = { ...quiet, warn: (...a) => warned.push(a.join(' ')) };
+  let failMints = false;
+  const rpc = async (method, params) => {
+    if (method === 'getProgramAccounts') return casesReply(params[1].filters[1].memcmp.bytes);
+    if (method === 'getTransaction') throw new Error('rpc getTransaction HTTP 500');
+    if (method === 'getMultipleAccounts' && failMints) return { value: params[0].map(() => null) };
+    return historyRpc(method, params);
+  };
+  const c = make(clock, rpc, { log });
+  const r = await c.history(BKXP_MAKER, { lane: 'bg' });
+  assert.deepEqual([r.withdrawn, r.burned, r.unclear], [1, 0, 4]);
+  assert.ok(warned.some((w) => w.startsWith('creator pool history failed')));
+  await clock.advance(600_000);
+  failMints = true;
+  assert.equal(await c.history(BKXP_MAKER, { lane: 'bg' }), null);
+  assert.ok(warned.some((w) => w.startsWith('creator history failed')));
+  assert.equal(c.get(BKXP_MAKER).unclear, 4); // the last good read stays
 });
 
 test('stop() empties the queue and waits for the lookup in progress; enqueue is refused after it', LIMIT, async () => {
@@ -591,4 +805,30 @@ test('checks that run late queue at most 50 wallets at a time', LIMIT, async () 
   assert.equal(queued.filter(Boolean).length, 50);
   assert.equal(c.enqueue(DXX), true); // the record's own lookups are not held by that cap
   await c.stop();
+});
+
+test('a withdraw that lands between the pool read and the LP mint read is no burn: the history from creation decides (built: BKxP lp_supply from before its pull)', LIMIT, async () => {
+  // getProgramAccounts answered before BKxP's pull: lp_supply 100 + all the LP made. The LP mint read came
+  // after it: 0. BKxP's whole history (create, burn 319,193 units, withdraw, withdraw the rest) adds up to
+  // that mint supply, and its own lp_supply is 319,293: withdrawn, not burned.
+  const pool = CASE.withdrawnAfterSliverBurn;
+  const made = 776_752_657_914; // LP minted to the maker by the create transaction (tTMdzo)
+  const stale = (() => {
+    const e = gpaEntry(pool);
+    const d = Buffer.from(e.account.data[0], 'base64');
+    d.writeBigUInt64LE(BigInt(100 + made), 203 - 43);
+    return { pubkey: pool, account: { data: [d.toString('base64'), 'base64'] } };
+  })();
+  const clock = fakeClock();
+  const { rpc, calls } = fakeRpc(clock, (wallet) => (wallet === BKXP_MAKER ? [stale] : EMPTY.result));
+  const c = make(clock, rpc);
+  const r = await c.history(BKXP_MAKER, { lane: 'bg' });
+  assert.deepEqual([r.made, r.withdrawn, r.burned, r.unclear], [1, 1, 0, 0]);
+  assert.deepEqual(sigReads(calls), ['withdrawnAfterSliverBurn']);
+  // Kept under the lp_supply the history counts, which the next read of the pool account gives.
+  assert.deepEqual(c.settled.get(pool), { lpSupply: 319_293, state: 'withdrawn' });
+  // A history that does not add up to the mint read (a transaction left out) decides nothing: unclear.
+  const short = (method, params) => (method === 'getSignaturesForAddress' ? LP.history[pool].signatures.filter((s) => !s.signature.startsWith('5vvz3h')) : historyRpc(method, params));
+  const d = make(clock, async (method, params) => (method === 'getProgramAccounts' ? [stale] : short(method, params)));
+  assert.deepEqual(await d.history(BKXP_MAKER, { lane: 'bg' }).then((x) => [x.withdrawn, x.burned, x.unclear]), [0, 0, 1]);
 });

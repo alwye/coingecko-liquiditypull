@@ -251,6 +251,21 @@ test('LP re-reads at 15 and 60 min, and a restart keeps what is still due', asyn
   assert.equal(d.stats().rereadsToday, 26);
 });
 
+test('lpSeen: the highest lp_supply logged for a pool, when first seen or re-read, also after a restart', async (t) => {
+  const s = setup(t);
+  const a = s.make();
+  await a.poll();
+  // First seen with its LP in supply, withdrawn before the 15-min read.
+  assert.equal(a.lpSeen(CHOMPA), 12961481396815);
+  assert.equal(a.lpSeen('So11111111111111111111111111111111111111112'), null);
+  s.clock.t = at('14:37:00');
+  const b = s.make();
+  await b.poll();
+  assert.deepEqual(s.rows('lp').filter((r) => r.pool === CHOMPA).map((r) => r.lpSupply), [100]);
+  assert.equal(b.lpSeen(CHOMPA), 12961481396815); // the highest read, not the latest
+  assert.equal(s.make().lpSeen(AVENGERS), 14142135623730);
+});
+
 test('pools logged before UTC midnight get their 6-h read after it, once, across restarts', async (t) => {
   const s = setup(t);
   s.clock.t = Date.parse('2026-12-06T20:00:00Z');

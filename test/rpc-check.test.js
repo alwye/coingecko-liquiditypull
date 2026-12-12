@@ -7,6 +7,18 @@ import { spawnSync } from 'node:child_process';
 
 const fixture = (name) => JSON.parse(fs.readFileSync(new URL(`./fixtures/deploy/${name}`, import.meta.url), 'utf8'));
 const SCRIPT = new URL('../scripts/rpc-check.mjs', import.meta.url);
+// The creator lookup's 168-byte slices of the 27 pools of DxxVv4eT (built from getMultipleAccounts reads, 12 Dec;
+// its _source says why), as getProgramAccounts returns them. deploy/gpa-reply.json is a real reply of 6 Dec
+// cut to the 8 bytes the lookup asked for then.
+const GPA168 = JSON.parse(fs.readFileSync(new URL('./fixtures/creators/gpa-dxxvv4et.json', import.meta.url), 'utf8'));
+// The same reply with the first pool's lp_supply set to 26,457,513,110,645 (built), so one of 27 reads open.
+const GPA168_OPEN = (() => {
+  const r = structuredClone(GPA168.result);
+  const d = Buffer.from(r[0].account.data[0], 'base64');
+  d.writeBigUInt64LE(26457513110645n, 203 - 43);
+  r[0].account.data[0] = d.toString('base64');
+  return r;
+})();
 
 // No test may reach the network: any fetch that is not a stub fails and is counted.
 let outbound = 0;
@@ -48,23 +60,27 @@ test('options: defaults, flags and bad values', () => {
   assert.throws(() => rc.options(['--key', 'x']));
 });
 
-test('getProgramAccounts params are the creator lookup call the public RPC answered', () => {
-  const f = fixture('gpa-reply.json');
-  const wallet = f.params[1].filters[1].memcmp.bytes;
+test('getProgramAccounts params are the creator lookup call (src/creators.js), 168 bytes a pool from offset 43', async () => {
+  const { creatorPoolsParams } = await import('../src/creators.js');
+  const wallet = GPA168.wallet;
   const [program, cfg] = rc.gpaParams(wallet);
   assert.equal(program, 'pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA');
   assert.equal(cfg.encoding, 'base64');
-  assert.deepEqual(cfg.dataSlice, { offset: 203, length: 8 });
+  assert.deepEqual(cfg.dataSlice, { offset: 43, length: 168 });
   assert.deepEqual(cfg.filters, [
     { memcmp: { offset: 0, bytes: b58([241, 154, 109, 4, 17, 177, 109, 188]) } },
     { memcmp: { offset: 11, bytes: wallet } },
   ]);
-  assert.deepEqual(rc.gpaParams(wallet), f.params);
+  assert.deepEqual(rc.gpaParams(wallet), GPA168.params);
+  assert.deepEqual(rc.gpaParams(wallet), creatorPoolsParams(wallet));
   assert.deepEqual(rc.gmaParams(['a', 'b']), [['a', 'b'], { encoding: 'jsonParsed', commitment: 'confirmed' }]);
 });
 
-test('reads lp_supply from a real getProgramAccounts reply', () => {
-  assert.deepEqual(rc.readGpa(fixture('gpa-reply.json').reply.result), { pools: 3, withdrawn: 2 });
+test('reads lp_supply from 168-byte pool slices; a slice of another length is not read', () => {
+  assert.deepEqual(rc.readGpa(GPA168.result), { pools: 27, withdrawn: 27 });
+  assert.deepEqual(rc.readGpa(GPA168_OPEN), { pools: 27, withdrawn: 26 });
+  // The real 6 Dec reply in the old 8-byte slice.
+  assert.deepEqual(rc.readGpa(fixture('gpa-reply.json').reply.result), { pools: 0, withdrawn: 0 });
   assert.deepEqual(rc.readGpa(null), { pools: 0, withdrawn: 0 });
 });
 
@@ -209,7 +225,7 @@ test('a getProgramAccounts reply it cannot read is counted and does not leave th
 
 test('run: no network, host only, every outcome counted and printed', async () => {
   const url = 'https://rpc.example.com/v2/KEY-SECRET-123456?api-key=QUERY-SECRET-987';
-  const gpaReply = fixture('gpa-reply.json').reply;
+  const gpaReply = { jsonrpc: '2.0', id: 6, result: GPA168_OPEN };
   const gmaReply = fixture('gma-reply.json').reply;
   const sent = [];
   const replies = {
@@ -244,7 +260,7 @@ test('run: no network, host only, every outcome counted and printed', async () =
   assert.equal(process.listenerCount('SIGINT'), 0);
   assert.doesNotMatch(out, /KEY-SECRET|QUERY-SECRET/);
   assert.match(out, /network error ECONNRESET/);
-  assert.match(out, /getProgramAccounts: 2 replies list 6 pools; 4 have lp_supply of 100 or less \(withdrawn\)\./);
+  assert.match(out, /getProgramAccounts: 2 replies list 54 pools; 52 have lp_supply of 100 or less \(withdrawn\)\./);
   assert.match(out, /getMultipleAccounts: the last reply has 4 accounts, 0 of them closed\./);
 });
 

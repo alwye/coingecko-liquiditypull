@@ -191,7 +191,7 @@ test('ReplayStore reads like Store and refuses to save', () => {
   assert.throws(() => store.save(store.get(KUMA)), /read-only/);
   assert.equal(store.meta.to, 1796566451287);
   assert.deepEqual(Object.keys(store.creators), [CREATOR]);
-  assert.deepEqual(store.creator(CREATOR), { made: 1, withdrawn: 0, open: 1, readAt: store.creators[CREATOR].readAt });
+  assert.deepEqual(store.creator(CREATOR), { made: 1, withdrawn: 0, open: 1, burned: 0, unclear: 0, unclearPools: [], readAt: store.creators[CREATOR].readAt });
   assert.equal(store.creator('nope'), null);
 });
 

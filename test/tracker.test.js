@@ -10,6 +10,8 @@ import { config } from '../src/config.js';
 import { classifyLiquidityTx } from '../src/chain.js';
 import { poolRow } from '../src/signals.js';
 import { backfillTargets } from '../src/backfill.js';
+import { counted, notCountedReason } from '../src/record.js';
+import { flagsPayload } from '../src/flags.js';
 
 // Real replies (test/fixtures/chain, check, creators and record); only the watch reads are scripted.
 const fixture = (name) => JSON.parse(fs.readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
@@ -409,6 +411,13 @@ test('creators: queued on start when unread, and again 10 min after a pull; a ch
   const { store, tracker } = makeTracker(dir, clock, fakeChain(clock).rpc, { creators });
   tracker.start({ timers: false });
   assert.deepEqual(queued, [[QA.pool.creator, clock.t]]); // QXM's creator is pump.fun's pool authority
+  // A read by the rule before lpstate.js with pools counted open is read again on start.
+  entries.set(QA.pool.creator, { made: 4, withdrawn: 3, open: 1, readAt: clock.t });
+  creators.oldRule = (w) => w === QA.pool.creator;
+  assert.equal(tracker.enqueueUnreadCreators(), 1);
+  creators.oldRule = () => false;
+  assert.equal(tracker.enqueueUnreadCreators(), 0);
+  queued.length = 1;
   entries.set(QA.pool.creator, { made: 4, withdrawn: 3, open: 1, readAt: clock.t });
   clock.t = at('2026-12-06T08:40:00Z');
   tracker.creatorSweep();
@@ -654,6 +663,149 @@ test('junk on the LP mint: the watch read skips what it saw unchanged, reads at 
   assert.equal(slow.txs.length, 151);
   assert.equal(new Set(slow.txs).size, 151); // each read once
   assert.equal(slow.stale, 0); // a read cut short is not a sign of a wrong supply
+});
+
+// The LP-burn cases (test/fixtures/lp/cases.json, read 12 Dec 00:38 UTC): the pool account, the [LP mint,
+// vault] read and every LP-mint transaction, flagged with a pools/multi row borrowed from FLY.
+const LPC = fixture('lp/cases.json');
+function lpCase(name) {
+  const [pool, x] = Object.entries(LPC.pools).find(([, v]) => v.case === name);
+  const h = LPC.history[pool];
+  const ctx = { slot: x.slot };
+  const saved = [
+    { method: 'getAccountInfo', params: [pool], result: { context: ctx, value: x.account } },
+    { method: 'getMultipleAccounts', params: [[x.lpMint, x.solVault]], result: { context: ctx, value: [x.lpMintAccount, x.solVaultAccount] } },
+  ];
+  const row = { ...savedPool('FLY').row, pool, symbol: name };
+  return { pool, row, saved, history: { pool: { lpMint: x.lpMint }, signatures: h.signatures, txs: h.txs }, readAt: at('2026-12-12T00:40:00Z') };
+}
+
+test('a sliver of LP burnt and the rest withdrawn before the flag (BKxP): pulled and seen empty, not LP burned', async (t) => {
+  const c = lpCase('withdrawnAfterSliverBurn');
+  const clock = { t: c.readAt };
+  const { rpc, calls } = fakeChain(clock, { histories: [c.history], saved: c.saved });
+  const { tracker } = makeTracker(folder(t), clock, rpc);
+  const p = await tracker.adopt(c.row, ['test'], at('2026-12-11T06:40:00Z'), false);
+  assert.deepEqual([p.walletMade, p.lpBurned, p.seenEmpty, p.status, p.chain.lpUnsettled], [true, false, true, 'pulled', undefined]);
+  assert.deepEqual([p.pull.sig.slice(0, 6), p.pull.at, p.pull.solOut, p.pull.byCreator, p.pull.shape, p.pull.source], ['3TKNJb', at('2026-12-11T06:25:01Z'), 637.219494027, true, 'withdraw', 'chain']);
+  assert.deepEqual(p.pull.followUps.map((f) => f.sig.slice(0, 6)), ['61JHeb']);
+  assert.deepEqual(p.liq.map((e) => [e.kind, e.withdraw ?? null]), [['add', null], ['remove', false], ['remove', true], ['remove', true]]);
+  assert.ok(calls.every((x) => x.lane === 'bg'));
+});
+
+test('all the LP burnt before the flag (8JVS): LP burned once its history from creation is read', async (t) => {
+  const c = lpCase('allBurntWallet');
+  const clock = { t: c.readAt };
+  const { rpc } = fakeChain(clock, { histories: [c.history], saved: c.saved });
+  const { tracker } = makeTracker(folder(t), clock, rpc);
+  const p = await tracker.adopt(c.row, ['test'], at('2026-12-11T03:00:00Z'), false);
+  assert.deepEqual([p.walletMade, p.lpBurned, p.pull, p.chain.lpUnsettled], [true, true, null, undefined]);
+  assert.deepEqual(p.liq.map((e) => [e.kind, e.withdraw ?? null]), [['add', null], ['remove', false]]);
+});
+
+test('LP the creator passed on and another wallet withdrew before the flag: pulled, not signed by the creator (built from BKxP)', async (t) => {
+  // BKxP's two withdraws re-signed by another wallet (built: the signer's key changed in both transactions).
+  const c = lpCase('withdrawnAfterSliverBurn');
+  const OTHER = '9rce4Cjij9oWqmgKYW151LtuF7CKbZzZKdbZ9zLUoHbi';
+  const maker = 'bqkrRgBhbfHTqedaYbD7WvLVgVrvEjUi2QsBvpH9Tes';
+  c.history.txs = c.history.txs.map((tx) => {
+    if (!['3TKNJb', '61JHeb'].includes(tx.transaction.signatures[0].slice(0, 6))) return tx;
+    const x = structuredClone(tx);
+    for (const k of x.transaction.message.accountKeys) if (k.pubkey === maker) k.pubkey = OTHER;
+    return x;
+  });
+  const clock = { t: c.readAt };
+  const { rpc } = fakeChain(clock, { histories: [c.history], saved: c.saved });
+  const { tracker } = makeTracker(folder(t), clock, rpc);
+  const p = await tracker.adopt(c.row, ['test'], at('2026-12-11T06:40:00Z'), false);
+  assert.deepEqual([p.status, p.seenEmpty, p.lpBurned, p.chain.lpUnsettled], ['pulled', true, false, undefined]);
+  assert.deepEqual([p.pull.sig.slice(0, 6), p.pull.byCreator, p.pull.signers], ['3TKNJb', false, [OTHER]]);
+});
+
+test('a burnt pool whose history cannot be read stays out of the counts, not called LP burned, until track() reads it', async (t) => {
+  const c = lpCase('withdrawnAfterSliverBurn');
+  const clock = { t: c.readAt };
+  const chain = fakeChain(clock, { histories: [c.history], saved: c.saved });
+  let down = true;
+  const rpc = async (method, params, opts) => {
+    if (method === 'getTransaction' && down) throw Object.assign(new Error('rpc getTransaction HTTP 429'), { status: 429 });
+    return chain.rpc(method, params, opts);
+  };
+  const dir = folder(t);
+  const { store, tracker } = makeTracker(dir, clock, rpc);
+  const p = await tracker.adopt(c.row, ['test'], at('2026-12-11T06:40:00Z'), false);
+  assert.deepEqual([p.lpBurned, p.pull, p.chain.lpUnsettled], [false, null, { poolLp: 319_293, tries: 1 }]);
+  assert.notEqual(p.status, 'pulled');
+  // Out of the counts by its own reason; the skip list does not say lp_burned, which no read showed yet.
+  assert.deepEqual([counted(p), notCountedReason({ ...p, seenEmpty: false })], [false, 'lpUnread']);
+  assert.ok(!flagsPayload([{ ...p, status: 'trading' }], { now: clock.t, statusAll: true }).flags[0].reasons.includes('lp_burned'));
+  clock.t += 5 * MIN;
+  await tracker.track();
+  assert.equal(store.get(c.pool).chain.lpUnsettled.tries, 2);
+  down = false;
+  clock.t += 5 * MIN;
+  await tracker.track();
+  const saved = onDisk(dir, c.pool);
+  assert.deepEqual([saved.status, saved.seenEmpty, saved.lpBurned, saved.pull.sig.slice(0, 6), saved.changedAt, saved.chain.lpUnsettled], ['pulled', true, false, '3TKNJb', clock.t, undefined]);
+  // Settled: track() reads it no more.
+  const n = chain.calls.length;
+  await tracker.track();
+  assert.equal(chain.calls.slice(n).filter((x) => x.method === 'getTransaction').length, 0);
+  // After 12 failed tries it is read once an hour, and stays out of the counts with its history not read.
+  const q = store.get(c.pool);
+  Object.assign(q, { status: 'trading', seenEmpty: false, lpBurned: false, pull: null });
+  q.chain.lpUnsettled = { poolLp: 319_293, tries: 12, triedAt: clock.t };
+  const m = chain.calls.length;
+  clock.t += 5 * MIN;
+  await tracker.track();
+  assert.equal(chain.calls.slice(m).filter((x) => x.method === 'getTransaction').length, 0);
+  assert.deepEqual([q.lpBurned, counted(q), notCountedReason(q)], [false, false, 'lpUnread']);
+  clock.t += 56 * MIN;
+  await tracker.track();
+  assert.ok(chain.calls.slice(m).filter((x) => x.method === 'getTransaction').length > 0);
+  assert.equal(store.get(c.pool).chain.lpUnsettled, undefined);
+});
+
+test('a burnt pool whose LP history keeps failing is read once a day after its waits, and no more after 3 days not followed', async (t) => {
+  const HOUR = 60 * MIN;
+  const c = lpCase('withdrawnAfterSliverBurn');
+  const clock = { t: c.readAt };
+  const chain = fakeChain(clock, { histories: [c.history], saved: c.saved });
+  const rpc = async (method, params, opts) => {
+    if (method === 'getTransaction') throw Object.assign(new Error('rpc getTransaction HTTP 429'), { status: 429 });
+    return chain.rpc(method, params, opts);
+  };
+  const dir = folder(t);
+  const logs = [];
+  const { store, tracker } = makeTracker(dir, clock, rpc, { log: { ...quiet, info: (x) => logs.push(x) } });
+  await tracker.adopt(c.row, ['test'], at('2026-12-11T06:40:00Z'), false);
+  const p = store.get(c.pool);
+  // Stopped 36 h ago; its 12 tries and the 1 h and 6 h waits are done.
+  Object.assign(p, { status: 'stopped', stoppedAt: clock.t - 36 * HOUR });
+  Object.assign(p.chain.lpUnsettled, { tries: 14, triedAt: clock.t });
+  const reads = () => chain.calls.filter((x) => x.method === 'getSignaturesForAddress' && x.params[0] === p.chain.lpMint).length;
+  const n = reads();
+  clock.t += 23 * HOUR;
+  await tracker.track();
+  assert.equal(reads(), n);
+  clock.t += HOUR;
+  await tracker.track();
+  assert.equal(reads(), n + 1);
+  assert.deepEqual([p.chain.lpUnsettled.tries, p.chain.lpUnsettled.gaveUpAt], [15, undefined]); // not followed for 2.5 days
+  clock.t += 24 * HOUR;
+  await tracker.track();
+  assert.equal(reads(), n + 2);
+  assert.deepEqual([p.chain.lpUnsettled.tries, p.chain.lpUnsettled.gaveUpAt], [16, clock.t]);
+  assert.deepEqual(logs.filter((x) => x.startsWith('LP history not read:')), [`LP history not read: ${p.symbol} ${p.pool} after 16 tries, not followed for 3 days; not read again, left out of the counts`]);
+  // Given up: no more reads, kept on disk that way, and still out of the counts with no read that says withdrawn or burned.
+  for (const later of [HOUR, 24 * HOUR, 30 * 24 * HOUR]) {
+    clock.t += later;
+    await tracker.track();
+  }
+  assert.equal(reads(), n + 2);
+  tracker.flush();
+  const saved = onDisk(dir, c.pool);
+  assert.deepEqual([saved.chain.lpUnsettled.gaveUpAt, saved.lpBurned, saved.pull, saved.status, counted(saved), notCountedReason({ ...saved, seenEmpty: false })], [p.chain.lpUnsettled.gaveUpAt, false, null, 'stopped', false, 'lpUnread']);
 });
 
 test('the scan leaves out a row under the rule\'s reserve or volume minimum, whatever megafilter returned', async (t) => {

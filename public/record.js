@@ -127,7 +127,7 @@ const KM_COLUMNS = [
   { label: 'Pools still followed then', num: true, cell: (r) => int(r.atRisk, 'row.atRisk') },
 ];
 
-const NOT_COUNTED = { lpBurned: 'LP burned', coldStart: 'late flag', seenEmpty: 'empty when first seen' };
+const NOT_COUNTED = { lpBurned: 'LP burned', lpUnread: 'LP history not read', coldStart: 'late flag', seenEmpty: 'empty when first seen' };
 const SHAPES = { withdraw: 'Withdraw', 'withdraw + sell': 'Withdraw + sell', 'in steps': 'In steps', 'sold out': 'Sold out' };
 
 function flagToPull(r) {
@@ -505,8 +505,9 @@ function recordView({ go }) {
     return { t, panel, line, range, btn, sub: el('p', 'left-sub', range, ' ', btn) };
   };
   const empty = leftOut('empty', 'notCounted.seenEmpty', EMPTY_COLUMNS, 'pools already empty when first seen', true, 'reserve from the API at first sight, vaults read on Solana');
-  const burned = leftOut('burned', 'notCounted.lpBurned', LEFT_COLUMNS, 'pump.fun pools with burned LP', false, 'flags from the API, status read on Solana');
+  const burned = leftOut('burned', 'notCounted.lpBurned', LEFT_COLUMNS, 'pools with burned LP', false, 'flags from the API, status read on Solana');
   const lateFlags = leftOut('late', 'notCounted.coldStart', LEFT_COLUMNS, 'pools flagged in a late scan', false, 'flags from the API, pulls read on Solana');
+  const unread = leftOut('unread', 'notCounted.lpUnread', LEFT_COLUMNS, 'pools whose LP history is not read yet', false, 'flags from the API, LP read on Solana');
   const gapLine = el('p', 'left-line');
   const gaps = ui.table({ columns: GAP_COLUMNS, key: (r) => `${r.from}:${r.to}`, fold: 'labels', label: 'Gaps in watching', className: 'r-gaps r-keep' });
   gaps.table.dataset.rows = 'watch.gaps';
@@ -514,7 +515,7 @@ function recordView({ go }) {
   // One caption for the whole section, outside the panels, so it shows when they are closed or empty.
   const ncSec = section('nc-h', 'Not counted',
     el('p', 'sub', 'Listed here and left out of every figure above.'),
-    ...[empty, burned, lateFlags].flatMap((x) => [x.line, x.sub, x.panel]), gapLine, gapPanel,
+    ...[empty, burned, unread, lateFlags].flatMap((x) => [x.line, x.sub, x.panel]), gapLine, gapPanel,
     ui.caption('reserve and flag times from the API; vaults, pulls and watch gaps read on Solana'));
 
   // How the record is counted
@@ -543,10 +544,10 @@ function recordView({ go }) {
       : rule === null ? 'The flag rule is in /api/flags. ' : 'The flag rule: reading it from /api/flags. ';
     patch(method, `${rule}`, () => [
       lead,
-      'Only pools made by a wallet count, timed from their flag. A pool is pulled at the block of the remove that leaves its SOL vault under ',
+      'Only pools made by a wallet count, timed from their flag. A pool is pulled at the block of the withdraw that leaves its SOL vault under ',
       pct(CONST.EMPTY, 'const:EMPTY'), ' of its peak since the flag. Signed by the creator: the wallet that made the pool is among that transaction\'s signers. ',
       'Timing is Kaplan-Meier: pools still trading count as not yet pulled, pools no longer followed count up to their last read, and each time shows how many pools were still followed. ',
-      'Flags from a scan more than ', int(CONST.LATE_SCAN_MIN, 'const:LATE_SCAN_MIN'), ' min after the previous one are late. Late flags, pump.fun pools with burned LP and pools already empty when first seen are listed, not counted. ',
+      'Flags from a scan more than ', int(CONST.LATE_SCAN_MIN, 'const:LATE_SCAN_MIN'), ' min after the previous one are late. Late flags, pools whose LP was burned by the flag (pump.fun pools, or a wallet burned it), pools whose LP history is not read yet and pools already empty when first seen are listed, not counted. ',
       'Gaps in watching are listed with their times.',
     ]);
   }
@@ -606,12 +607,23 @@ function recordView({ go }) {
     const lbRows = Array.isArray(lists.lpBurned) ? lists.lpBurned : [];
     const other = lbRows.filter((x) => x.status !== 'emptied' && x.status !== 'trading');
     const otherBy = [...new Set(other.map((x) => x.status))].map((s) => [int(other.filter((x) => x.status === s).length, `notCounted.lpBurned*status=${s}`), ` ${STATUS[s] ?? s}`]);
-    fill(burned.line, 'pump.fun pools, LP burned: ', int(lb.n, 'record.notCounted.lpBurned.n', 'fig'),
+    fill(burned.line, 'Pools with burned LP: ', int(lb.n, 'record.notCounted.lpBurned.n', 'fig'),
       lb.n > 0 ? [' (', joinAll([[int(lb.emptied, 'record.notCounted.lpBurned.emptied'), ' emptied by selling'], [int(lb.trading, 'record.notCounted.lpBurned.trading'), ' trading'], ...otherBy], ', '), ').'] : '.');
     fill(burned.range, lbRows.length ? ['Flagged ', rangeOf(lbRows, 'flaggedAt', 'notCounted.lpBurned'), '.'] : null);
     burned.sub.hidden = !lbRows.length;
     burned.panel.classList.toggle('no-rows', !lbRows.length);
     burned.t.update(lbRows);
+
+    // Shown only while there are some: pools with no LP in supply at the flag whose LP history is not read.
+    const lu = nc.lpUnread || {};
+    const luRows = Array.isArray(lists.lpUnread) ? lists.lpUnread : [];
+    fill(unread.line, 'LP history not read yet: ', int(lu.n, 'record.notCounted.lpUnread.n', 'fig'),
+      ' (no LP tokens in supply at the flag and some burned; the history shows whether the rest was withdrawn).');
+    unread.line.hidden = !(lu.n > 0);
+    fill(unread.range, luRows.length ? ['Flagged ', rangeOf(luRows, 'flaggedAt', 'notCounted.lpUnread'), '.'] : null);
+    unread.sub.hidden = !luRows.length;
+    unread.panel.classList.toggle('no-rows', !luRows.length);
+    unread.t.update(luRows);
 
     const cs = nc.coldStart || {};
     const csRows = Array.isArray(lists.coldStart) ? lists.coldStart : [];

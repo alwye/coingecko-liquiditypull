@@ -11,13 +11,16 @@ const TOP_WALLETS = 10;
 const EPS = 1e-12;
 
 // One rule for every record figure: made by a wallet, LP not burned, flagged in an on-time
-// scan, and holding SOL when first seen.
-export const counted = (p) => p.walletMade !== false && !p.lpBurned && !p.coldStart && !p.seenEmpty;
-const countedWithLate = (p) => p.walletMade !== false && !p.lpBurned && !p.seenEmpty;
+// scan, and holding SOL when first seen. A pool with no LP in supply at its flag whose LP history is not
+// read yet (chain.lpUnsettled, src/tracker.js settleBurnt) waits outside the counts: it may be a lock.
+const lpUnread = (p) => !!p.chain?.lpUnsettled;
+export const counted = (p) => p.walletMade !== false && !p.lpBurned && !lpUnread(p) && !p.coldStart && !p.seenEmpty;
+const countedWithLate = (p) => p.walletMade !== false && !p.lpBurned && !lpUnread(p) && !p.seenEmpty;
 
 // Why a pool is listed but not counted (the first reason that applies), or null if it counts.
 export function notCountedReason(p) {
   if (p.seenEmpty) return 'seenEmpty';
+  if (lpUnread(p)) return 'lpUnread';
   if (p.lpBurned || p.walletMade === false) return 'lpBurned';
   if (p.coldStart) return 'coldStart';
   return null;
@@ -164,6 +167,7 @@ export function summary(pools, now) {
         trading: burned.filter((p) => p.status === 'trading').length,
       },
       coldStart: { n: left('coldStart').length },
+      lpUnread: { n: left('lpUnread').length },
     },
     km: {
       n: km.n,

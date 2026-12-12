@@ -1,5 +1,5 @@
 {
- "_source": "Solana JSON-RPC replies saved on 6 Dec 2026, trimmed to the fields check.js reads. Each entry names its call and time.",
+ "_source": "Solana JSON-RPC replies saved on 6 Dec 2026 (VAULT_pool_info on 12 Dec), trimmed to the fields check.js reads. Each entry names its call and time.",
  "replies": [
   {
    "name": "BG_mint_info",
@@ -2503,6 +2503,33 @@
         "decimals": 9
        }
       }
+     ]
+    }
+   }
+  },
+  {
+   "name": "VAULT_pool_info",
+   "_source": "getAccountInfo (base64) through publicnode (127.0.0.1:3999 proxy) at 2026-12-12T01:22:41.427Z, slot 480418800: the VAULT pool, lp_supply 100. Read 12 Dec, not 6 Dec: a pool withdrawn in full keeps lp_supply at 100, so it reads the same as after its 6 Dec pull.",
+   "method": "getAccountInfo",
+   "params": [
+    "BcJF84Lnkrqu8qbdqr75GFanCpVEPJ3xmUXpkPDiPtCY",
+    {
+     "encoding": "base64",
+     "commitment": "confirmed"
+    }
+   ],
+   "result": {
+    "context": {
+     "slot": 480418800
+    },
+    "value": {
+     "owner": "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+     "executable": false,
+     "lamports": 2179320,
+     "space": 301,
+     "data": [
+      "8ZptBBGxbbz9AABzSW+VnY+kjpnz6ecpqHtkzhq6e9gFrk1jQozYTQM5MQabiFf+q4GE+2h/Y0YYwDXaxDncGus7VZig8AAAAAABA9013fqGegtO0fFpStYnfKbdQjTDVicReK9sxW8XkcBf8fRaZ9CmblyYhksmbZIbEeotvnUpTpnlu5gZeLDayrryl1ijJLlt6FLy3Si94bQsRNJdYQugDf0dxTtO9BMkgIj+pKK5mAP2VIdlwhfq7ZiWI24mNE8RUXKC4zoolpNkAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD4////////////////////AAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "base64"
      ]
     }
    }

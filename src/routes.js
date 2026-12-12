@@ -97,7 +97,7 @@ function creatorCell(p, creators, mine) {
 }
 
 // The 'Next 30 min' cell at the pool's own minutes since the flag, or why it is blank: a pool the record
-// does not count (lpBurned, coldStart for a late flag, seenEmpty) or fewer than 10 pools at risk.
+// does not count (lpBurned, lpUnread, coldStart for a late flag, seenEmpty) or fewer than 10 pools at risk.
 function next30Cell(p, km, minutes) {
   const why = notCountedReason(p);
   if (why) return { rate: null, atRisk: null, why };
@@ -216,7 +216,9 @@ export function recordPayload(ctx, page = 1) {
     now,
     record: summary(all, now),
     pulls: { page: at, perPage: PULLS_PER_PAGE, pages, total: pulls.length, ...tally(pulls), rows: pulls.slice((at - 1) * PULLS_PER_PAGE, at * PULLS_PER_PAGE).map(pullRow) },
-    notCounted: { seenEmpty: left('seenEmpty').map(emptyRow), lpBurned: left('lpBurned').map(shortRow), coldStart: left('coldStart').map(shortRow) },
+    notCounted: {
+      seenEmpty: left('seenEmpty').map(emptyRow), lpBurned: left('lpBurned').map(shortRow), coldStart: left('coldStart').map(shortRow), lpUnread: left('lpUnread').map(shortRow),
+    },
     watch: { since: finite(st.watchSince), gaps: Array.isArray(st.gaps) ? st.gaps : [] },
     study: ctx.study ?? null,
   };
@@ -240,7 +242,12 @@ export function poolPayload(ctx, p) {
       rates: pick(p.rates, ['lpBps', 'protocolBps', 'creatorBps', 'tier']), volume: pick(p.volume, ['lifeUsd', 'exact']),
       fees: toll(p.volume?.lifeUsd, p.rates),
     },
-    creator: wallet ? { wallet, made: finite(h?.made), withdrawn: finite(h?.withdrawn), open: finite(h?.open), readAt: finite(h?.readAt) } : null,
+    // Entries saved before burned and unclear were counted (a replay of an older recording) have neither: 0,
+    // as /api/check gives them (src/replay.js creator). No entry: null, like made.
+    creator: wallet ? {
+      wallet, made: finite(h?.made), withdrawn: finite(h?.withdrawn), open: finite(h?.open),
+      burned: finite(h?.made) === null ? null : finite(h?.burned) ?? 0, unclear: finite(h?.made) === null ? null : finite(h?.unclear) ?? 0, readAt: finite(h?.readAt),
+    } : null,
     sol,
     // Pools recorded before v2 have only the 5-minute USD series.
     series: sol.length >= 2 ? [] : Array.isArray(p.series) ? p.series : [],

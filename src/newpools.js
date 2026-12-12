@@ -98,6 +98,7 @@ export class NewPoolLogger {
     this.due = new Map(); // pool -> { createdAt, done: [marks read] }
     this.pending = new Map(); // pool -> { r, seenAt, tries }: new pools waiting for a chain read
     this.counts = new Map(); // UTC day -> { pools, rereads }
+    this.lpMax = new Map(); // pool -> highest lp_supply read, for lpSeen()
     this.polls = 0;
     this.pagesRead = 0;
     this.lastPollAt = null; // start of the last poll that read page 1
@@ -127,9 +128,11 @@ export class NewPoolLogger {
         if (row?.type === 'pool' && isAddress(row.pool)) {
           pools.push(row);
           this.count(day).pools++;
+          this.noteLp(row);
         } else if (row?.type === 'lp') {
           this.count(day).rereads++;
           done.set(row.pool, [...(done.get(row.pool) || []), row.ageMin]);
+          this.noteLp(row);
         }
       }
     }
@@ -139,6 +142,18 @@ export class NewPoolLogger {
       if (row.createdAt > (this.newest ?? 0)) this.newest = row.createdAt;
       this.schedule(row, done.get(row.pool) || [], t);
     }
+  }
+
+  noteLp(row) {
+    if (!Number.isFinite(row?.lpSupply) || !isAddress(row.pool)) return;
+    if (!(this.lpMax.get(row.pool) >= row.lpSupply)) this.lpMax.set(row.pool, row.lpSupply);
+  }
+
+  // The highest lp_supply this log read for a pool (when first seen and at its re-reads), or null. lp_supply
+  // rises only by a deposit and falls only by a withdraw, so this less the lp_supply now is at least the LP
+  // withdrawn since (src/lpstate.js earlierLpSupply). Kept for pools of the last two days.
+  lpSeen(pool) {
+    return this.lpMax.get(pool) ?? null;
   }
 
   // Every logged pool with a creation time gets LP re-reads, also one logged without a chain read.
@@ -313,6 +328,7 @@ export class NewPoolLogger {
       const day = utcDay(row.type === 'pool' ? row.seenAt : row.at);
       byDay.set(day, [...(byDay.get(day) || []), row]);
     }
+    for (const row of rows) this.noteLp(row);
     for (const [day, list] of byDay) {
       fs.appendFileSync(this.file(day), list.map((x) => JSON.stringify(x)).join('\n') + '\n');
       const c = this.count(day);
@@ -323,6 +339,7 @@ export class NewPoolLogger {
   // Pools older than two days no longer show on the newest pages.
   prune(t) {
     for (const [pool, at] of this.seen) if (!(at > t - 2 * DAY)) this.seen.delete(pool);
+    for (const pool of this.lpMax.keys()) if (!this.seen.has(pool) && !this.due.has(pool)) this.lpMax.delete(pool);
     const keep = [utcDay(t), utcDay(t - DAY)];
     for (const day of this.counts.keys()) if (!keep.includes(day)) this.counts.delete(day);
   }

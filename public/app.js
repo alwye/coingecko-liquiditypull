@@ -212,7 +212,7 @@ function recordText(rec) {
   return `${start}: ${ui.int(c.n)} ${ui.plural(c.n, 'pool')} flagged while trading, ${ui.int(c.pulled)} pulled. ${half} (Kaplan-Meier, n=${ui.int(km.n)}).`;
 }
 
-function tileTexts(b) {
+export function tileTexts(b) {
   const rec = b.record || {};
   const s = rec.signers || {};
   const km = rec.km || {};
@@ -226,6 +226,12 @@ function tileTexts(b) {
   const trading = rows.length;
   // From the rows the figure counts, quiet pools included (the record's lpBurned.trading leaves them out).
   const burned = rows.filter((r) => r.lpBurned || r.walletMade === false).length;
+  // No LP tokens in supply at the flag and some burned, LP history not read yet: not "none burned".
+  const unread = rows.filter((r) => r.notCountedReason === 'lpUnread').length;
+  const lpNote = [
+    burned > 0 ? `${ui.int(burned)} ${ui.plural(burned, 'has', 'have')} burned LP.` : null,
+    unread > 0 ? `${ui.int(unread)} ${ui.plural(unread, 'has its', 'have their')} LP history not read yet.` : null,
+  ].filter(Boolean).join(' ') || 'None have burned LP.';
   const adds = rec.outsideAdds || {};
   return [
     {
@@ -241,7 +247,7 @@ function tileTexts(b) {
     {
       fig: ui.int(trading),
       label: `flagged ${ui.plural(trading, 'pool')} trading now`,
-      note: burned > 0 ? `${ui.int(burned)} ${ui.plural(burned, 'is a pump.fun pool', 'are pump.fun pools')} with burned LP.` : 'None are pump.fun pools with burned LP.',
+      note: lpNote,
     },
     {
       fig: ui.int(adds.adds),
@@ -311,7 +317,7 @@ function solCell(r) {
   return el('span', 'solc', ui.sparkline(pts, { label, max: r.solAtFlag }), now, change, lp);
 }
 
-const NOT_COUNTED = { lpBurned: 'LP burned', coldStart: 'late flag', seenEmpty: 'empty when first seen' };
+const NOT_COUNTED = { lpBurned: 'LP burned', lpUnread: 'LP history not read', coldStart: 'late flag', seenEmpty: 'empty when first seen' };
 
 // On phones the label sits inside the cell, beside the first line only, so the cell stays narrow. Under 10
 // pools at risk the rate is blank (a dash, as the footnote says) and the count at risk says why.
@@ -333,7 +339,7 @@ function nextCell(r) {
 
 function creatorCell(r) {
   const c = r.creator;
-  if (!c) return r.lpBurned || r.walletMade === false ? el('span', 'muted', 'pump.fun pool') : notRead();
+  if (!c) return r.walletMade === false ? el('span', 'muted', 'pump.fun pool') : notRead();
   const title = `Wallet ${c.wallet}${Number.isFinite(c.readAt) ? `, read on Solana at ${ui.utcTime(c.readAt)}` : ''}`;
   if (!Number.isFinite(c.made)) return notRead(title);
   const here = (show) => (show ? [el('span', 'brk-sep', ' · '), el('span', 'brk muted', `${ui.int(c.flaggedHere)} flagged here, ${ui.int(c.pulledHere)} pulled`)] : null);
@@ -439,4 +445,5 @@ function keepScroll(anchors) {
   }
 }
 
-main();
+// In a browser. Loaded in Node (test/public-check.test.js) it only exports its pure functions.
+if (typeof document !== 'undefined') main();

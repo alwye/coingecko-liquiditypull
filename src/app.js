@@ -7,7 +7,7 @@ import { log as defaultLog } from './log.js';
 import { api } from './cg.js';
 import { rpc as defaultRpc, rpcStats as defaultRpcStats } from './solana.js';
 import { Store } from './store.js';
-import { Creators } from './creators.js';
+import { Creators, recordLpState } from './creators.js';
 import { NewPoolLogger } from './newpools.js';
 import { Tracker } from './tracker.js';
 import { ReplayStore } from './replay.js';
@@ -39,8 +39,13 @@ export function createApp({
   let tracker = null;
   // creators.json keeps the record's creators; wallets read only for checks stay in memory.
   const recordCreator = (wallet) => store.all().some((p) => p.chain?.creator === wallet);
-  const creators = new Creators({ rpc, file: path.join(dataDir, 'creators.json'), now, log, keep: recordCreator, onChange: (wallet) => tracker?.creatorChanged(wallet) });
   const newPools = new NewPoolLogger({ cg, rpc, dir: dataDir, now, log });
+  // What the record already knows of a wallet pool with no LP tokens left: saves the creator lookup a history read.
+  const known = (pool) => recordLpState(store.get(pool));
+  const creators = new Creators({
+    rpc, file: path.join(dataDir, 'creators.json'), now, log, keep: recordCreator, known, earlierLp: (pool) => newPools.lpSeen(pool),
+    onChange: (wallet) => tracker?.creatorChanged(wallet),
+  });
   tracker = new Tracker({ store, creators, newPools, dataDir, cg, rpc, rpcStats, now, log, config, backfillOnStart });
   let started = false;
 

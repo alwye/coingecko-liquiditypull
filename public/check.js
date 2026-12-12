@@ -430,13 +430,21 @@ function liqText(e, pull, follow) {
     const shape = SHAPES[pull.shape] ? ` ${SHAPES[pull.shape]}.` : '';
     return ['Pull, ', signer, what ? `: ${what}` : '', `.${shape}${seenText(e.at, pull.seenAt ?? e.seenAt)}`];
   }
+  // An SPL burn of LP tokens, not a PumpSwap withdraw: the burn takes no SOL. SOL out of the vault in the
+  // same transaction (a sell, say) is told apart from it. Entries stored without `withdraw` (read before the
+  // withdraw instruction was looked at) are a burn when no SOL left the vault, as the server's rule
+  // (src/lpstate.js isWithdraw) takes them.
+  if (typeof e.withdraw === 'boolean' ? !e.withdraw : !(e.solOut > 0)) {
+    if (!(e.solOut > 0)) return ['LP tokens burned, ', signer, share ? `: ${share}` : '', '. No SOL left the pool.'];
+    return ['LP tokens burned, ', signer, share ? `: ${share}` : '', `. ${ui.sol(e.solOut)} left the pool in the same transaction.`];
+  }
   if (follow.has(e.sig)) return ['Follow-up remove, ', signer, out ? `: ${out}` : '', '.'];
   const more = e.sellInTx === true ? ' More SOL left in the same transaction than the LP share.' : '';
   return ['Liquidity removed, ', signer, what ? `: ${what}` : '', `.${more}`];
 }
 
-// Rows: made and flagged (Coingecko API), each liquidity transaction (Solana), the pull, emptied, the LP
-// supply back at the locked 100 units, and the end of following.
+// Rows: made and flagged (Coingecko API), each liquidity transaction (Solana), the pull, emptied, no LP
+// tokens left in supply after a pull, and the end of following.
 export function timelineRows(rec) {
   const p = rec?.pool || {};
   const rows = [];
@@ -464,11 +472,12 @@ export function timelineRows(rec) {
     add(pt, 6, 'pull', text, v1 ? 'Coingecko API' : 'Solana', typeof pull.sig === 'string' ? pull.sig : null);
   }
   if (p.status === 'emptied') add(p.emptiedAt, 7, 'emptied', 'Emptied by trading, with no LP change.', 'Solana');
-  // A wallet-made pool whose LP mint supply is 0: the pool is back at the 100 units locked at creation.
+  // A pulled wallet-made pool whose LP mint supply is 0. Its lp_supply is the 100 units locked at creation,
+  // plus any LP burnt before the pull (src/lpstate.js), so the row says only what the LP mint shows.
   if (p.status === 'pulled' && p.walletMade !== false && p.chain?.lpSupplyNow === 0) {
     const removes = liq.filter((e) => e.kind === 'remove');
     const at = removes.length ? removes.at(-1).at : pt;
-    add(at, 8, 'locked', 'LP supply back to the locked 100 units.', 'Solana');
+    add(at, 8, 'locked', 'No LP tokens left in supply.', 'Solana');
   }
   add(p.stoppedAt, 9, 'stopped', 'No longer followed.', 'Record');
   return rows.sort((a, b) => a.at - b.at || a.order - b.order);

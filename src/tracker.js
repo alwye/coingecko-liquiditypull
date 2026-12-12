@@ -13,6 +13,7 @@ import { chunk } from './util.js';
 import { watchKeys, decodeWatch, needsRead, emptiedCheck, applyLiquidity, readLiquidity, pullBeforeFlag } from './chain.js';
 import { counted } from './record.js';
 import { backfill, backfillLine, backfillTargets, followed, readWhole } from './backfill.js';
+import { LOCKED_LP, lpHistory, lpState, mintSupplyFromPool } from './lpstate.js';
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -43,13 +44,40 @@ const SUMMARY_MS = 10 * MIN;
 const STOP_WAIT_MS = 10 * SEC;
 const FEES_EVERY_MS = 6 * HOUR;
 const WARN_EVERY_MS = MIN;
-const LOCKED_LP = 100;
+const DAY = 24 * HOUR;
+const SETTLE_TRIES = 12; // history reads for a pool that burnt LP before its flag, one per track() run;
+const SETTLE_LATER_MS = [HOUR, 6 * HOUR, DAY]; // then 1 h, 6 h and a day after the last one, and daily from then on
+const SETTLE_NOT_FOLLOWED_MS = 3 * DAY; // no more reads once the pool is not followed for this long, after those waits
+const SETTLE_NO_CREATION = 2; // or after this many reads in a row with no history from the creation (a day after it)
+const SETTLE_RETRY_MS = 30 * MIN; // a creator lookup whose LP history read failed is made again after this
 const BACKFILL_RETRY_MS = 15 * MIN;
 const BACKFILL_PASSES = 4; // the start-up pass and up to 3 more for pools whose read failed
 
 const included = (res) => new Map((res?.included || []).map((i) => [i.id, i.attributes || {}]));
 const finite = (x) => (Number.isFinite(x) ? x : null);
 const NOT_READ = Object.freeze({ at: null, seenAt: null, sig: null, signers: null, feePayer: null, byCreator: null, solOut: null, shape: null, followUps: [], source: 'v1' });
+// A pool whose LP history is not read yet (chain.lpUnsettled): every track() run for 12 runs, then 1 h, 6 h
+// and a day after the last try, daily from then on, until settleBurnt gives up (gaveUpAt).
+export function settleDue(u, now) {
+  if (!u || u.gaveUpAt != null) return false;
+  const later = (u.tries ?? 0) - SETTLE_TRIES;
+  return !(later >= 0) || !(now - (u.triedAt ?? -Infinity) < SETTLE_LATER_MS[Math.min(later, SETTLE_LATER_MS.length - 1)]);
+}
+// When the record stopped following a pool, or null while it still does.
+const notFollowedSince = (p) => (OPEN.has(p.status) ? null : p.stoppedAt ?? p.emptiedAt ?? p.flaggedAt);
+
+// Why Tracker.settleBurnt reads a pool's LP history no more (u: chain.lpUnsettled after a failed try), or
+// null. Only after its 12 tries: two reads in a row with no history from the creation, a day or more after
+// the pool was made (the public RPC kept 31 to 38 h in Dec 2026; a younger pool cannot be past that); or,
+// once the 1 h, 6 h and a day waits are done, the pool not followed (stopped or emptied) for 3 days.
+export function settleGiveUp(p, u, now) {
+  if (!(u?.tries >= SETTLE_TRIES)) return null;
+  const made = Number.isFinite(p.createdAt) ? p.createdAt : p.flaggedAt;
+  if (u.noCreation >= SETTLE_NO_CREATION && now - made >= DAY) return `the RPC showed no history from its creation ${u.noCreation} times in a row`;
+  const since = notFollowedSince(p);
+  if (u.tries >= SETTLE_TRIES + SETTLE_LATER_MS.length && Number.isFinite(since) && now - since >= SETTLE_NOT_FOLLOWED_MS) return `not followed for ${Math.floor((now - since) / DAY)} days`;
+  return null;
+}
 // Withdrawn before its flag, and its history not read yet: the pull has no time.
 const unreadWithdrawn = (p) => p.status === 'pulled' && p.seenEmpty && p.walletMade === true && p.chain?.lpMint
   && p.pull?.source !== 'chain' && p.pull?.at == null && p.pull?.seenAt == null && p.chain.historyFrom !== 'creation';
@@ -538,7 +566,9 @@ export class Tracker {
   }
 
   // late: the LP mint moved after the flag, so this read does not show the pool at the flag. lastSig and
-  // lpSupplyNow stay null: the first watch read rebuilds the history from creation, pull included.
+  // lpSupplyNow stay null: the first watch read rebuilds the history from creation, pull included. Without
+  // an LP mint read the LP supply at the flag of a wallet pool is 0 at the 100 locked units, else not known
+  // (lp_supply - 100 counts LP burnt too): that history read gives it.
   chainFields(ch, now, late = false) {
     const { info, vault, read } = ch;
     const sol = read ? read.sol : null;
@@ -549,7 +579,7 @@ export class Tracker {
       solVault: vault,
       solIsBase: info.baseMint === WSOL,
       coinCreator: info.coinCreator,
-      lpSupplyAtFlag: late ? (info.canonical ? 0 : null) : read ? read.lpSupply : info.canonical ? 0 : Math.max(0, info.lpSupply - LOCKED_LP),
+      lpSupplyAtFlag: late ? (info.canonical ? 0 : null) : read ? read.lpSupply : info.canonical ? 0 : mintSupplyFromPool(info.lpSupply),
       lpSupplyNow: late ? null : ch.lpSupplyNow,
       solAtFlag: late ? null : sol,
       peakSol: sol,
@@ -574,10 +604,15 @@ export class Tracker {
     const sol = ch?.read ? ch.read.sol : null;
     const usd = r.quotePriceUsd > 0 ? r.quotePriceUsd : null;
     const chainSolUsd = sol !== null && usd && !late ? sol * usd : null;
-    // LP mint supply 0: burned when the pool still counts its LP (lp_supply above the 100 locked units),
-    // withdrawn when it does not. A pool withdrawn before the flag is a pull the record did not see.
+    // The pool at the flag, by the rule in lpstate.js. No LP in supply and lp_supply at the 100 locked
+    // units: withdrawn, a pull the record did not see. No LP in supply and lp_supply above them: some LP was
+    // burnt, so it is a lock or a pull after a small burn, and its history decides (settleBurnt). Until it
+    // does, chain.lpUnsettled keeps the pool out of the counts (src/record.js 'lpUnread'), and nothing calls
+    // it withdrawn or LP burned.
     const mintSupply = late ? null : ch?.read?.lpSupply ?? null;
-    const withdrawn = !!info && !info.canonical && mintSupply === 0 && info.lpSupply <= LOCKED_LP;
+    const lpAt = info && !info.canonical && mintSupply === 0 ? lpState({ lpSupply: info.lpSupply, mintSupply }).state : null;
+    const withdrawn = lpAt === 'withdrawn';
+    const burnt = lpAt === 'unclear';
     const apiSol = solSideUsd(r);
     const liq = liquidityUsd(r);
     const turn = turnover(r, now);
@@ -600,7 +635,7 @@ export class Tracker {
       reasons,
       ruleVersion: 1,
       walletMade: info ? !info.canonical : null,
-      lpBurned: info ? info.canonical || (mintSupply === 0 && info.lpSupply > LOCKED_LP) : false,
+      lpBurned: info ? info.canonical : false,
       coldStart,
       seenEmpty,
       atFlag: {
@@ -631,17 +666,86 @@ export class Tracker {
       changedAt: null,
     };
     if (withdrawn) await this.readWithdrawn(p);
+    else if (burnt) {
+      p.chain.lpUnsettled = { poolLp: info.lpSupply, tries: 0 };
+      await this.settleBurnt(p);
+    }
     p.changedAt = this.now(); // when it is saved, after the reads above: a since poll must not miss it
     this.saveNow(p);
     this.appendEvents([{ type: 'flag', t: now, pool: p.pool, symbol: p.symbol, at: flaggedAt, reasons }]);
     if (p.walletMade && chain?.creator) this.creators?.enqueue(chain.creator, { first: true });
-    const why = withdrawn ? ` (withdrawn before the flag${p.pull.at ? ` at ${new Date(p.pull.at).toISOString()}` : ', not read yet'})` : seenEmpty ? ' (empty when first seen)' : '';
-    this.log.info(`flagged ${p.symbol} ${p.pool}: ${p.status}${why}${coldStart ? ', late' : ''}${p.lpBurned ? ', LP burned' : ''}${late ? ', LP moved since the flag' : ''}`);
+    const before = p.status === 'pulled' && p.seenEmpty;
+    const why = before ? ` (withdrawn before the flag${p.pull?.at ? ` at ${new Date(p.pull.at).toISOString()}` : ', not read yet'})` : p.seenEmpty ? ' (empty when first seen)' : '';
+    const lp = p.chain?.lpUnsettled ? ', some LP burned, LP history not read yet' : p.lpBurned ? ', LP burned' : '';
+    this.log.info(`flagged ${p.symbol} ${p.pool}: ${p.status}${why}${coldStart ? ', late' : ''}${lp}${late ? ', LP moved since the flag' : ''}`);
     return p;
   }
 
-  // A pool withdrawn before its flag: its history from creation on bg, for the remove that took the LP
-  // to 0. Until that read works the pull has no time; track() tries again. Returns true when read.
+  // A wallet-made pool with no LP in supply at its flag and lp_supply above the 100 locked units: some LP
+  // was burnt. Its history from creation (on bg), up to the flag, says whether 95% or more of the LP was
+  // withdrawn before the flag (pulled, seen empty, the pull from the history) or not (LP burned: the rest
+  // is burnt and its SOL stays in the pool). A pull needs a withdraw the record's pull rule takes
+  // (src/chain.js pullBeforeFlag); without one the SOL stayed, and the pool is LP burned. LP that another
+  // wallet was passed and withdrew is liquidity withdrawn too: the record's pull rule does not ask who
+  // signed (pull.byCreator says). The history decides only when it shows the pool as the flag's reads did:
+  // no LP in supply, and lp_supply (when kept) at 100 + the LP made and not withdrawn by its count. A
+  // history that misses a transaction decides nothing. While the history cannot be read, chain.lpUnsettled
+  // keeps the pool out of the counts, unnamed, and track() tries again: 12 times, one per run, then after
+  // 1 h, 6 h and a day (triedAt), and daily, until it gives up (settleGiveUp): the pool stays unsettled, out
+  // of the counts, and is not read again. poolLp: lp_supply at the flag, or null (a record marked by the rule
+  // before lpstate.js: the history gives it). noCreation: reads in a row that answered with no history from
+  // the creation (an empty signature list, or every signature read and no creation among them); a failed
+  // call or a read cut short leaves it, as does a reply it could not read or one with no block time.
+  // Returns true when settled.
+  async settleBurnt(p) {
+    const u = p.chain?.lpUnsettled;
+    if (!u) return true;
+    let r = null;
+    const seen = {};
+    try {
+      r = await readWhole(this.rpc, p, seen);
+    } catch (e) {
+      this.warn(`burnt ${p.pool}`, 'history read failed', p.pool, e);
+    }
+    const before = (r?.entries || []).filter((e) => e && e.at < p.flaggedAt);
+    const history = lpHistory(before, { complete: true, start: 0 });
+    const atFlag = before.reduce((n, e) => n + (e.lpDelta ?? 0), 0);
+    const lp = r && history.fromCreation && atFlag === 0 ? lpState({ lpSupply: u.poolLp, mintSupply: 0, history }) : null;
+    const fits = !!lp?.whole && (u.poolLp == null || u.poolLp === LOCKED_LP + history.added - history.withdrawn);
+    const state = fits ? lp.state : null;
+    if (state !== 'withdrawn' && state !== 'burned') {
+      const read = !!r && !(r.unread > 0) && r.entries.every((e) => Number.isFinite(e?.at));
+      if (seen.none || (read && !history.fromCreation)) u.noCreation = (u.noCreation ?? 0) + 1;
+      else if (read) delete u.noCreation;
+      u.tries = (u.tries ?? 0) + 1;
+      if (u.tries >= SETTLE_TRIES) u.triedAt = this.now();
+      const why = settleGiveUp(p, u, this.now());
+      if (why) {
+        u.gaveUpAt = this.now();
+        this.log.info(`LP history not read: ${p.symbol} ${p.pool} after ${u.tries} tries, ${why}; not read again, left out of the counts`);
+      } else if (u.tries === SETTLE_TRIES) this.log.info(`LP history not read after ${SETTLE_TRIES} tries: ${p.symbol} ${p.pool}; read again after 1 h, 6 h, then once a day`);
+      return false;
+    }
+    // Applied while still unsettled: the history read for this decides no pull after the flag (chain.js mayPull).
+    applyLiquidity(p, r.entries, this.now(), { ...r, backfill: true });
+    delete p.chain.lpUnsettled;
+    const pull = state === 'withdrawn' ? pullBeforeFlag(p) : null;
+    // Withdrawn by the LP, but no withdraw the pull rule takes: the SOL that no withdraw took stays in the pool,
+    // locked (LP burned). Unless the pool was already empty at its flag: then trading took the SOL between two
+    // withdraws, and nothing is locked.
+    p.lpBurned = state === 'burned' || (state === 'withdrawn' && !pull && !p.seenEmpty);
+    if (pull) {
+      p.seenEmpty = true;
+      p.status = 'pulled';
+      p.emptiedAt = null;
+      p.pull = pull;
+    }
+    return true;
+  }
+
+  // A pool withdrawn before its flag (lp_supply at the 100 locked units): its history from creation on bg,
+  // for the withdraw that emptied the vault (src/chain.js pullBeforeFlag; an LP burn is never the pull).
+  // Until that read works the pull has no time; track() tries again. Returns true when read.
   async readWithdrawn(p) {
     let r = null;
     try {
@@ -722,6 +826,16 @@ export class Tracker {
       this.saveNow(p);
       this.log.info(`withdrawn before the flag: ${p.symbol} ${p.pool} at ${new Date(p.pull.at).toISOString()}`);
     }
+    for (const p of this.store.all().filter((x) => settleDue(x.chain?.lpUnsettled, now))) {
+      if (this.stopped) break;
+      if (!(await this.settleBurnt(p))) {
+        this.store.touch(p);
+        continue;
+      }
+      p.changedAt = this.now();
+      this.saveNow(p);
+      this.log.info(`LP history read: ${p.symbol} ${p.pool} ${p.status === 'pulled' ? 'withdrawn before the flag' : p.lpBurned ? 'LP burned' : 'withdrawn, emptied by trading before the flag'}`);
+    }
     let fallback = 0;
     try {
       fallback = await this.fallback();
@@ -789,7 +903,8 @@ export class Tracker {
         continue;
       }
       let event;
-      if (p.lpBurned) {
+      // No LP in supply at the flag and its history not read yet: no withdraw left, so no pull either.
+      if (p.lpBurned || p.chain?.lpUnsettled) {
         p.status = 'emptied';
         p.emptiedAt = now;
         event = { type: 'emptied', t: now, pool: p.pool, symbol: p.symbol, at: now };
@@ -808,17 +923,20 @@ export class Tracker {
 
   // ---- creators ----
 
-  // On start: creators of wallet-made flags that have no entry, newest flags first.
+  // On start: creators of wallet-made flags that have no entry, or one read by the rule before lpstate.js
+  // with pools counted open (src/creators.js oldRule), newest flags first.
   enqueueUnreadCreators() {
     if (!this.creators) return 0;
     const pools = this.store.all().filter((p) => p.walletMade !== false && p.chain?.creator && !p.chain.canonical).sort((a, b) => b.flaggedAt - a.flaggedAt);
     let n = 0;
-    for (const p of pools) if (!this.creators.get(p.chain.creator) && this.creators.enqueue(p.chain.creator)) n++;
+    const due = (w) => !this.creators.get(w) || !!this.creators.oldRule?.(w);
+    for (const p of pools) if (due(p.chain.creator) && this.creators.enqueue(p.chain.creator)) n++;
     if (n) this.log.info(`creator history: ${n} creators queued`);
     return n;
   }
 
-  // Every minute: the creator of each pull is read again 10 min after it, once.
+  // Every minute: the creator of each pull is read again 10 min after it, once. Then the saved creators
+  // to read again (src/creators.js readAgain).
   creatorSweep() {
     if (!this.creators) return;
     const now = this.now();
@@ -828,6 +946,13 @@ export class Tracker {
       if (!Number.isFinite(t) || now < t + CREATOR_AFTER_PULL_MS) continue;
       const w = p.chain.creator;
       if ((this.creators.get(w)?.readAt ?? -Infinity) >= t + CREATOR_AFTER_PULL_MS) continue;
+      if (now - (this.creatorAsked.get(w) ?? -Infinity) < CREATOR_RETRY_MS) continue;
+      if (this.creators.enqueue(w)) this.creatorAsked.set(w, now);
+    }
+    // A record creator whose lookup could not read an LP history, or whose saved read is by an older rule (a
+    // lookup on start that failed), is looked up again 30 min after that read, at most every 10 min.
+    for (const w of this.creators.readAgain?.() ?? []) {
+      if (now - (this.creators.get(w)?.readAt ?? -Infinity) < SETTLE_RETRY_MS) continue;
       if (now - (this.creatorAsked.get(w) ?? -Infinity) < CREATOR_RETRY_MS) continue;
       if (this.creators.enqueue(w)) this.creatorAsked.set(w, now);
     }

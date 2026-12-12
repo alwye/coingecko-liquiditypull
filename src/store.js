@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { log as defaultLog } from './log.js';
 import { isAddress } from './solana.js';
-import { firstScanAt, migrateV1 } from './migrate.js';
+import { firstScanAt, migrateLpBurned, migrateV1, migrateV2 } from './migrate.js';
 
 // v1 fields that are dropped on load and never written.
 const DROPPED = ['paper', 'paperNow', 'paperResult'];
@@ -14,9 +14,10 @@ function strip(p) {
 }
 
 // One JSON file per flagged pool, written atomically. v1 records are migrated on load, with the
-// folder's first scan computed once over every record; they are rewritten only when they change.
+// folder's first scan computed once over every record; they are rewritten only when they change. A v2
+// record whose pull before the flag is picked again (migrateV2) is written by the next flush().
 export class Store {
-  constructor(dir, { log = defaultLog } = {}) {
+  constructor(dir, { log = defaultLog, now = Date.now } = {}) {
     this.root = dir;
     this.dir = path.join(dir, 'pools');
     this.log = log;
@@ -34,7 +35,31 @@ export class Store {
       }
     }
     const ctx = { firstScanAt: firstScanAt(raw) };
-    for (const p of raw) this.pools.set(p.pool, p.ruleVersion === undefined ? migrateV1(p, ctx) : strip(p));
+    for (const p of raw) {
+      if (p.ruleVersion === undefined) {
+        const v1 = migrateV1(p, ctx);
+        this.pools.set(p.pool, this.unburn(v1, now));
+        continue;
+      }
+      const v2 = strip(p);
+      const q = migrateV2(v2, { now: now() });
+      this.pools.set(p.pool, this.unburn(q, now));
+      if (q !== v2) {
+        this.dirty.add(p.pool);
+        log.info(`pull before the flag picked again: ${p.symbol ?? ''} ${p.pool} ${v2.pull.sig} -> ${q.pull.sig}`);
+      }
+    }
+  }
+
+  // A wallet-made record the rule before src/lpstate.js marked LP burned goes back to unsettled
+  // (migrateLpBurned), and is written by the next flush().
+  unburn(p, now) {
+    const q = migrateLpBurned(p, { now: now() });
+    if (q !== p) {
+      this.dirty.add(p.pool);
+      this.log.info(`LP burned by the old rule, LP history to read: ${p.symbol ?? ''} ${p.pool}`);
+    }
+    return q;
   }
 
   has(pool) { return this.pools.has(pool); }
