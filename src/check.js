@@ -396,13 +396,13 @@ export function recordLine(stats) {
 }
 
 // Of record pools still trading this pool's own time after their flag, the share pulled in the next 30 min.
-function riskLine(km, minutes) {
+export function riskLine(km, minutes) {
   if (!km || !(minutes >= 0)) return null;
   const m = Math.floor(minutes);
   const r = rowRisk(km, minutes);
-  if (!r) return `Fewer than 10 recorded pools were still trading ${m} min after the flag, so no rate is shown.`;
-  const who = m === 0 ? 'Of all flagged pools' : `Of those still trading ${m} min after the flag`;
-  return `${who}, ${Math.round(r.rate * 100)}% were pulled in the next 30 min (${r.atRisk} at risk). An average, not a forecast.`;
+  if (!r) return `Fewer than 10 recorded pools were still trading ${int(m)} min after the flag, so no rate is shown.`;
+  const who = m === 0 ? 'Of all flagged pools' : `Of those still trading ${int(m)} min after the flag`;
+  return `${who}, ${Math.round(r.rate * 100)}% were pulled in the next 30 min (${int(r.atRisk)} at risk). An average, not a forecast.`;
 }
 
 function boxFor(s, stats, km) {

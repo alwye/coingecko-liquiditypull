@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Checker, ago, recordLine, statusOf, kindOf, pickPool, flagRule, percent, perWallet, pullFrom, under, sol, sentence, LINES, STATUS_TEXT, OTHER_HOLDERS, NOT_READ } from '../src/check.js';
+import { Checker, ago, recordLine, riskLine, statusOf, kindOf, pickPool, flagRule, percent, perWallet, pullFrom, under, sol, sentence, LINES, STATUS_TEXT, OTHER_HOLDERS, NOT_READ } from '../src/check.js';
 import { poolRow, walletPattern } from '../src/signals.js';
 import { b58encode } from '../src/solana.js';
 import { kaplanMeier, rowsFor } from '../src/record.js';
@@ -983,4 +983,11 @@ test('ages count whole days, and the record line groups thousands as the board d
   const from = T('2026-12-06T04:52:31Z');
   assert.equal(recordLine({ from, km: { n: 1905, medianMin: 39.158 } }), 'Record since 6 Dec 04:52 UTC: half of flagged pools were pulled within 39 min of the flag (n=1,905).');
   assert.equal(recordLine({ from, km: { n: 12, medianMin: null } }), 'Record since 6 Dec 04:52 UTC: fewer than half of flagged pools were pulled so far (n=12).');
+});
+
+test('the next-30 line groups thousands in its at-risk count and minutes, as the board does (built)', () => {
+  // 2,000 pools pulled one a minute from minute 1, so 1,993 are still at risk 8 min after the flag.
+  const km = kaplanMeier(Array.from({ length: 2000 }, (_, i) => ({ minutes: i + 1, event: true })));
+  assert.equal(riskLine(km, 8), 'Of those still trading 8 min after the flag, 2% were pulled in the next 30 min (1,993 at risk). An average, not a forecast.');
+  assert.equal(riskLine(km, 1995), 'Fewer than 10 recorded pools were still trading 1,995 min after the flag, so no rate is shown.');
 });

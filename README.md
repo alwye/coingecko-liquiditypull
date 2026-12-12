@@ -134,7 +134,7 @@ A paper test on recorded data, with no real money: 58 pools flagged on 6 Dec 202
 
 ## Tests
 
-`npm test` runs the `node:test` suite in `test/`: no dependencies and no outbound calls. Its 40 fixture files (plus one probe script, `test/fixtures/server/probe.mjs`) are trimmed from real API replies, RPC replies and record files (a few are built from them, and say so), and each names its source in `_source`. All 370 tests passed on 12 Dec 2026 on Node 26.11.1 and 22.23.2.
+`npm test` runs the `node:test` suite in `test/`: no dependencies and no outbound calls. Its 40 fixture files (plus one probe script, `test/fixtures/server/probe.mjs`) are trimmed from real API replies, RPC replies and record files (a few are built from them, and say so), and each names its source in `_source`. All 371 tests passed on 12 Dec 2026 on Node 26.11.1 and 22.23.2.
 
 ## More
 
