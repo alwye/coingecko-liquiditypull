@@ -263,7 +263,7 @@ function fromFlag(at, flaggedAt) {
 
 function pullSentence(pull, flaggedAt, now) {
   const who = pull.byCreator === true ? ' by the wallet that made the pool' : pull.byCreator === false ? ' by a wallet other than the one that made the pool' : '';
-  const shape = { withdraw: ' in one transaction', 'withdraw + sell': ' in one transaction that also sold tokens', 'in steps': ' in steps' }[pull.shape] ?? '';
+  const shape = { withdraw: ' in one transaction', 'withdraw + sell': ' in one transaction that also swapped tokens', 'in steps': ' in steps' }[pull.shape] ?? '';
   const tail = [];
   if (Number.isFinite(pull.solOut)) tail.push(`${sol(pull.solOut)} out${shape}`);
   if (Number.isFinite(flaggedAt)) tail.push(fromFlag(pull.at, flaggedAt));
