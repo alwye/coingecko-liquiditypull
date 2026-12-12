@@ -79,7 +79,7 @@ button { font: inherit; color: inherit; }
 .status { margin: 0 0 0 auto; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .status.is-late { color: var(--amber); }
 .attr { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
-.attr:hover { color: var(--ink); }
+.attr a:hover { color: var(--ink); }
 
 .foot { border-top: 1px solid var(--line); margin-top: 32px; }
 .foot-in { max-width: var(--max); margin: 0 auto; padding: 14px var(--pad) 28px; color: var(--muted); font-size: 13px; }
@@ -362,6 +362,7 @@ a.sym:hover { text-decoration: underline; }
   .nav { gap: 4px; }
   .nav-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; }
   .top-attr { display: inline-flex; align-items: center; min-height: 44px; margin-left: auto; }
+  .top-attr a { display: inline-flex; align-items: center; min-height: 44px; margin-left: 0.25em; }
   .status { order: 5; flex: 1 0 100%; margin: 0; white-space: normal; }
 
   .main { padding-top: 12px; }

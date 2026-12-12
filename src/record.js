@@ -1,6 +1,7 @@
 // The track record: which flags count, Kaplan-Meier from the flag, the summary and the CSV. Pure.
 import { firstScanAt } from './migrate.js';
 import { historyFromCreation } from './chain.js';
+import { attributionLine } from './util.js';
 
 const MIN = 60_000;
 const WINDOW_MIN = 30;
@@ -185,7 +186,7 @@ export function summary(pools, now) {
 
 const COLUMNS = ['pool', 'mint', 'symbol', 'creator', 'flaggedAt', 'counted', 'notCountedReason', 'status', 'pulledAt', 'minutesToPull', 'signedByCreator', 'solOut', 'shape', 'attribution'];
 // On every row, so a saved file keeps it (the x-attribution header does not survive a download).
-export const CSV_ATTRIBUTION = 'Data by Coingecko API (https://www.coingecko.com/en/api); pulls read on Solana';
+export const CSV_ATTRIBUTION = `${attributionLine()}; pulls read on Solana`;
 
 const iso = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
 

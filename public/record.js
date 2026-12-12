@@ -498,21 +498,22 @@ function recordView({ go }) {
   const leftOut = (id, rows, columns, label, open, cap) => {
     const t = ui.table({ columns, key: (r) => r.pool, href: (r) => ui.checkHref(r.pool), fold: 'labels', label, className: `r-left r-${id}` });
     t.table.dataset.rows = rows;
-    const panel = el('div', { class: 'left-panel', id: `left-${id}`, hidden: !open }, t.el, ui.caption(cap));
+    const panel = el('div', { class: 'left-panel', id: `left-${id}`, hidden: !open }, t.el, ui.sourceCaption(cap));
     const line = el('p', 'left-line');
     const range = el('span');
     const btn = toggle(panel, label);
     return { t, panel, line, range, btn, sub: el('p', 'left-sub', range, ' ', btn) };
   };
-  const empty = leftOut('empty', 'notCounted.seenEmpty', EMPTY_COLUMNS, 'pools already empty when first seen', true, 'reserve from the API at first sight, vaults read on Solana');
-  const burned = leftOut('burned', 'notCounted.lpBurned', LEFT_COLUMNS, 'pools with burned LP', false, 'flags from the API, status read on Solana');
-  const lateFlags = leftOut('late', 'notCounted.coldStart', LEFT_COLUMNS, 'pools flagged in a late scan', false, 'flags from the API, pulls read on Solana');
-  const unread = leftOut('unread', 'notCounted.lpUnread', LEFT_COLUMNS, 'pools whose LP history is not read yet', false, 'flags from the API, LP read on Solana');
+  const empty = leftOut('empty', 'notCounted.seenEmpty', EMPTY_COLUMNS, 'pools already empty when first seen', true, 'Reserve from the API at first sight, vaults read on Solana.');
+  const burned = leftOut('burned', 'notCounted.lpBurned', LEFT_COLUMNS, 'pools with burned LP', false, 'Flags from the API, status read on Solana.');
+  const lateFlags = leftOut('late', 'notCounted.coldStart', LEFT_COLUMNS, 'pools flagged in a late scan', false, 'Flags from the API, pulls read on Solana.');
+  const unread = leftOut('unread', 'notCounted.lpUnread', LEFT_COLUMNS, 'pools whose LP history is not read yet', false, 'Flags from the API, LP read on Solana.');
   const gapLine = el('p', 'left-line');
   const gaps = ui.table({ columns: GAP_COLUMNS, key: (r) => `${r.from}:${r.to}`, fold: 'labels', label: 'Gaps in watching', className: 'r-gaps r-keep' });
   gaps.table.dataset.rows = 'watch.gaps';
   const gapPanel = el('div', 'left-panel', gaps.el, ui.solanaCaption('Times of this server\'s reads on Solana'));
-  // One caption for the whole section, outside the panels, so it shows when they are closed or empty.
+  // One attribution for the whole section, outside the panels, so it shows when they are closed or empty;
+  // the panels name their sources without it.
   const ncSec = section('nc-h', 'Not counted',
     el('p', 'sub', 'Listed here and left out of every figure above.'),
     ...[empty, burned, unread, lateFlags].flatMap((x) => [x.line, x.sub, x.panel]), gapLine, gapPanel,

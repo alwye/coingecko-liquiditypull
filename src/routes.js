@@ -9,6 +9,7 @@ import zlib from 'node:zlib';
 import { ATTRIBUTION, flagsPayload, flagsText, creatorOf, creatorEntry, lpDownPercent, updatedAt } from './flags.js';
 import { summary, csv, counted, notCountedReason, pullTime, kaplanMeier, rowsFor, rowRisk, atRisk } from './record.js';
 import { isAddress } from './solana.js';
+import { attributionLine } from './util.js';
 import { toll } from './lp.js';
 import { redact } from './log.js';
 
@@ -432,7 +433,7 @@ export function createHandler(ctx) {
       }
       if (p === '/api/record.csv') {
         return send(req, res, 200, 'text/csv; charset=utf-8', csv(ctx.store.all()), {
-          headers: { ...CORS, 'content-disposition': 'attachment; filename="tollbooth-record.csv"', 'x-attribution': `${ATTRIBUTION.text} (${ATTRIBUTION.url})` },
+          headers: { ...CORS, 'content-disposition': 'attachment; filename="tollbooth-record.csv"', 'x-attribution': attributionLine() },
         });
       }
       if (p === '/api/flags') return flags(req, res, url, false);

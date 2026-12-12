@@ -6,11 +6,10 @@ import { classifyLiquidityTx, classifyNewest, findPull, historyFromCreation } fr
 import { isWithdraw, lpHistory, lpState } from './lpstate.js';
 import { poolRow, isSolPair, washReasons, turnover, walletPattern, volumeFloor } from './signals.js';
 import { b58decode, decodePool, isAddress, isOnCurve, solVault, PUMP_AMM, WSOL } from './solana.js';
-import { toNum, utcDay } from './util.js';
+import { ATTRIBUTION, toNum, utcDay } from './util.js';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
-const ATTRIBUTION = { text: 'Data by Coingecko API', url: 'https://www.coingecko.com/en/api' };
 const SYSTEM = '11111111111111111111111111111111';
 const TOKEN_PROGRAMS = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
 const PARSED = { encoding: 'jsonParsed', commitment: 'confirmed' };

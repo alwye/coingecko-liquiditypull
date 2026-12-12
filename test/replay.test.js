@@ -44,7 +44,7 @@ test('a snapshot keeps the fields the pages read and nothing else', () => {
   const snap = snapshotFromDir(FIXTURE, { now: NOW });
   // state: the watch's start and gaps, which /api/record shows (D7), in replay too.
   assert.deepEqual(Object.keys(snap), ['attribution', 'meta', 'pools', 'creators', 'events', 'newpools', 'state']);
-  assert.deepEqual(snap.attribution, { text: 'Data by Coingecko API', url: 'https://www.coingecko.com/en/api' });
+  assert.deepEqual(snap.attribution, { text: 'Powered by Coingecko API', url: 'https://www.coingecko.com/en/api/' });
   assert.deepEqual(snap.pools.map((p) => p.pool), [MOTES, KUMA, ACR]); // oldest flag first
   for (const p of snap.pools) {
     for (const k of ['owner', 'ownerAt', 'events', 'paper', 'paperNow', 'paperResult', 'image', 'peak', '_source']) {

@@ -167,7 +167,7 @@ test('csv: one row per pool, UTC times, quoted fields', () => {
   const lines = csv(pools).split('\n');
   assert.equal(lines.at(-1), '');
   // The attribution is on every row, so a saved file keeps it.
-  const by = 'Data by Coingecko API (https://www.coingecko.com/en/api); pulls read on Solana';
+  const by = 'Powered by Coingecko API (https://www.coingecko.com/en/api/); pulls read on Solana';
   assert.deepEqual(lines.slice(0, -1), [
     'pool,mint,symbol,creator,flaggedAt,counted,notCountedReason,status,pulledAt,minutesToPull,signedByCreator,solOut,shape,attribution',
     `A,Amint,A,W1,2026-12-06T10:20:00.000Z,true,,pulled,2026-12-06T10:23:00.000Z,3,true,12.5,withdraw + sell,${by}`,

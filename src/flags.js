@@ -1,9 +1,9 @@
 // The skip list for bots: /api/flags (JSON) and /api/flags.txt (mints only). Pure: built from the store.
-import { toNum } from './util.js';
+import { ATTRIBUTION, attributionLine, toNum } from './util.js';
 import { lpDownPct } from './chain.js';
 import { creatorWithdrewBefore } from './creators.js';
 
-export const ATTRIBUTION = Object.freeze({ text: 'Data by Coingecko API', url: 'https://www.coingecko.com/en/api' });
+export { ATTRIBUTION };
 
 const RULE_DEFAULTS = { maxAgeHours: 72, minReserveUsd: 20000, minVolume24hUsd: 150000, minTurnoverPerDay: 20, minBuyerSellerRatio: 20, minTradesPerWallet: 25 };
 const k = (usd) => `$${(usd / 1000).toLocaleString('en')}k`;
@@ -132,7 +132,7 @@ export function flagsPayload(pools, { creators = {}, now = Date.now(), since = n
 export function flagsText(payload) {
   const title = payload.mode === 'replay' ? '# Tollbooth skip list. Replay of recorded data. Not live.' : '# Tollbooth skip list.';
   const lines = [
-    `${title} Data by Coingecko API (https://www.coingecko.com/en/api). Read on Solana. Not advice.`,
+    `${title} ${attributionLine()}. Read on Solana. Not advice.`,
     `# generated ${new Date(payload.generatedAt).toISOString()}`,
   ];
   const mints = new Set();

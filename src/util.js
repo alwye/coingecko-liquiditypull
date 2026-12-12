@@ -1,3 +1,8 @@
+// The attribution on every body, export and page, in the attribution guide's words: 'Powered by Coingecko
+// API', with 'Coingecko API' linked to the URL.
+export const ATTRIBUTION = Object.freeze({ text: 'Powered by Coingecko API', url: 'https://www.coingecko.com/en/api/' });
+export const attributionLine = () => `${ATTRIBUTION.text} (${ATTRIBUTION.url})`;
+
 export const sleep = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 
 export function median(values) {

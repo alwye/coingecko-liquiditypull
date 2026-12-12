@@ -3,7 +3,9 @@
 // and fetchJson. The CSP allows no inline script or style: build the DOM with createElement and
 // textContent only. Every string from the API (token symbols above all) is anyone's text.
 
-export const ATTRIBUTION = Object.freeze({ text: 'Data by Coingecko API', url: 'https://www.coingecko.com/en/api' });
+// As the attribution guide writes it: 'Powered by Coingecko API', with 'Coingecko API' linked.
+export const ATTRIBUTION = Object.freeze({ text: 'Powered by Coingecko API', url: 'https://www.coingecko.com/en/api/' });
+const ATTRIBUTION_LINKED = 'Coingecko API';
 export const PHONE = '(max-width: 680px)';
 export const DASH = '–';
 
@@ -316,18 +318,25 @@ export function outLink(url, text, opts = {}) {
 export const solscanLink = (kind, id, text = 'Solscan', opts = {}) => outLink(solscanUrl(kind, id), text, opts);
 export const geckoLink = (pool, text = 'GeckoTerminal', opts = {}) => outLink(geckoUrl(pool), text, opts);
 
-// 'Data by Coingecko API', linked.
+// 'Powered by Coingecko API', with 'Coingecko API' linked to the API page.
 export function attribution(opts = {}) {
-  return outLink(ATTRIBUTION.url, ATTRIBUTION.text, { ...opts, class: `attr${opts.class ? ` ${opts.class}` : ''}` });
+  const lead = ATTRIBUTION.text.slice(0, ATTRIBUTION.text.length - ATTRIBUTION_LINKED.length);
+  return el('span', { class: `attr${opts.class ? ` ${opts.class}` : ''}` }, lead, outLink(ATTRIBUTION.url, ATTRIBUTION_LINKED));
 }
 
-// The line under a data section: caption('SOL and LP read on Solana') → 'Data by Coingecko API · SOL and LP read on Solana'.
+// The line under a data section: caption('SOL and LP read on Solana') → 'Powered by Coingecko API · SOL and LP read on Solana'.
 export function caption(...rest) {
   return el('p', 'caption', attribution(), rest.length ? ' · ' : null, join(rest));
 }
 
 // For a section whose data comes only from Solana.
 export function solanaCaption(text = 'Read on Solana') {
+  return el('p', 'caption', text);
+}
+
+// A source line with no attribution, for a panel inside a section whose own caption carries it: the
+// attribution guide asks not to repeat it within one section.
+export function sourceCaption(text) {
   return el('p', 'caption', text);
 }
 

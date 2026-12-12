@@ -1,6 +1,6 @@
 # Tollbooth
 
-Tollbooth flags busy new PumpSwap pools on Solana where bots make the volume and the wallet that made the pool holds all the liquidity. It reads each flagged pool on Solana every 10 seconds until that liquidity leaves, and keeps a public record of how every flag ended. [Data by Coingecko API](https://www.coingecko.com/en/api)
+Tollbooth flags busy new PumpSwap pools on Solana where bots make the volume and the wallet that made the pool holds all the liquidity. It reads each flagged pool on Solana every 10 seconds until that liquidity leaves, and keeps a public record of how every flag ended. Powered by [Coingecko API](https://www.coingecko.com/en/api/)
 
 The record as read on 7 Dec 2026 at 04:29 UTC: since 6 Dec 2026 04:52 UTC, 257 pools made by a wallet were flagged while trading in an on-time scan (the counted pools), and 243 of them were pulled (their liquidity withdrawn). Half were pulled within 42 minutes of the flag (Kaplan-Meier, n=257). All 243 pull transactions were signed by the wallet that made the pool. In the 198 of these pools whose liquidity history was read from their creation, no other wallet added liquidity.
 
@@ -26,7 +26,7 @@ On one night of new PumpSwap pools made by a wallet, nearly every pool lost its 
 - Token checks do not warn. 983 of 984 mints had no mint or freeze authority, fee or hook (read after the pulls).
 - A tiny LP burn is not a lock. 60 pools burnt a sliver of LP 11-29 s after launch, and all 60 were pulled within 8 minutes. Tollbooth counts such a pool as withdrawn once its LP history shows the withdraw. Until then it counts it as neither open nor withdrawn.
 
-Scope: the 984 wallet-made PumpSwap SOL pools born 7 Dec 2026 21:00 to 8 Dec 2026 06:00 UTC that Tollbooth's new-pool log found on the Coingecko API, checked on Solana. Pools Coingecko never listed are not in it, and the log missed at least one that it did list. [Data by Coingecko API](https://www.coingecko.com/en/api)
+Scope: the 984 wallet-made PumpSwap SOL pools born 7 Dec 2026 21:00 to 8 Dec 2026 06:00 UTC that Tollbooth's new-pool log found on the Coingecko API, checked on Solana. Pools Coingecko never listed are not in it, and the log missed at least one that it did list. Powered by [Coingecko API](https://www.coingecko.com/en/api/)
 
 ## Run it
 
@@ -102,7 +102,7 @@ curl -s 'http://127.0.0.1:3000/api/check?address=<token, pool or wallet>'
 - `/api/flags.txt` returns the same pools' mints, for a skip list.
 - `/api/check` returns what the address is, its status (`pulled`, `emptied`, `lp_burned`, `no_lp`, `one_wallet`, `creator_part`, `no_pool`, `wallet`, `not_supported`, or null with `statusText` `Not available` when Solana or the Coingecko API could not be read or the day's check budget is used, and in replay for a pool still trading with LP tokens in supply), one sentence, the flag rule now, and facts that each carry `source` and read time `at` (in replay, a fact that needs a read now has `source` `Not read in replay` and `at` null). `no_lp`: a wallet pool with no LP tokens in supply where the reads do not show whether its LP was withdrawn or burned. A wallet check's `wallet` has `made`, `withdrawn`, `open`, `burned` (LP burned) and `unclear` (no LP tokens left and some burned, not known yet whether the rest was withdrawn). Live limit: 20 checks per IP address (per IPv6 /64) per 10 min, then HTTP 429 with `retry-after`; 4 run at once and 16 wait, then HTTP 503; the same address within 60 s is answered from cache. Replay has no per-IP limit, and only addresses in the recording can be checked.
 - CORS: `/api/flags`, `/api/flags.txt`, `/api/record` and `/api/record.csv` send `access-control-allow-origin: *`. `/api/check` does not.
-- Attribution: every JSON body starts with `attribution` (`Data by Coingecko API`, https://www.coingecko.com/en/api) and `mode` (`live` or `replay`). `flags.txt` carries it in its first line, and `record.csv` in its last column (`attribution`, on every row) and an `x-attribution` header. Show it wherever you show this data.
+- Attribution: every JSON body starts with `attribution` (`Powered by Coingecko API`, https://www.coingecko.com/en/api/) and `mode` (`live` or `replay`). `flags.txt` carries it in its first line, and `record.csv` in its last column (`attribution`, on every row) and an `x-attribution` header. Show it wherever you show this data.
 - Also: `/api/board`, `/api/record?page=N`, `/api/record.csv` (one row per flagged pool), `/api/pools/<pool>`, `/healthz` (200 when the watch read Solana in the last 2 min, else 503) and `/livez`. In `/api/pools/<pool>`, `creator` has `made`, `withdrawn`, `open`, `burned` and `unclear` (0 for a creator read before these were counted, null with no read). A pool's `notCountedReason` (also in `/api/record` and `/api/record.csv`) is `seenEmpty`, `lpUnread` (no LP tokens in supply at the flag and some burned, its LP history not read yet), `lpBurned`, `coldStart`, or null when it counts.
 
 ## How Coingecko API is used
@@ -172,6 +172,8 @@ As read on 7 Dec 2026 at 04:29 UTC (the live pages have the current figures):
 - Also listed, not counted: 8 pump.fun pools with burned LP, and 11 flags from the record's first scan (6 Dec 2026 04:52 UTC), which had no earlier scan to be timed against. With them, 276 pools were flagged while trading, and the record holds 297 (one row each in `/api/record.csv`).
 - Gaps in watching since 6 Dec 2026 23:35 UTC: none.
 
+Powered by [Coingecko API](https://www.coingecko.com/en/api/) · pulls, signers and vaults read on Solana.
+
 ## Can an outsider collect the toll? A paper test on recorded data
 
 Paper test on recorded data. 58 pools flagged on 6 Dec 2026, 04:52 to 09:17 UTC. $50 per pool, joined at the flag. A pull counts as a total loss (an assumption; at half that loss every realistic rule still lost). No real money.
@@ -179,6 +181,8 @@ Paper test on recorded data. 58 pools flagged on 6 Dec 2026, 04:52 to 09:17 UTC.
 In pools made by a wallet, every trade pays 0.25% to the pool's liquidity, and that wallet holds all of it. On recorded data, an outside LP would have lost money under all 22 exit rules tested that do not know when the pull comes. The least bad, Hold 5 min, came to −$477.26 over 58 positions; Hold 60 min to −$1,232.97. Only perfect foresight, out the minute before the pull, came out ahead (+$817.56), and it is not a rule anyone can follow.
 
 Pulls come without warning: bots traded until a median 1.5 s before each pull (48 pulls), and the price in SOL rose a median 6.4% in the 15 minutes before it (46 pools). The table, method and a source for each figure are on `/record` and in `studies/toll-2026-12-06.json`.
+
+Powered by [Coingecko API](https://www.coingecko.com/en/api/).
 
 ## What we learned about the data
 
@@ -188,6 +192,8 @@ Pulls come without warning: bots traded until a median 1.5 s before each pull (4
 - `tx_from_address` can be a separate fee payer. On 6 Dec 2026, in 2 of 2 pulls where it named a wallet other than the creator, the creator co-signed the transaction and withdrew its own LP tokens. Tollbooth reads the signers from the transaction on Solana.
 - `is_anomalous` marked 0 of 600 recent trades in two flagged pools that were still trading (6 Dec 2026, trades from 09:56 to 10:05 UTC).
 - On the public Solana RPC, one `getProgramAccounts` call with a memcmp on the pool creator (offset 11) lists every PumpSwap pool a wallet made (one wallet on 6 Dec 2026: 545 pools, 544 withdrawn, counted then by `lp_supply` alone, the rule before 12 Dec). `getTokenLargestAccounts` answered HTTP 429 every time (5 of 5 on 6 Dec 2026), so it is not used: a check reads the creator's LP tokens with `getTokenAccountsByOwner`.
+
+Powered by [Coingecko API](https://www.coingecko.com/en/api/) · vaults, signers and pool accounts read on Solana.
 
 ## Limits
 

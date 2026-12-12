@@ -1,8 +1,8 @@
 {
  "_source": "Built by buildSnapshot (src/replay.js, now 2026-12-06T15:10:00Z, no migrate) from other real fixtures: the 3 pools, creators.json, events.jsonl, newpools/2026-12-06.jsonl and state.json of test/fixtures/replay/datadir, the 14 pools of test/fixtures/check/record.json and the creator counts of test/fixtures/check/creators.json. Values unchanged; MOTES and ACR stay v1 records.",
  "attribution": {
-  "text": "Data by Coingecko API",
-  "url": "https://www.coingecko.com/en/api"
+  "text": "Powered by Coingecko API",
+  "url": "https://www.coingecko.com/en/api/"
  },
  "meta": {
   "from": 1796532751327,

@@ -59,3 +59,11 @@ test('board: the trading tile does not say none have burned LP next to a pool wh
   assert.equal(note([row({ lpBurned: true, notCountedReason: 'lpBurned' }), row({ notCountedReason: 'lpUnread' }), row({ notCountedReason: 'lpUnread' })]),
     '1 has burned LP. 2 have their LP history not read yet.');
 });
+
+test('the pages and the server carry the same attribution, in the guide\'s words, with the trailing slash (built)', async () => {
+  const pages = await import('../public/ui.js');
+  const server = await import('../src/util.js');
+  assert.deepEqual({ ...pages.ATTRIBUTION }, { ...server.ATTRIBUTION });
+  assert.deepEqual({ ...server.ATTRIBUTION }, { text: 'Powered by Coingecko API', url: 'https://www.coingecko.com/en/api/' });
+  assert.equal(server.attributionLine(), 'Powered by Coingecko API (https://www.coingecko.com/en/api/)');
+});

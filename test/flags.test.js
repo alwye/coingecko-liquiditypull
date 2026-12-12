@@ -57,7 +57,7 @@ const byPool = (payload) => Object.fromEntries(payload.flags.map((f) => [f.pool,
 
 test('lists flagged pools still trading or quiet, latest change first, with attribution and the rule', () => {
   const out = flagsPayload(ALL, { creators: CREATORS, now: NOW });
-  assert.deepEqual(out.attribution, { text: 'Data by Coingecko API', url: 'https://www.coingecko.com/en/api' });
+  assert.deepEqual(out.attribution, { text: 'Powered by Coingecko API', url: 'https://www.coingecko.com/en/api/' });
   assert.equal(out.mode, 'live');
   assert.equal(out.generatedAt, NOW);
   assert.equal(out.rule, RULE);
@@ -175,7 +175,7 @@ test('flags.txt is the header, then one mint per line', () => {
   const payload = flagsPayload([...ALL, dup, ...junk], { now: NOW });
   const text = flagsText(payload);
   const lines = text.split('\n');
-  assert.equal(lines[0], '# Tollbooth skip list. Data by Coingecko API (https://www.coingecko.com/en/api). Read on Solana. Not advice.');
+  assert.equal(lines[0], '# Tollbooth skip list. Powered by Coingecko API (https://www.coingecko.com/en/api/). Read on Solana. Not advice.');
   assert.equal(lines[1], '# generated 2026-12-06T14:20:00.000Z');
   assert.ok(text.endsWith('\n'));
   const mints = lines.slice(2, -1);
@@ -187,7 +187,7 @@ test('flags.txt is the header, then one mint per line', () => {
   const empty = flagsText(flagsPayload([], { now: NOW }));
   assert.equal(empty.split('\n').length, 3);
   const replay = flagsText(flagsPayload([VIDA], { now: NOW, mode: 'replay' })).split('\n');
-  assert.equal(replay[0], '# Tollbooth skip list. Replay of recorded data. Not live. Data by Coingecko API (https://www.coingecko.com/en/api). Read on Solana. Not advice.');
+  assert.equal(replay[0], '# Tollbooth skip list. Replay of recorded data. Not live. Powered by Coingecko API (https://www.coingecko.com/en/api/). Read on Solana. Not advice.');
   assert.equal(replay[2], VIDA.baseMint);
 });
 

@@ -18,7 +18,7 @@ const APP = path.join(here, '..');
 const SNAPSHOT = path.join(here, 'fixtures', 'server', 'snapshot.json');
 const PROBE = pathToFileURL(path.join(here, 'fixtures', 'server', 'probe.mjs')).href;
 const META = JSON.parse(fs.readFileSync(SNAPSHOT, 'utf8')).meta;
-const ATTRIBUTION = { text: 'Data by Coingecko API', url: 'https://www.coingecko.com/en/api' };
+const ATTRIBUTION = { text: 'Powered by Coingecko API', url: 'https://www.coingecko.com/en/api/' };
 const KUMA = '2dQNbQj7HnjEJNCRvMcF66iyTbmr6yU6MfofXmaBVrw2';
 const G20 = '25ASAveCrGQGyLpzaGHD5dwzZhT3vkiqhv1CsqA4EfEB';
 const BG_MINT = '41vBvTXYj6k4nUEZNWv6KEQiDo1J6GjJ2D6Yq3BiVYVR';
@@ -184,7 +184,7 @@ test('replay: every JSON answer carries the attribution, the mode and the record
   assert.equal(csv.status, 200);
   assert.equal(csv.headers['content-type'], 'text/csv; charset=utf-8');
   assert.equal(csv.headers['access-control-allow-origin'], '*');
-  assert.match(csv.headers['x-attribution'], /^Data by Coingecko API/);
+  assert.match(csv.headers['x-attribution'], /^Powered by Coingecko API/);
   assert.equal(csv.text.trim().split('\n').length, 18);
 });
 
@@ -276,7 +276,7 @@ test('replay: the skip list is gzipped when asked, polls with since, and refuses
   assert.equal(gz.headers['content-type'], 'text/plain; charset=utf-8');
   assert.equal(gz.headers['access-control-allow-origin'], '*');
   const lines = gz.text.trim().split('\n');
-  assert.match(lines[0], /^# Tollbooth skip list\. Replay of recorded data\. Not live\. Data by Coingecko API/);
+  assert.match(lines[0], /^# Tollbooth skip list\. Replay of recorded data\. Not live\. Powered by Coingecko API/);
   assert.equal(lines[1], `# generated ${new Date(META.to).toISOString()}`);
   assert.ok(lines.slice(2).every((l) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(l)));
   const plain = await get('/api/flags.txt');

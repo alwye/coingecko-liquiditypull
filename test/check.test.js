@@ -89,7 +89,7 @@ const RECORD_LINE = 'Record since 6 Dec 04:52 UTC: half of flagged pools were pu
 test('one_wallet: a mint outside the record costs 1 credit and is read on Solana', async () => {
   const { checker, calls } = setup({ rpc: ['BG_mint_info', 'BG_pool_info', 'BG_lp_vault', 'BG_creator_lp'], cg: ['BG_token_pools'], now: T('2026-12-06T14:31:08Z') });
   const r = keep(await checker.check(MINT_BG, '203.0.113.7'));
-  assert.deepEqual(r.attribution, { text: 'Data by Coingecko API', url: 'https://www.coingecko.com/en/api' });
+  assert.deepEqual(r.attribution, { text: 'Powered by Coingecko API', url: 'https://www.coingecko.com/en/api/' });
   assert.equal(r.mode, 'live');
   assert.equal(r.kind, 'mint');
   assert.equal(r.status, 'one_wallet');
