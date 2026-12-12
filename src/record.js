@@ -187,6 +187,8 @@ export function summary(pools, now) {
 const COLUMNS = ['pool', 'mint', 'symbol', 'creator', 'flaggedAt', 'counted', 'notCountedReason', 'status', 'pulledAt', 'minutesToPull', 'signedByCreator', 'solOut', 'shape', 'attribution'];
 // On every row, so a saved file keeps it (the x-attribution header does not survive a download).
 export const CSV_ATTRIBUTION = `${attributionLine()}; pulls read on Solana`;
+// In replay the column and the x-attribution header also say the data is recorded, as the pages and JSON do.
+export const REPLAY_NOTE = '; replay of recorded data, not live';
 
 const iso = (ms) => (Number.isFinite(ms) ? new Date(ms).toISOString() : null);
 
@@ -200,7 +202,8 @@ function cell(v) {
 }
 
 // One row per flagged pool, oldest flag first. Times are UTC ISO. The last column is the attribution.
-export function csv(pools) {
+export function csv(pools, { replay = false } = {}) {
+  const by = replay ? `${CSV_ATTRIBUTION}${REPLAY_NOTE}` : CSV_ATTRIBUTION;
   const rows = [...pools]
     .sort((a, b) => a.flaggedAt - b.flaggedAt || (a.pool < b.pool ? -1 : 1))
     .map((p) => {
@@ -209,7 +212,7 @@ export function csv(pools) {
       return [
         p.pool, p.baseMint, text(p.symbol), p.chain?.creator, iso(p.flaggedAt), counted(p), notCountedReason(p), p.status,
         iso(at), at === null ? null : Math.round(((at - p.flaggedAt) / MIN) * 100) / 100,
-        pull?.byCreator, pull?.solOut, pull?.shape, CSV_ATTRIBUTION,
+        pull?.byCreator, pull?.solOut, pull?.shape, by,
       ];
     });
   return [COLUMNS, ...rows].map((r) => r.map(cell).join(',')).join('\n') + '\n';

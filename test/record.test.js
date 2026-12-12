@@ -175,6 +175,10 @@ test('csv: one row per pool, UTC times, quoted fields', () => {
     `X1,X1mint,X1,W1,2026-12-06T11:30:00.000Z,false,seenEmpty,pulled,2026-12-06T11:25:00.000Z,-5,,,,${by}`,
     `Z,Zmint,"'=HYPERLINK(""x"")",W1,2026-12-06T11:55:00.000Z,true,,trading,,,,,,${by}`,
   ]);
+  // In replay every row also says the data is recorded (a cell with a comma in it, so quoted).
+  const replayed = csv(pools, { replay: true }).split('\n').slice(1, -1);
+  assert.equal(replayed.length, 4);
+  for (const line of replayed) assert.ok(line.endsWith(`,"${by}; replay of recorded data, not live"`), line);
 });
 
 const ACCEPT = {

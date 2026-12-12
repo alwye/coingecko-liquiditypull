@@ -184,7 +184,9 @@ test('replay: every JSON answer carries the attribution, the mode and the record
   assert.equal(csv.status, 200);
   assert.equal(csv.headers['content-type'], 'text/csv; charset=utf-8');
   assert.equal(csv.headers['access-control-allow-origin'], '*');
-  assert.match(csv.headers['x-attribution'], /^Powered by Coingecko API/);
+  // Replay: the header and every row say the data is recorded, as the JSON bodies' mode does.
+  assert.equal(csv.headers['x-attribution'], 'Powered by Coingecko API (https://www.coingecko.com/en/api/); replay of recorded data, not live');
+  assert.ok(csv.text.trim().split('\n').slice(1).every((l) => l.endsWith('; pulls read on Solana; replay of recorded data, not live"')));
   assert.equal(csv.text.trim().split('\n').length, 18);
 });
 

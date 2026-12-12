@@ -7,7 +7,7 @@ import path from 'node:path';
 import http from 'node:http';
 import zlib from 'node:zlib';
 import { ATTRIBUTION, flagsPayload, flagsText, creatorOf, creatorEntry, lpDownPercent, updatedAt } from './flags.js';
-import { summary, csv, counted, notCountedReason, pullTime, kaplanMeier, rowsFor, rowRisk, atRisk } from './record.js';
+import { summary, csv, counted, notCountedReason, pullTime, kaplanMeier, rowsFor, rowRisk, atRisk, REPLAY_NOTE } from './record.js';
 import { isAddress } from './solana.js';
 import { attributionLine } from './util.js';
 import { toll } from './lp.js';
@@ -432,8 +432,9 @@ export function createHandler(ctx) {
         return json(req, res, 200, recordPayload(ctx, n === null ? 1 : Number(n)), { headers: CORS });
       }
       if (p === '/api/record.csv') {
-        return send(req, res, 200, 'text/csv; charset=utf-8', csv(ctx.store.all()), {
-          headers: { ...CORS, 'content-disposition': 'attachment; filename="tollbooth-record.csv"', 'x-attribution': attributionLine() },
+        const replay = ctx.mode === 'replay';
+        return send(req, res, 200, 'text/csv; charset=utf-8', csv(ctx.store.all(), { replay }), {
+          headers: { ...CORS, 'content-disposition': 'attachment; filename="tollbooth-record.csv"', 'x-attribution': `${attributionLine()}${replay ? REPLAY_NOTE : ''}` },
         });
       }
       if (p === '/api/flags') return flags(req, res, url, false);
