@@ -442,7 +442,7 @@ test('live: the board, a pool page and the flags read the creators as they are, 
   }
 });
 
-// fly.replay.toml: the replay host the README links to. Same image as fly.toml, the replay command, and
+// fly.replay.toml: the replay host docs/METHOD.md describes. Same image as fly.toml, the replay command, and
 // nothing a replay does not need: no volume, no key, no RPC.
 test('fly.replay.toml runs the image in replay, with no volume or secrets, checked on /livez', () => {
   const toml = fs.readFileSync(path.join(APP, 'fly.replay.toml'), 'utf8');

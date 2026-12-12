@@ -573,7 +573,7 @@ test('settleBurnt: a reply it cannot read, or with no block time, is a read cut 
   assert.deepEqual(out, { noMeta: [false, 1, 1], noBlockTime: [false, 1, 1], noCreation: [false, 1, 2] });
 });
 
-test('a lock whose creator deposits 20 times its LP: taken out by another wallet it reads withdrawn, by the creator burned (README Limits)', () => {
+test('a lock whose creator deposits 20 times its LP: taken out by another wallet it reads withdrawn, by the creator burned (docs/METHOD.md, More limits)', () => {
   // Kept on purpose: without LP per holder, no rule nets both. Withdrawn is the SOL vault's answer (95% of
   // its SOL left in a withdraw); the creator's own round trip is netted (round 2).
   const moves = (creatorWithdraws) => lpHistory([
