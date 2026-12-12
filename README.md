@@ -1,18 +1,24 @@
 # Tollbooth
 
-Tollbooth flags busy new PumpSwap pools on Solana where bots make the volume and the wallet that made the pool holds all the liquidity. It reads each flagged pool on Solana every 10 seconds until that liquidity leaves, and keeps a public record of how every flag ended. Powered by [Coingecko API](https://www.coingecko.com/en/api/)
+Tollbooth follows busy new PumpSwap pools on Solana whose maker holds all the liquidity. Since 6 Dec 2026 it flagged 1,905 of them while they traded, and the maker pulled the liquidity from 1,897, half within 39 minutes of the flag (as read on 12 Dec 2026 at 14:36 UTC). Paste a token before a trade, or read the flags as a skip list.
 
-The record as read on 7 Dec 2026 at 04:29 UTC: since 6 Dec 2026 04:52 UTC, 257 pools made by a wallet were flagged while trading in an on-time scan (the counted pools), and 243 of them were pulled (their liquidity withdrawn). Half were pulled within 42 minutes of the flag (Kaplan-Meier, n=257). All 243 pull transactions were signed by the wallet that made the pool. In the 198 of these pools whose liquidity history was read from their creation, no other wallet added liquidity.
+It is for traders and trading bots that pick new pools from volume rankings. The trading in these pools points to bots (inferred from the API's 24 h counts: 20 or more wallets bought for each one that sold, or 25 or more trades per wallet). Every trade pays 0.25% to the pool's liquidity (the toll), and the maker holds all of it.
 
-Before a trade, paste a token, pool or wallet into the check. It reads on Solana who holds the pool's liquidity and what that wallet did with its other pools, and shows whether the pool meets the flag rule now. Bots can read the same flags as a skip list.
+Coingecko's onchain API finds the pools and their trading pattern. Solana shows who holds the liquidity, when it leaves and who signed. Built from 6 Dec 2026 for Long Tail. It records how each flag ended, read on Solana, which a screener does not.
 
-Coingecko's onchain API finds the pools and their trading pattern. Solana shows who holds the liquidity, when it leaves and who signed.
+The record as read on 12 Dec 2026 at 14:36 UTC (`npm run replay` shows the same figures):
+
+- 1,897 of the 1,905 counted pools were pulled (their liquidity withdrawn). Half were pulled within 39 minutes of the flag, 90% within 2 h (Kaplan-Meier, n=1,905).
+- 1,897 of 1,897 pull transactions were signed by the wallet that made the pool. Counted pools are not picked by who holds their LP tokens, so a pull by a wallet they were moved to would show as another signer.
+- 1,711 of the 1,715 pulls the 10 s watch saw were seen within 15 s of their block (median 6.1 s).
+
+Powered by [Coingecko API](https://www.coingecko.com/en/api/) · pulls and signers read on Solana.
 
 Run the recorded board with no key: `npm run replay` (see [Run it](#run-it)).
 
 ![The board](docs/board.png)
 
-The board, live on 7 Dec 2026 at about 02:55 UTC: flagged pools still trading, with the SOL in each pool read on Solana every 10 s.
+The board in replay, clock stopped at 12 Dec 2026 14:36 UTC: flagged pools still trading, with the SOL in each pool read on Solana every 10 s.
 
 ## Why Tollbooth exists
 
@@ -40,7 +46,7 @@ cd coingecko-tollbooth
 npm run replay
 ```
 
-Open http://127.0.0.1:3000 (for another port: `PORT=3001 npm run replay`). The server plays the newest file in `replay/`, now `record-2026-12-07.json.gz`: 281 pools recorded from 6 Dec 2026 04:52 UTC to 7 Dec 2026 03:12 UTC. The board and the record show it with the clock stopped at 03:12 UTC and a banner that says so. The board reads: "Since 6 Dec 2026 04:52 UTC: 241 pools flagged while trading, 224 pulled. Half were pulled within 42 minutes of the flag (Kaplan-Meier, n=241)." The 241 are the counted pools; `/record` lists the other 40 and why they are not counted. Click any row to open its check. Checks answer for the pools, tokens and pool makers in the recording, with no per-IP limit. Checks of pulled pools show the pull, with its signers where the record read them on Solana. A pool still trading when the recording ends shows "Not available" for who holds its LP tokens, tagged "Not read in replay", because a replay reads nothing on Solana. Nothing leaves the process: fetch, sockets, DNS, child processes and workers are blocked, and `/healthz` counts any attempt under `blocked`.
+Open http://127.0.0.1:3000 (for another port: `PORT=3001 npm run replay`). The server plays the newest file in `replay/`, now `record-2026-12-12.json.gz`: 2,034 pools recorded from 6 Dec 2026 04:52 UTC to 12 Dec 2026 14:36 UTC. The pages show it with the clock stopped at 14:36 UTC and a banner that says so. The board reads: "Since 6 Dec 2026 04:52 UTC: 1,905 pools flagged while trading, 1,897 pulled. Half were pulled within 39 minutes of the flag (Kaplan-Meier, n=1,905)." The 1,905 are the counted pools; `/record` lists the other 129 and why they are not counted. Start with a pulled pool: http://127.0.0.1:3000/check/gccDVggCUZCDF2fVaU7YbVgUz6z2KWAX4nExj7hS8aS, or any row under Pulled in the last 24 hours. Click any row to open its check. Checks answer for the pools, tokens and pool makers in the recording, with no per-IP limit. Checks of pulled pools show the pull, with its signers where the record read them on Solana. A pool still trading when the recording ends shows "Not available" for who holds its LP tokens, tagged "Not read in replay", because a replay reads nothing on Solana. Nothing leaves the process: fetch, sockets, DNS, child processes and workers are blocked, and `/healthz` counts any attempt under `blocked`.
 
 ### Live
 
@@ -76,15 +82,15 @@ The image is `node:22-alpine` with `HOST=0.0.0.0`, `PORT=3000` and `DATA_DIR=/da
 
 ![A check of a pulled pool](docs/check.png)
 
-A check of a pulled pool, 7 Dec 2026 02:56 UTC: each fact names its source and when it was read.
+A check of a pulled pool in replay (clock stopped at 12 Dec 2026 14:36 UTC): each fact names its source and when it was read.
 
 [<img src="docs/record.png" width="640" alt="The record page">](docs/record.png)
 
-The record, 7 Dec 2026 02:54 UTC: Kaplan-Meier from the flag, every pull with its signer, the pools left out, and the paper toll study.
+The record in replay (clock stopped at 12 Dec 2026 14:36 UTC): Kaplan-Meier from the flag, and who signed the pulls.
 
 <img src="docs/board-phone.png" width="300" alt="The board on a phone">
 
-The board on a phone (390 px wide), 7 Dec 2026 at about 02:55 UTC.
+The board on a phone (390 px wide), in replay, clock stopped at 12 Dec 2026 14:36 UTC.
 
 ### For bots
 
@@ -93,7 +99,7 @@ All routes answer GET and HEAD. Against a local server:
 ```sh
 curl -s http://127.0.0.1:3000/api/flags                        # flagged pools still trading or quiet
 curl -s 'http://127.0.0.1:3000/api/flags?status=all'           # also pools pulled or emptied in the last 24 h
-curl -s 'http://127.0.0.1:3000/api/flags?since=1796609539193'  # flags changed at or after 7 Dec 2026 02:12:19 UTC (ms): 72 in the replay
+curl -s 'http://127.0.0.1:3000/api/flags?since=1797076800000'  # flags changed at or after 12 Dec 2026 12:00 UTC (ms): 76 in the replay
 curl -s http://127.0.0.1:3000/api/flags.txt                    # mints only, one a line, after two lines starting with #
 curl -s 'http://127.0.0.1:3000/api/check?address=<token, pool or wallet>'
 ```
@@ -116,7 +122,7 @@ Only the server calls the API, on its onchain endpoints for Solana. The key come
 | `GET /onchain/networks/solana/pools/{pool}/liquidity_events` | Kept in each new flag's file. Used only when Solana could not be read at the flag, to tell a pool already drained. | 1 per new flag. |
 | `GET /onchain/networks/solana/tokens/{mint}/pools` | A checked token the record does not have: its SOL-paired PumpSwap pool with the most 24 h volume. | 1 per such check. |
 
-Measured on the live server (`/healthz`, `coingecko`) on 7 Dec 2026 from 00:00 to 04:29 UTC: 322 calls (megafilter 178, pools/multi 82, liquidity_events 62, one for each flag in that time) and 0 errors. That is about 1,700 calls a day, or about 53,000 in a 31-day month.
+Counted by the live server (`usage.json`, shown on `/healthz`) on 12 Dec 2026 from 00:00 to 14:37 UTC: 1,020 calls (megafilter 602, pools/multi 247, liquidity_events 171, one for each flag that day) and 0 errors. That is about 1,670 calls a day, or about 52,000 in a 31-day month.
 
 Credit budget: 1 call is 1 credit, and the Analyst plan has 500,000 credits a month (Coingecko's pricing page, 7 Dec 2026). `MAX_CALLS_PER_DAY` (4,000) stops API calls for the rest of the UTC day while the watch on Solana goes on, so the server spends at most 124,000 credits in a 31-day month. Checks have their own `CHECK_CALLS_PER_DAY` (500) inside that cap. Both counts survive a restart.
 
@@ -162,15 +168,15 @@ The flag rule, as `/api/flags` states it: a PumpSwap SOL pool up to 72 h old is 
 - Timing is Kaplan-Meier from the flag, in minutes. Pools still followed count as not yet pulled, and pools emptied or no longer followed (48 h after the flag) count up to then. The half-pulled time is the first time the curve reaches 50%. The next-30 rate (of pools still at risk t minutes after the flag, the share pulled in the next 30 min) stays blank under 10 pools at risk.
 - Gaps in watching (no completed read on Solana for more than 60 s, restarts included) are listed on `/record` with their times, from 6 Dec 2026 23:35 UTC, when the v2 watch started.
 
-As read on 7 Dec 2026 at 04:29 UTC (the live pages have the current figures):
+As read on 12 Dec 2026 at 14:36 UTC, from a copy of the live record taken at 14:37 UTC. `replay/record-2026-12-12.json.gz` is that copy, so `npm run replay` shows the same figures (the live pages have the current ones).
 
-- 257 counted pools flagged while trading since 6 Dec 2026 04:52 UTC: 243 pulled, 14 still trading. Pulled by 30 min after the flag: 37%; by 60 min: 69%; by 2 h: 86%; half by 42 min (Kaplan-Meier, n=257).
-- 243 of 243 pull transactions were signed by the wallet that made the pool. 195 were one withdraw, 30 a withdraw that also sold tokens in the same transaction, and 18 came in steps. Counted pools are not picked by who holds their LP tokens, so a pull by a wallet they were moved to would count as another wallet, and the signers come from the transaction, not from the API's `tx_from_address`, which can be a separate fee payer.
-- Liquidity added by other wallets: 0, in the 198 counted pools whose LP-mint history was read from their creation. The others were read from their flag on, so adds before the flag are not seen.
-- Since the 10 s watch started (6 Dec 2026 23:35 UTC) it saw 62 pulls, 58 of them within 15 s of their block (median 8.1 s). The other 4 had their blocks in the watch's first 3 minutes.
-- 21 more pools were already empty on Solana when first seen, while the API still showed $1.76M of reserve for them (20 of 21 vaults read). They are listed, not counted.
-- Also listed, not counted: 8 pump.fun pools with burned LP, and 11 flags from the record's first scan (6 Dec 2026 04:52 UTC), which had no earlier scan to be timed against. With them, 276 pools were flagged while trading, and the record holds 297 (one row each in `/api/record.csv`).
-- Gaps in watching since 6 Dec 2026 23:35 UTC: none.
+- 1,905 counted pools flagged while trading since 6 Dec 2026 04:52 UTC: 1,897 pulled, 8 still trading. Pulled by 30 min after the flag: 40%; by 60 min: 71%; by 2 h: 90%; half by 39 min (Kaplan-Meier, n=1,905).
+- 1,897 of 1,897 pull transactions were signed by the wallet that made the pool. 1,672 were one withdraw, 108 a withdraw and a swap in the same transaction, and 117 came in steps. Counted pools are not picked by who holds their LP tokens, so a pull by a wallet they were moved to would count as another wallet, and the signers come from the transaction, not from the API's `tx_from_address`, which can be a separate fee payer.
+- Liquidity added by other wallets: 0, in the 201 counted pools whose LP-mint history was read from their creation. The others were read from their flag on, so adds before the flag are not seen.
+- Since the 10 s watch started (6 Dec 2026 23:35 UTC) it saw 1,715 counted pulls, 1,711 of them within 15 s of their block (median 6.1 s). The other 4 had their blocks in the watch's first 3 minutes.
+- 87 more pools were already empty on Solana when first seen, while the API still showed $5.55M of reserve for them (86 of 87 vaults read). They are listed, not counted.
+- Also listed, not counted: 22 pools with burned LP, and 20 flags from late scans (more than 15 min after the previous scan). With them, 1,947 pools were flagged while trading, and the record holds 2,034 (one row each in `/api/record.csv`).
+- Gaps in watching since 6 Dec 2026 23:35 UTC: one, from 10 Dec 2026 12:34 to 12:38 UTC (a server restart). One counted pull had its block in it (12:34:38 UTC) and was read on Solana after the restart.
 
 Powered by [Coingecko API](https://www.coingecko.com/en/api/) · pulls, signers and vaults read on Solana.
 
@@ -186,7 +192,7 @@ Powered by [Coingecko API](https://www.coingecko.com/en/api/).
 
 ## What we learned about the data
 
-- `reserve_in_usd` can stay high after the liquidity has left. In a census on 6 Dec 2026, 127 drained PumpSwap pools 24 to 72 h old still showed a reserve of $20k or more; one showed $1.21B with 0.00002 SOL left in its vault. In the live record (7 Dec 2026, 04:29 UTC), 21 pools were already empty on Solana when first seen while the API showed $1.76M of reserve for them. Tollbooth reads SOL on Solana.
+- `reserve_in_usd` can stay high after the liquidity has left. In a census on 6 Dec 2026, 127 drained PumpSwap pools 24 to 72 h old still showed a reserve of $20k or more; one showed $1.21B with 0.00002 SOL left in its vault. In the live record (12 Dec 2026, 14:36 UTC), 87 pools were already empty on Solana when first seen while the API showed $5.55M of reserve for them. Tollbooth reads SOL on Solana.
 - The busiest pools by volume can be empty. On 6 Dec 2026, all 20 of PumpSwap's busiest pools by 24 h volume ($13.7M to $34.5M each) were made by a wallet, and 16 of them showed a reserve under $1.
 - In liquidity events, `volume_in_usd` can be wildly wrong: a remove on 5 Dec 2026 (checked on 6 Dec) took out 1,414.5 SOL and its tokens, about $156.6k in all, and was valued at $11.56B; 33 of 1,200 events checked were off by more than 2x. Tollbooth uses SOL amounts read on Solana.
 - `tx_from_address` can be a separate fee payer. On 6 Dec 2026, in 2 of 2 pulls where it named a wallet other than the creator, the creator co-signed the transaction and withdrew its own LP tokens. Tollbooth reads the signers from the transaction on Solana.
@@ -198,9 +204,9 @@ Powered by [Coingecko API](https://www.coingecko.com/en/api/) · vaults, signers
 ## Limits
 
 - One server watches. When it stops, its gap is listed on `/record` with its times and pulls are read later from the LP mint's history. Gaps before the v2 watch started (6 Dec 2026 23:35 UTC) were not recorded.
-- The record starts 6 Dec 2026 04:52 UTC. Pulls from before the v2 watch started were read on Solana later, so how soon they were seen after the block is unknown: 181 of 243 counted pulls (blocks from 6 Dec 05:08 to 23:25 UTC), as read on 7 Dec 2026 at 04:29 UTC. Their block times and signers are exact.
+- The record starts 6 Dec 2026 04:52 UTC. Pulls from before the v2 watch started were read on Solana later, so how soon they were seen after the block is unknown: 181 of 1,897 counted pulls (blocks from 6 Dec 05:08 to 23:25 UTC), plus 1 in the restart gap on 10 Dec, as read on 12 Dec 2026 at 14:36 UTC. Their block times and signers are exact.
 - The public RPC throttles. A slow read delays when a pull is seen; its block time stays exact.
-- Pools are not independent: a few wallets made many of the flagged pools. As read on 7 Dec 2026 at 04:29 UTC, 23 wallets made 98 of the 257 counted pools, one of them 19.
+- Pools are not independent: a few wallets made many of the flagged pools. As read on 12 Dec 2026 at 14:36 UTC, 130 wallets made two or more counted pools each, 793 of the 1,905 in all; one made 31.
 - A flag is a pattern in the API's 24 h counts, read every 10 min, so a pool pulled before a scan saw it is not in the record. The record shows how flags ended. It does not show who traded in these pools or what they paid.
 - A wallet pool with no LP tokens left after a burn of some LP is told apart from a lock only by its LP history. The public RPC may no longer keep that history for older pools: such a pool stays not known yet, and the creator lookup asks again after 6 h. A record pool in this state whose history cannot be read is read again every 5 min 12 times (about an hour), then after 1 h, 6 h and a day, then once a day. It stays listed, not counted, as LP history not read. Reads stop when the RPC twice in a row shows no history from the pool's creation a day or more after it was made, or when the pool has not been followed for 3 days.
 - LP is not followed per holder. When LP the creator deposited after the creation is withdrawn by another wallet, that withdraw counts as withdrawn; when the creator withdraws it, it is netted against the deposit. So a pool whose creation LP was all burned, and whose creator then deposited 20 times that LP and took it out through another wallet, reads withdrawn, while the same moves signed by the creator alone read LP burned. None of the live records were in this state on 12 Dec 2026.
