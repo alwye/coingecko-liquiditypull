@@ -372,7 +372,7 @@ export function createHandler(ctx) {
   const fail = (req, res, status, error, opts) => json(req, res, status, { error }, opts);
 
   // The page shell; app.js picks the page from the path. status 404 for a path that is no page: the shell
-  // then says so ('No page here. The board is at /.') instead of the browser showing a JSON body.
+  // then says so ('No page here. Go to the board.') instead of the browser showing a JSON body.
   function page(req, res, status = 200) {
     fs.readFile(path.join(ctx.publicDir, 'index.html'), (err, buf) => {
       if (err) return fail(req, res, 404, 'not found');

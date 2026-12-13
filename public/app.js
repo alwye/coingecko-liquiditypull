@@ -49,7 +49,7 @@ function main() {
   ui.poll('/api/board', { every: REFRESH_MS, until: isReplay, onData: ui.setStatus, onError: ui.setStatusError });
   if (r.name === 'missing') {
     ui.setTitle('Not found');
-    root.replaceChildren(ui.stateLine('No page here. The board is at /.'));
+    root.replaceChildren(notFoundLine());
     return;
   }
   if (r.name === 'empty') {
@@ -59,6 +59,9 @@ function main() {
   }
   page(r, root, path);
 }
+
+// The 404 page's line, with the board linked.
+export const notFoundLine = () => ui.stateLine(['No page here. Go to ', ui.link('/', 'the board'), '.']);
 
 // ---------------------------------------------------------------- the board
 

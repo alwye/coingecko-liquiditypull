@@ -10,6 +10,7 @@ else module.register(`data:text/javascript,${encodeURIComponent(`export const re
 // Loaded before the stand-in exists, so app.js does not start a page.
 const ui = await import('../public/ui.js');
 const check = await import('../public/check.js');
+const app = await import('../public/app.js');
 
 class FakeNode {}
 class FakeEl extends FakeNode {
@@ -73,4 +74,10 @@ test('replay refusal: "Run it in the README" opens the README\'s Run it section;
     ['Adamtoshi', `/check/${ADAM}`, null],
     ['Run it in the README', `${REPO}#run-it`, '_blank'],
   ]);
+});
+
+test('404 page: "the board" links to /', () => {
+  const line = app.notFoundLine();
+  assert.equal(line.textContent, 'No page here. Go to the board.');
+  assert.deepEqual(line.links().map((a) => [a.textContent, a.attributes.href]), [['the board', '/']]);
 });
