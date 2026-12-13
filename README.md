@@ -92,7 +92,7 @@ Only the server calls the API, on its onchain endpoints for Solana. The key come
 | `GET /onchain/networks/solana/pools/{pool}/liquidity_events` | Kept with each new flag; used only when Solana could not be read at the flag | 1 per new flag |
 | `GET /onchain/networks/solana/tokens/{mint}/pools` | A checked token the record does not have | 1 per such check |
 
-Counted by the live server (`usage.json`, shown on `/healthz`) on 12 Dec 2026 from 00:00 to 14:37 UTC: 1,020 calls (megafilter 602, pools/multi 247, liquidity_events 171, one for each flag that day) and 0 errors. That is about 1,670 calls a day, or about 52,000 in a 31-day month.
+On 12 Dec 2026 from 00:00 to 14:37 UTC the live server's own usage counter (`usage.json`, shown on `/healthz`) counted 1,020 calls (megafilter 602, pools/multi 247, liquidity_events 171, one for each flag that day) and 0 errors. It was read from a copy of the server's data folder taken at 14:37 UTC; that file is not in this repo, and the replay's `/healthz` shows no API counts. At that rate it is about 1,670 calls a day, or about 52,000 in a 31-day month.
 
 `MAX_CALLS_PER_DAY` (4,000) caps the spend at 124,000 credits in a 31-day month; the Analyst plan has 500,000 (Coingecko's pricing page, 7 Dec 2026). Each call and the credit budget: [docs/METHOD.md](docs/METHOD.md#coingecko-api-calls-in-full).
 
@@ -113,7 +113,7 @@ The public RPC (`https://api.mainnet-beta.solana.com`) is the default. It thrott
 
 ## Can an outsider collect the toll?
 
-A paper test on recorded data, with no real money, of 58 pools flagged on 6 Dec 2026: an outside LP would have lost money under all 22 exit rules tested that do not know when the pull comes. Only perfect foresight, out the minute before the pull, came out ahead ([the toll study](docs/METHOD.md#the-toll-study)). Powered by [Coingecko API](https://www.coingecko.com/en/api/).
+A paper test on recorded data, with no real money, of 58 pools flagged on 6 Dec 2026: an outside LP would have lost money under all 22 exit rules tested that do not know when the pull comes. Only perfect foresight, out the minute before the pull, came out ahead ([the toll study](docs/METHOD.md#the-toll-study)). The study's data and code come from a research run of 6 Dec 2026 and are not in this repo; [studies/toll-2026-12-06.json](studies/toll-2026-12-06.json) names the source of each figure. Powered by [Coingecko API](https://www.coingecko.com/en/api/).
 
 ## Limits
 
