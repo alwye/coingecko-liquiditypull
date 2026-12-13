@@ -284,8 +284,20 @@ export function loadSnapshot(file) {
   return snap;
 }
 
+// Chart points are written to the second (solPoint, seriesPoint), so the last read can land up to half a
+// second after the recording's end (meta.to): a chart would show a read after the end. Such a point is
+// moved back to the end. Returns the record.
+export function clampToEnd(p, to) {
+  if (!Number.isFinite(to)) return p;
+  for (const k of ['sol', 'series']) {
+    const pts = p[k];
+    if (Array.isArray(pts) && pts.some((x) => Array.isArray(x) && x[0] > to)) p[k] = pts.map((x) => (Array.isArray(x) && x[0] > to ? [to, ...x.slice(1)] : x));
+  }
+  return p;
+}
+
 // Read-only store over a snapshot, with the same reads as Store. Records left as v1 are migrated as
-// Store migrates them on load, so replay counts what live counts.
+// Store migrates them on load, so replay counts what live counts. No chart point is after the end.
 export class ReplayStore {
   constructor(snapshot) {
     this.meta = snapshot.meta;
@@ -299,7 +311,7 @@ export class ReplayStore {
     // A v2 record gets the current pull before the flag (migrateV2), its changedAt as recorded. A wallet-made
     // record the rule before src/lpstate.js marked LP burned is shown with its LP history not read
     // (migrateLpBurned): a replay reads nothing to settle it.
-    this.pools = new Map(raw.map((p) => [p.pool, migrateLpBurned(p.ruleVersion === undefined ? this.migrate(p, ctx) : migrateV2(p))]));
+    this.pools = new Map(raw.map((p) => [p.pool, clampToEnd(migrateLpBurned(p.ruleVersion === undefined ? this.migrate(p, ctx) : migrateV2(p)), this.meta.to)]));
   }
 
   // A record migrateV1 cannot read stays as recorded, and /healthz lists it.

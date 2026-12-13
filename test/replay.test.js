@@ -12,7 +12,7 @@ import dns from 'node:dns';
 import { spawn } from 'node:child_process';
 import { Worker } from 'node:worker_threads';
 import {
-  snapshotFromDir, buildSnapshot, thin, writeSnapshot, encodeSnapshot, fitSnapshot, loadSnapshot, ReplayStore, blockNetwork, blockedCalls, SNAPSHOT_MAX_BYTES,
+  snapshotFromDir, buildSnapshot, thin, writeSnapshot, encodeSnapshot, fitSnapshot, loadSnapshot, ReplayStore, blockNetwork, blockedCalls, SNAPSHOT_MAX_BYTES, clampToEnd,
 } from '../src/replay.js';
 import { migrateV1, firstScanAt } from '../src/migrate.js';
 
@@ -195,6 +195,27 @@ test('ReplayStore reads like Store and refuses to save', () => {
   assert.equal(store.creator('nope'), null);
 });
 
+// The 12 Dec recording ends at 14:36:40.947 UTC, and Miami G20's last SOL read, at that time, was written as
+// 14:36:41 (to the second). The chart then read "Last read 14:36:41 UTC", after the recording's end.
+test('ReplayStore moves a chart point written after the recording\'s end back to the end', () => {
+  const snap = snapshotFromDir(FIXTURE, { now: NOW });
+  const to = snap.meta.to;
+  const p = find(snap, KUMA);
+  const before = p.sol.slice(0, -1);
+  p.sol = [...before, [Math.round(to / 1000) * 1000 + 1000, 1.5]];
+  p.series = [[to - 60_000, 10, 0.1, 5], [to + 500, 11, 0.1, 6]];
+  const store = new ReplayStore(snap);
+  const got = store.get(KUMA);
+  assert.deepEqual(got.sol.slice(0, -1), before);
+  assert.deepEqual(got.sol.at(-1), [to, 1.5]);
+  assert.deepEqual(got.series, [[to - 60_000, 10, 0.1, 5], [to, 11, 0.1, 6]]);
+  assert.ok(store.all().every((x) => (x.sol ?? []).every((pt) => pt[0] <= to)));
+  // Points at or before the end, and a record with none, stay as they are.
+  const same = { sol: [[to - 1, 2], [to, 3]] };
+  assert.equal(clampToEnd(same, to).sol, same.sol);
+  assert.deepEqual(clampToEnd({ pool: 'x' }, to), { pool: 'x' });
+});
+
 test('ReplayStore migrates records left as v1, as Store does on load', () => {
   // The snapshot was built without migrate: MOTES and ACR are v1 records as written.
   const snap = snapshotFromDir(FIXTURE, { now: NOW });
@@ -290,6 +311,16 @@ test('committed replay snapshots are under 5 MB', { skip: committed.length ? fal
     const size = fs.statSync(path.join(replayDir, f)).size;
     assert.ok(size <= SNAPSHOT_MAX_BYTES, `${f} is ${(size / 1e6).toFixed(2)} MB, over 5 MB`);
     assert.equal(loadSnapshot(path.join(replayDir, f)).meta.version, 1);
+  }
+});
+
+test('committed replay snapshots: no chart point after the recording\'s end once loaded', { skip: committed.length ? false : 'no snapshot in replay/ yet' }, () => {
+  for (const f of committed) {
+    const snap = loadSnapshot(path.join(replayDir, f));
+    const store = new ReplayStore(snap);
+    for (const p of store.all()) {
+      for (const k of ['sol', 'series']) assert.ok((p[k] ?? []).every((pt) => pt[0] <= snap.meta.to), `${f} ${p.pool} ${k}`);
+    }
   }
 });
 
