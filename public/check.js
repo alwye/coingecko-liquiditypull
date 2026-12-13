@@ -11,7 +11,9 @@ const MIN = 60 * SEC;
 const HOUR = 60 * MIN;
 const CHECK_TIMEOUT_MS = 30_000; // a check reads Solana and the API, a few seconds at most
 const BOARD_WAIT_MS = 5_000; // how long the chart caption waits for the status line's first board read
-const REPLAY_LINE = 'Replay: only addresses in the recording can be checked.';
+// The replay's line for an address it does not have, when the server sends none.
+const REPLAY_LINE = 'Not in this replay: only addresses in the recording can be checked. A live check of any address needs your own Coingecko API key: see Run it in the README.';
+const TRY_ONE = 'Try a pulled one: ';
 const BOX_TITLE = 'How pools like this ended';
 const SHAPES = { withdraw: 'Withdraw', 'withdraw + sell': 'Withdraw + swap', 'in steps': 'In steps' };
 const STATUS_WORD = { trading: 'trading', quiet: 'quiet', emptied: 'emptied', stopped: 'not followed', pulled: 'pulled' };
@@ -102,7 +104,7 @@ function view(page, recState) {
   }
   if (b.mode === 'replay' && !b.kind) {
     ui.setTitle(`Check ${ui.short(page.address)}`);
-    out.append(ui.stateLine(b.sentence || REPLAY_LINE));
+    out.append(el('p', { class: 'state', role: 'status' }, replayLine(b)));
     return out;
   }
   const symbol = b.token?.symbol ?? rec?.pool?.symbol ?? null;
@@ -112,6 +114,19 @@ function view(page, recState) {
   else if (recLine) out.append(recLine);
   if (b.wallet?.pools?.length) out.append(walletPools(b.wallet));
   return out;
+}
+
+// Replay, an address it does not have: the server's line, with the pool it offers to try (b.example) as a
+// link to that pool's check. Returns the parts for el().
+export function replayLine(b) {
+  const text = typeof b?.sentence === 'string' && b.sentence ? b.sentence : REPLAY_LINE;
+  const ex = b?.example;
+  if (!ex || !ui.isAddress(ex.address)) return [text];
+  const name = typeof ex.symbol === 'string' && ex.symbol ? ex.symbol : ui.short(ex.address);
+  const i = text.indexOf(`${TRY_ONE}${name}.`);
+  if (i < 0) return [text];
+  const at = i + TRY_ONE.length;
+  return [text.slice(0, at), ui.link(ui.checkHref(ex.address), name, { title: `Check pool ${ex.address}` }), text.slice(at + name.length)];
 }
 
 // The pool's record could not be read: say what is missing, and read only the record again (no new check,

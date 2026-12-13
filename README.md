@@ -34,7 +34,7 @@ npm run replay
 
 Open http://127.0.0.1:3000 (for another port: `PORT=3001 npm run replay`). The server plays the newest file in `replay/`, now `record-2026-12-12.json.gz`: 2,034 pools recorded from 6 Dec 2026 04:52 UTC to 12 Dec 2026 14:36 UTC. The pages show it with the clock stopped at 14:36 UTC and a banner that says so. The board shows the figures at the top of this page; `/record` lists the other 129 pools and why they are not counted.
 
-Start with a pulled pool: http://127.0.0.1:3000/check/gccDVggCUZCDF2fVaU7YbVgUz6z2KWAX4nExj7hS8aS, or any row under Pulled in the last 24 hours. Checks answer for the pools, tokens and pool makers in the recording. A pool still trading when the recording ends shows "Not available" for who holds its LP tokens, tagged "Not read in replay". Nothing leaves the process: fetch, sockets, DNS, child processes and workers are blocked.
+Start with a pulled pool: http://127.0.0.1:3000/check/gccDVggCUZCDF2fVaU7YbVgUz6z2KWAX4nExj7hS8aS, or any row under Pulled in the last 24 hours. Checks answer only for the pools, tokens and pool makers in the recording; any other address gets a line that says so, with that pulled pool to try. A live check of any address needs a key ([Live](#live)). A pool still trading when the recording ends shows "Trading when the recording ended"; who holds its LP tokens is not in the recording, so that fact is tagged "Not read in replay". Nothing leaves the process: fetch, sockets, DNS, child processes and workers are blocked.
 
 ### Live
 
@@ -125,7 +125,7 @@ A paper test on recorded data, with no real money, of 58 pools flagged on 6 Dec 
 
 ## Tests
 
-`npm test` runs the `node:test` suite in `test/`: no dependencies and no outbound calls. Its 40 fixture files (plus one probe script, `test/fixtures/server/probe.mjs`) are trimmed from real API replies, RPC replies and record files (a few are built from them, and say so), and each names its source in `_source`. All 375 tests passed on 12 Dec 2026 on Node 26.11.1 and 22.23.2.
+`npm test` runs the `node:test` suite in `test/`: no dependencies and no outbound calls. Its 40 fixture files (plus one probe script, `test/fixtures/server/probe.mjs`) are trimmed from real API replies, RPC replies and record files (a few are built from them, and say so), and each names its source in `_source`. All 378 tests passed on 13 Dec 2026 on Node 26.11.1 and 22.23.2.
 
 ## More
 

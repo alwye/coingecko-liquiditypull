@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { Checker, ago, recordLine, riskLine, statusOf, kindOf, pickPool, flagRule, percent, perWallet, pullFrom, under, sol, sentence, LINES, STATUS_TEXT, OTHER_HOLDERS, NOT_READ } from '../src/check.js';
+import { Checker, ago, recordLine, riskLine, statusOf, kindOf, pickPool, flagRule, percent, perWallet, pullFrom, under, sol, sentence, volumeText, replayLine, replayOpen, LINES, STATUS_TEXT, OTHER_HOLDERS, NOT_READ, REPLAY_EXAMPLE } from '../src/check.js';
 import { poolRow, walletPattern } from '../src/signals.js';
 import { b58encode } from '../src/solana.js';
 import { kaplanMeier, rowsFor } from '../src/record.js';
@@ -111,7 +111,7 @@ test('one_wallet: a mint outside the record costs 1 credit and is read on Solana
     'The wallet that made the pool holds 100% of the LP tokens.',
     'SOL in the pool: 941.1 SOL.',
     'Made 13:50 UTC, 40 minutes ago.',
-    'Volume so far: $2.81M, 590 times its liquidity a day.',
+    'Volume so far: $2.81M.',
     '1,955 wallets bought and 15 sold in 24 hours.',
     'This wallet made 1 PumpSwap pool. 0 are withdrawn.',
     'In this record: no flagged pools from this wallet.',
@@ -468,16 +468,20 @@ test('replay: only addresses in the recording, with no call to Solana or the Coi
   assert.equal(burned.kind, 'mint');
   assert.equal(burned.status, 'lp_burned');
   const trading = keep(await checker.check(POOL_BG, 'r'));
+  // Still trading at the end of the recording: no status (nothing is read on Solana), but not 'Not available'.
   assert.equal(trading.status, null);
-  assert.equal(trading.statusText, 'Not available');
-  assert.equal(trading.sentence, LINES.replayChain);
+  assert.equal(trading.statusText, 'Trading when the recording ended');
+  assert.equal(trading.sentence, 'Still trading at 6 Dec 14:21 UTC, when the recording ends. Who holds its LP tokens is not in the recording.');
   assert.equal(trading.flagRule.met, true);
   const wallet = keep(await checker.check(WALLET_DXX, 'r'));
   assert.equal(wallet.status, 'wallet');
   const unknown = keep(await checker.check(WALLET_FMY, 'r'));
   assert.equal(unknown.status, 'not_supported');
-  assert.equal(unknown.sentence, LINES.replay);
-  assert.deepEqual(unknown.notes, [LINES.replay]);
+  assert.equal(unknown.kind, null);
+  // This record has no example pool to offer, so the line names none.
+  assert.equal(unknown.sentence, `Not in this replay. It checks only the ${RECORD.length} pools in the recording, their tokens and their makers. A live check of any address needs your own Coingecko API key: see Run it in the README.`);
+  assert.deepEqual(unknown.notes, [unknown.sentence]);
+  assert.equal(unknown.example, null);
   for (const r of [pulled, burned, trading, wallet, unknown]) {
     assert.equal(r.mode, 'replay');
     assert.equal(r.credits, 0);
@@ -494,7 +498,8 @@ test('replay: a fact that needs a read now says "Not read in replay", with no re
   const { checker, calls } = setup({ pools: [bg], now: T('2026-12-06T14:21:34Z'), mode: 'replay' });
   const r = keep(await checker.check(POOL_BG, 'r'));
   assert.equal(r.status, null);
-  assert.equal(r.sentence, LINES.replayChain);
+  assert.equal(r.statusText, 'Trading when the recording ended');
+  assert.equal(r.sentence, replayOpen('trading', T('2026-12-06T14:21:34Z')).sentence);
   const fact = (text) => r.facts.find((f) => f.text === text);
   // The creator's LP balance is not in the record, and a replay reads nothing on Solana.
   assert.deepEqual(fact('Who holds the LP tokens: not available.'), { text: 'Who holds the LP tokens: not available.', source: NOT_READ, at: null });
@@ -508,6 +513,46 @@ test('replay: a fact that needs a read now says "Not read in replay", with no re
   const held = live.facts.find((f) => f.text === 'Who holds the LP tokens: not available.');
   assert.equal(held.source, 'Solana');
   assert.ok(Number.isFinite(held.at));
+});
+
+test('replay: an address outside the recording gets the scope, a pulled pool to try and what a live check needs (built: QAURA under the example pool\'s address and symbol)', async () => {
+  const example = { ...structuredClone(record(POOL_QAURA)[0]), pool: REPLAY_EXAMPLE, symbol: 'Adamtoshi' };
+  const { checker, calls } = setup({ pools: [...RECORD, example], now: T('2026-12-06T14:21:34Z'), mode: 'replay' });
+  const r = keep(await checker.check(WALLET_FMY, 'r'));
+  assert.equal(r.status, 'not_supported');
+  assert.equal(r.sentence, `Not in this replay. It checks only the ${RECORD.length + 1} pools in the recording, their tokens and their makers. Try a pulled one: Adamtoshi. A live check of any address needs your own Coingecko API key: see Run it in the README.`);
+  assert.deepEqual(r.example, { address: REPLAY_EXAMPLE, symbol: 'Adamtoshi' });
+  assert.equal(calls.rpc.length + calls.cg.length, 0);
+  // The example itself is checked like any recorded pool.
+  assert.equal(keep(await checker.check(REPLAY_EXAMPLE, 'r')).status, 'pulled');
+  // Thousands grouped; a pool with no symbol goes by its short address.
+  assert.equal(replayLine(2034, { address: REPLAY_EXAMPLE, symbol: null }),
+    'Not in this replay. It checks only the 2,034 pools in the recording, their tokens and their makers. Try a pulled one: gccD…S8aS. A live check of any address needs your own Coingecko API key: see Run it in the README.');
+});
+
+test('replay: a pool the record still followed at the end says so, with the end time; other pools get no such text', () => {
+  const end = T('2026-12-12T14:36:40.947Z');
+  assert.deepEqual(replayOpen('trading', end), {
+    statusText: 'Trading when the recording ended',
+    sentence: 'Still trading at 12 Dec 14:36 UTC, when the recording ends. Who holds its LP tokens is not in the recording.',
+  });
+  assert.deepEqual(replayOpen('quiet', end), {
+    statusText: 'Quiet when the recording ended',
+    sentence: 'Still followed at 12 Dec 14:36 UTC, when the recording ends, with no trade for an hour. Who holds its LP tokens is not in the recording.',
+  });
+  for (const s of ['pulled', 'emptied', 'stopped', undefined]) assert.equal(replayOpen(s, end), null, s);
+});
+
+test('volume line: no rate a day for a pool under 1 h old at the read, where the rule counts it as 1 h old (built: Adamtoshi\'s API read of 7 Dec 03:05 UTC, rounded)', () => {
+  const made = T('2026-12-07T02:33:38Z');
+  const row = { vol: { h24: 1_810_000, h1: 1_810_000 }, reserveUsd: 157_000, createdAt: made };
+  // 32 min old: the flag line gives 'traded 12 times its liquidity in 32 minutes'; 12 x 24 would not be its rate a day.
+  assert.equal(volumeText(row, made + 32 * 60_000), 'Volume so far: $1.81M.');
+  // From 1 h on the rate scales the volume to a day: 11.53 x 24 / 2 = 138.
+  assert.equal(volumeText(row, made + 2 * 3_600_000), 'Volume so far: $1.81M, 138 times its liquidity a day.');
+  assert.equal(volumeText(row, made + 30 * 3_600_000), 'Volume in 24 hours: $1.81M, 12 times its liquidity a day.');
+  // No creation time: the 24 h volume over the liquidity, as before.
+  assert.equal(volumeText({ ...row, createdAt: null }, made), 'Volume in 24 hours: $1.81M, 12 times its liquidity a day.');
 });
 
 test('per-IP limit: none in replay (perIp Infinity), and no window is kept', async () => {

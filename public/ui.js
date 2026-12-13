@@ -18,6 +18,8 @@ const DAY = 24 * HOUR;
 const DELAYED_MS = 60_000; // the status line turns amber when the last Solana read is older than this
 const COPIED_MS = 2000;
 const CHECK_NOTE = "Reads who holds the pool's liquidity on Solana, what that wallet did with its other pools, and whether the pool meets the flag rule now. Not advice.";
+// In replay nothing is read now: the check answers from the recording only.
+const REPLAY_CHECK_NOTE = 'Replay: only the pools in the recording, their tokens and their makers can be checked. Not advice.';
 
 const finite = (x) => typeof x === 'number' && Number.isFinite(x);
 
@@ -850,6 +852,13 @@ export function setReplay(replay) {
   if (on) b.textContent = `Replay of data recorded ${utcSpan(replay.from, replay.to)}. Not live.`;
 }
 
+// The line under the check box: what a check reads live, and what it can answer in replay.
+export function setCheckNote(replay) {
+  const n = document.getElementById('check-note');
+  const text = replay ? REPLAY_CHECK_NOTE : CHECK_NOTE;
+  if (n && n.textContent !== text) n.textContent = text;
+}
+
 // Builds the shell into index.html's #top, #main and #foot, and returns the element a page renders into.
 // address prefills the check row (on /check/<address>).
 export function shell({ path = location.pathname, address = null } = {}) {
@@ -866,6 +875,7 @@ export function shell({ path = location.pathname, address = null } = {}) {
 export function setStatus(body) {
   clock.set(body?.now, body?.mode);
   setReplay(body?.mode === 'replay' ? body.replay : null);
+  setCheckNote(body?.mode === 'replay');
   status.body = body;
   status.error = null;
   status.okAt = clock.now();

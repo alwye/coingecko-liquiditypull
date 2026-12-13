@@ -49,7 +49,6 @@ export const LINES = {
   notSupported: 'Not a token, PumpSwap pool or wallet.',
   noPool: 'No PumpSwap pool found for this token on Coingecko.',
   budget: 'Coingecko part skipped: daily check budget used.',
-  replay: 'Replay: only addresses in the recording can be checked.',
   solanaDown: 'Not available: Solana could not be read just now.',
   replayChain: 'Not available: a replay reads nothing on Solana.',
   apiDown: 'Not available: the Coingecko API could not be read just now.',
@@ -61,6 +60,27 @@ export const LINES = {
   repeatCreators: '615 of 623 recent pools of repeat creators were pulled, all by their creator, a median 10 min after creation. Most were small (recorded study, 3 to 6 Dec).',
   noBaseRate: 'No base rate yet for pools like this.',
 };
+
+// The pool a replay's refusal offers to try: Adamtoshi's, pulled 7 Dec 2026 (the README starts there).
+export const REPLAY_EXAMPLE = 'gccDVggCUZCDF2fVaU7YbVgUz6z2KWAX4nExj7hS8aS';
+
+// The replay's answer for an address it does not have: what it can check, a recorded pool to try (when the
+// recording has it) and what a check of any address needs.
+export function replayLine(pools, example = null) {
+  const scope = `It checks only the ${int(pools)} ${plural(pools, 'pool', 'pools')} in the recording, their tokens and their makers.`;
+  const tryOne = example ? ` Try a pulled one: ${example.symbol || short(example.address)}.` : '';
+  return `Not in this replay. ${scope}${tryOne} A live check of any address needs your own Coingecko API key: see Run it in the README.`;
+}
+
+// statusText and sentence of a pool the record still followed when the recording ended: a replay reads
+// nothing on Solana, so status stays null, but the record shows it was not pulled by then.
+export function replayOpen(recordStatus, end) {
+  const when = `${date(end)} ${new Date(end).toISOString().slice(11, 16)} UTC`;
+  const holders = 'Who holds its LP tokens is not in the recording.';
+  if (recordStatus === 'trading') return { statusText: 'Trading when the recording ended', sentence: `Still trading at ${when}, when the recording ends. ${holders}` };
+  if (recordStatus === 'quiet') return { statusText: 'Quiet when the recording ended', sentence: `Still followed at ${when}, when the recording ends, with no trade for an hour. ${holders}` };
+  return null;
+}
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const clean = (s, max) => String(s ?? '').replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '').trim().slice(0, max) || null;
@@ -377,12 +397,15 @@ function notCountedText(p) {
   return 'its maker was not read on Solana';
 }
 
-function volumeText(r, at) {
+export function volumeText(r, at) {
   const v = r.vol.h24;
   if (!Number.isFinite(v)) return 'Volume: not available.';
   const day = turnover(r, at).day;
-  // Under $100 of liquidity (a pulled pool) the ratio means nothing.
-  const rate = Number.isFinite(day) && r.reserveUsd >= 100 ? `, ${times(day)} times its liquidity a day` : '';
+  // Under $100 of liquidity (a pulled pool) the ratio means nothing. Under 1 h old at the read the rule counts
+  // the pool as 1 h old, so its rate a day is not its volume scaled to a day: none is given, and the flag line
+  // gives the turnover over its real age.
+  const underHour = Number.isFinite(r.createdAt) && at - r.createdAt < HOUR;
+  const rate = Number.isFinite(day) && r.reserveUsd >= 100 && !underHour ? `, ${times(day)} times its liquidity a day` : '';
   const young = r.createdAt && at - r.createdAt < 24 * HOUR;
   return `${young ? 'Volume so far' : 'Volume in 24 hours'}: ${usd(v)}${rate}.`;
 }
@@ -662,7 +685,7 @@ export class Checker {
     const known = this.known(address);
     if (known?.kind === 'wallet') return this.wallet(out, address);
     if (known) return this.pool(out, { kind: known.kind, record: known.record });
-    if (this.mode === 'replay') return { ...withStatus(out, 'not_supported', LINES.replay), notes: [LINES.replay] };
+    if (this.mode === 'replay') return this.notRecorded(out);
     const acc = await this.attempt(() => this.rpc('getAccountInfo', [address, PARSED], LANE));
     if (!acc.ok) return unavailable(out, LINES.solanaDown);
     const v = acc.value?.value ?? null;
@@ -674,6 +697,14 @@ export class Checker {
     const decoded = kind === 'pool' ? decodeAccount(v) : null;
     if (decoded) return this.pool(out, { kind: 'pool', info: identity(address, decoded, acc.at) });
     return this.other(out, v, acc.at);
+  }
+
+  // Replay, an address the recording does not have. example: the pulled pool the line offers, for the page's link.
+  notRecorded(out) {
+    const p = this.store.get(REPLAY_EXAMPLE);
+    const example = p ? { address: p.pool, symbol: p.symbol ?? null } : null;
+    const line = replayLine(this.store.all().length, example);
+    return { ...withStatus(out, 'not_supported', line), notes: [line], example };
   }
 
   noAccount(out, address, at) {
@@ -855,9 +886,11 @@ export class Checker {
     const pull = readPull || recordPull;
     const rule = flagRule(row, rowAt ?? now, now, !!record);
     const mine = info && walletMade ? this.store.all().filter((p) => p.chain?.creator === info.creator) : [];
+    // Replay, a pool the record still followed at the end (now): no status, but not 'Not available' either.
+    const open = this.mode === 'replay' && status === null ? replayOpen(record?.status, now) : null;
     const s = {
       status, record, now, sol: solNow, supply, share, canonical, walletMade, rule, history, pull, lp: lpNow, lpTx, replay: this.mode === 'replay',
-      why: this.mode === 'replay' ? LINES.replayChain : LINES.solanaDown,
+      why: open?.sentence ?? (this.mode === 'replay' ? LINES.replayChain : LINES.solanaDown),
     };
 
     const facts = [];
@@ -898,7 +931,7 @@ export class Checker {
       ...out,
       kind,
       status,
-      statusText: status === 'creator_part' && share === 0 ? OTHER_HOLDERS : status ? STATUS_TEXT[status] : NOT_AVAILABLE,
+      statusText: status === 'creator_part' && share === 0 ? OTHER_HOLDERS : status ? STATUS_TEXT[status] : open?.statusText ?? NOT_AVAILABLE,
       sentence: sentence(status, s),
       flagRule: rule,
       facts,

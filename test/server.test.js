@@ -9,7 +9,7 @@ import zlib from 'node:zlib';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHandler, clientIp, eventLog, SECURITY } from '../src/routes.js';
-import { LINES } from '../src/check.js';
+import { LINES, replayLine } from '../src/check.js';
 import { RULE } from '../src/flags.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -235,7 +235,10 @@ test('replay: the check answers recorded addresses only, says 400 for a bad one,
   const mint = json(await get(`/api/check?address=${BG_MINT}`));
   assert.equal(mint.kind, 'mint');
   const outside = json(await get(`/api/check?address=${OUTSIDE}`));
-  assert.equal(outside.sentence, LINES.replay);
+  // The snapshot's 17 pools do not include the example pool, so the line offers none.
+  assert.equal(outside.sentence, replayLine(17));
+  assert.match(outside.sentence, /^Not in this replay\. It checks only the 17 pools in the recording, their tokens and their makers\. A live check of any address needs your own Coingecko API key: see Run it in the README\.$/);
+  assert.equal(outside.example, null);
   for (const bad of ['', 'not-an-address', '0x1234']) {
     const r = await get(`/api/check?address=${encodeURIComponent(bad)}`);
     assert.equal(r.status, 400);
