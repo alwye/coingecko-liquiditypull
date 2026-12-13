@@ -9,7 +9,7 @@ const UI = new URL('../public/ui.js', import.meta.url).href;
 if (module.registerHooks) module.registerHooks({ resolve: (spec, ctx, next) => next(spec === '/ui.js' ? UI : spec, ctx) });
 else module.register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, n) => n(s === '/ui.js' ? ${JSON.stringify(UI)} : s, c);`)}`);
 const { timelineRows } = await import('../public/check.js');
-const { tileTexts, recordText } = await import('../public/app.js');
+const { tileTexts, recordText, isReplay } = await import('../public/app.js');
 
 // The page puts a no-break space between a number and its unit (ui.js NBSP).
 const flat = (x) => (Array.isArray(x) ? x.map(flat).join('') : x == null ? '' : String(x)).replace(/\u00a0/g, ' ');
@@ -96,4 +96,11 @@ test('board: the record line says the pools are the counted ones, and the adds t
   const adds = tileTexts({ record: { outsideAdds: { poolsRead: 201, adds: 0 } }, trading: [] })[3];
   assert.equal(flat(adds.label), 'liquidity adds by other wallets');
   assert.equal(flat(adds.note), 'in 201 pools whose liquidity history was read on Solana from creation, as for pools flagged before the 10 s watch started. The watch reads the others from their flag on.');
+});
+
+// app.js stops reading /api/board after a replay body (ui.poll until), and only then.
+test('board: the status line stops reading the board after a replay body, not after a live one (built)', () => {
+  assert.equal(isReplay({ mode: 'replay', now: 1 }), true);
+  assert.equal(isReplay({ mode: 'live', now: 1 }), false);
+  assert.equal(isReplay(null), false);
 });

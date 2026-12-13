@@ -1,8 +1,8 @@
 // The record page, /record (bead toll-8bg.15): how every flag ended. Everything comes from /api/record
 // (the record summary, one page of 50 pulls, the pools left out, the watch gaps and the recorded toll
 // study); the flag rule in the method comes from /api/flags. app.js calls render(root, ctx) once; the
-// page then reads /api/record again every 30 s and patches what changed, keeping the scroll position,
-// the open panels and the focus.
+// page then reads /api/record again every 30 s (in replay only when the reader asks for another page) and
+// patches what changed, keeping the scroll position, the open panels and the focus.
 //
 // Every figure sits in an element tagged data-f="<where it is in the JSON>" and data-fmt="<how it is
 // written>". A path starts at the /api/record body ('record.km.medianMin'), at a table row ('row.solOut':
@@ -736,6 +736,7 @@ export async function render(root, ctx) {
 
   const poller = ui.poll(src, {
     every: REFRESH_MS,
+    until: (b) => b?.mode === 'replay',
     onData(b) {
       if (!wanted(b)) return;
       ui.clock.set(b.now, b.mode); // the day of each time and the 'ago' count from the server's clock

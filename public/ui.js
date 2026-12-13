@@ -940,11 +940,14 @@ export const retryWait = (e, every) => Math.max(every, (finite(e?.retryAfter) ? 
 
 // Calls fetchJson(url) now and every `every` ms after the last call ended: one request at a time, none
 // while the tab is hidden, and a longer wait after a 429 or 503 with retry-after. onData(body) on success,
-// onError(ApiError) on failure. Returns { now() } to poll at once (after the running request ends).
-export function poll(url, { every = 10_000, onData, onError } = {}) {
+// onError(ApiError) on failure. until(body): true stops the rounds after that body (a replay's data does
+// not change); now() still reads once, and a failed read starts them again. Returns { now() } to poll at
+// once (after the running request ends).
+export function poll(url, { every = 10_000, onData, onError, until = null } = {}) {
   let timer = null;
   let running = false;
   let again = false;
+  let stopped = false;
   let doneAt = 0;
   let wait = every;
   const schedule = (ms) => {
@@ -963,9 +966,11 @@ export function poll(url, { every = 10_000, onData, onError } = {}) {
     try {
       const body = await fetchJson(url);
       wait = every;
+      stopped = !!until?.(body);
       onData?.(body);
     } catch (e) {
       wait = retryWait(e, every);
+      stopped = false;
       onError?.(e);
     } finally {
       running = false;
@@ -973,14 +978,14 @@ export function poll(url, { every = 10_000, onData, onError } = {}) {
       if (again) {
         again = false;
         schedule(0);
-      } else schedule(Math.max(wait - (doneAt - started), Math.min(wait, 2 * SEC)));
+      } else if (!stopped) schedule(Math.max(wait - (doneAt - started), Math.min(wait, 2 * SEC)));
     }
   }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       clearTimeout(timer);
       timer = null;
-    } else if (!running) schedule(doneAt + wait - Date.now());
+    } else if (!running && !stopped) schedule(doneAt + wait - Date.now());
   });
   run();
   return { now: run };

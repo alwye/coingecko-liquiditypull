@@ -1,6 +1,7 @@
 // Routes by location.pathname: the board on '/', and check.js or record.js on /check/<address> and
 // /record. Every page gets the shell from ui.js (replay banner, top bar, check row, footer) and a status
-// line fed from /api/board every 10 s. A page module exports render(root, ctx), called once per load with
+// line fed from /api/board every 10 s; in replay, once (the recording does not change). A page module
+// exports render(root, ctx), called once per load with
 // ctx = { path, address (on /check/, else null), api (ui.fetchJson), ui (the ui.js module) }.
 import * as ui from '/ui.js';
 
@@ -9,6 +10,8 @@ const MIN = 60_000;
 const REFRESH_MS = 10_000;
 const NEW_ROW_MS = 10_000;
 // 'Bots' is inferred from the flag rule's wallet pattern, so the headline says the pattern points to them.
+// A replay's data does not change and its clock is stopped: one read of it is enough.
+export const isReplay = (body) => body?.mode === 'replay';
 const VERDICT = 'Busy new PumpSwap pools whose trading pattern points to bots, and whose maker holds all the liquidity. Tollbooth follows each one on Solana until the liquidity leaves.';
 
 function decode(s) {
@@ -43,7 +46,7 @@ function main() {
   const r = route(path);
   const root = ui.shell({ path, address: r.address });
   if (r.name === 'board') return board(root);
-  ui.poll('/api/board', { every: REFRESH_MS, onData: ui.setStatus, onError: ui.setStatusError });
+  ui.poll('/api/board', { every: REFRESH_MS, until: isReplay, onData: ui.setStatus, onError: ui.setStatusError });
   if (r.name === 'missing') {
     ui.setTitle('Not found');
     root.replaceChildren(ui.stateLine('No page here. The board is at /.'));
@@ -65,6 +68,7 @@ function board(root) {
   let shown = false;
   ui.poll('/api/board', {
     every: REFRESH_MS,
+    until: isReplay,
     onData(body) {
       ui.setStatus(body);
       const keep = scrollAnchors();
