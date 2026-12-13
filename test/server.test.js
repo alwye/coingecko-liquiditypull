@@ -274,6 +274,18 @@ test('live: without a key the server stops with one log line, no stack trace, an
   assert.equal(sink.conns, 0);
 });
 
+test('replay: a port in use stops the server with one log line that names another port, no stack trace', () => {
+  const r = spawnSync(process.execPath, ['src/server.js', '--replay', SNAPSHOT], {
+    cwd: APP, encoding: 'utf8', timeout: 10_000,
+    env: { PORT: String(srv.port), HOST: '127.0.0.1', SOLANA_RPC_URL: `http://127.0.0.1:${sink.port}`, COINGECKO_API_BASE: `http://127.0.0.1:${sink.port}/api/v3` },
+  });
+  assert.equal(r.status, 1, r.stderr);
+  assert.equal(r.stdout, '');
+  assert.equal(r.stderr.replace(/^\S+Z error /, ''), `Port ${srv.port} is in use. Try another port: PORT=${srv.port + 1} npm run replay\n`);
+  assert.match(r.stderr, /^\S+Z error Port/);
+  assert.equal(sink.conns, 0);
+});
+
 test('replay: the skip list is gzipped when asked, polls with since, and refuses bad parameters', async () => {
   const gz = await get('/api/flags.txt', { headers: { 'accept-encoding': 'gzip, deflate' } });
   assert.equal(gz.headers['content-encoding'], 'gzip');

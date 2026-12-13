@@ -113,6 +113,16 @@ Object.assign(ctx, {
 });
 
 const server = createServer(ctx);
+// The port taken (often 3000 on a dev machine) or not allowed: one log line, no stack trace. The app has not
+// started, so there is nothing to save. An error once listening throws, as it did with no handler.
+server.on('error', (e) => {
+  if (server.listening) throw e;
+  const cmd = replay ? 'npm run replay' : 'npm start';
+  log.error(e.code === 'EADDRINUSE'
+    ? `Port ${config.port} is in use. Try another port: PORT=${config.port + 1} ${cmd}`
+    : `Cannot listen on ${config.host}:${config.port}: ${e.code || e.message}`);
+  process.exit(1);
+});
 server.listen(config.port, config.host, () => {
   try {
     app.start();
