@@ -42,7 +42,7 @@ In replay, click any row to open its check. Checks answer only for the pools, to
 
 ## The record in figures
 
-As read on 12 Dec 2026 at 14:36 UTC, from a copy of the live record taken at 14:37 UTC. `replay/record-2026-12-12.json.gz` was made from that copy (`npm run snapshot`), so `npm run replay` shows the same figures. A live server shows the current ones.
+As read on 12 Dec 2026 at 14:36 UTC, from a copy of the live record taken at 14:37 UTC. `replay/record-2026-12-12.json.gz` was made from that copy (`npm run snapshot`), so `npm run replay` and the hosted replay (https://tollbooth.darkarbs.com) show the same figures. A live server shows the current ones.
 
 - 1,905 counted pools flagged while trading since 6 Dec 2026 04:52 UTC: 1,897 pulled, 8 still trading. Pulled by 30 min after the flag: 40%; by 60 min: 71%; by 2 h: 90%; half by 39 min (Kaplan-Meier, n=1,905).
 - 1,897 of 1,897 pull transactions were signed by the wallet that made the pool. 1,672 were one withdraw, 108 a withdraw and a swap in the same transaction, and 117 came in steps. Counted pools are not picked by who holds their LP tokens, so a pull by a wallet they were moved to would count as another wallet, and the signers come from the transaction, not from the API's `tx_from_address`, which can be a separate fee payer.
@@ -122,7 +122,7 @@ The public RPC throttles: on 6 Dec 2026, 29 of 104 `getProgramAccounts` requests
 
 ## For bots
 
-All routes answer GET and HEAD. Against a local server:
+All routes answer GET and HEAD. The hosted replay answers them too, from the recording (for example `curl -s https://tollbooth.darkarbs.com/api/flags.txt`). Against a local server:
 
 ```sh
 curl -s http://127.0.0.1:3000/api/flags                        # flagged pools still trading or quiet
