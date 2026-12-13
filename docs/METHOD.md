@@ -256,8 +256,8 @@ Node 22, no dependencies, no build step.
 - `src/offline.js`: blocks every outbound call in replay.
 - `src/log.js`: log lines with the key and keyed RPC URL parts redacted.
 - `src/util.js`: small helpers.
-- `public/index.html`: the page shell.
-- `public/app.js`: picks the page by path, draws the board and feeds the status line from `/api/board` every 10 s.
+- `public/index.html`: the page shell. The server adds each page's share tags (`og:`, `twitter:card`).
+- `public/app.js`: picks the page by path, draws the board and feeds the status line from `/api/board` every 10 s (in replay, once).
 - `public/check.js`: the check page.
 - `public/record.js`: the record page.
 - `public/ui.js`: shared DOM helpers, formats, tables, sparkline and chart.
@@ -265,6 +265,7 @@ Node 22, no dependencies, no build step.
 - `public/check.css`: the check page's style.
 - `public/record.css`: the record page's style.
 - `public/favicon.svg`: the tab icon.
+- `public/og.png`: the share image, the board in replay at 1200x630.
 - `scripts/snapshot.mjs`: writes a replay snapshot of a data folder (`npm run snapshot -- <data folder>`).
 - `scripts/backfill.mjs`: reads histories into a data folder no server is running on, as the server does at start (`npm run backfill -- <data folder>`).
 - `scripts/rpc-check.mjs`: load test of the Solana RPC from a host, before the server depends on it.

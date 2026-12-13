@@ -124,8 +124,8 @@ const meta = (html, name) => {
   return m ? m[1] : null;
 };
 
-// A link shared from the hosted replay: the reverse proxy passes the visitor's Host, and the server has no
-// PUBLIC_URL. The share image is the app's own file, so the page's CSP img-src 'self' covers it.
+// With no PUBLIC_URL, the absolute URLs come from the request's Host. The share image is the app's own file,
+// so the page's CSP img-src 'self' covers it.
 test('replay: every page has share tags with absolute https URLs from the Host, and the share image is served', async () => {
   const host = { host: 'tollbooth.example.com' };
   const cases = [
