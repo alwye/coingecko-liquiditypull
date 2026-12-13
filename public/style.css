@@ -211,6 +211,7 @@ a.sym:hover { text-decoration: underline; }
 .t-trading td.c-next .brk { white-space: nowrap; } /* '1,682 at risk' stays on one line */
 .t-trading .c-creator { width: 24%; }
 .t-trading .c-flag .muted, .t-trading .c-why .muted-2 { font-size: 12.5px; }
+.t-trading .own-line { display: block; } /* replay: 'pool 27 min old' under '8 min before the end' */
 
 /* SOL in pool: the sparkline beside the SOL now and the change since the flag */
 /* the text track is auto, not minmax(0, 1fr), so the table keeps room for '+14.3% since flag' */

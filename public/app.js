@@ -91,6 +91,17 @@ function board(root) {
 
 // 'live' or 'replay', from the last body. In replay nothing more will be read, so a blank is 'not read'.
 let mode = 'live';
+
+// The trading section's words. In replay the clock stopped when the recording ended: the pools were trading
+// then, not now, and a flag's age counts to that end.
+export const TRADING_WORDS = Object.freeze({
+  live: { title: 'Trading now', label: 'Flagged pools trading now', empty: 'No flagged pool is trading now.', tile: 'trading now', ago: ' ago' },
+  replay: {
+    title: 'Trading when the recording ended', label: 'Flagged pools trading when the recording ended',
+    empty: 'No flagged pool was trading when the recording ended.', tile: 'trading when the recording ended', ago: ' before the end',
+  },
+});
+const tradingWords = (m) => TRADING_WORDS[m === 'replay' ? 'replay' : 'live'];
 const notRead = (title = null) => el('span', { class: 'muted', title }, mode === 'replay' ? 'not read' : 'not read yet');
 const V1_PULL = "Found in the API's liquidity events (before the 10 s watch started). Its transaction was not read on Solana.";
 
@@ -133,11 +144,13 @@ function boardView() {
   const tradingSub = el('p', 'sub');
   const trading = ui.table({
     columns: TRADING_COLUMNS, key: (r) => r.pool, href: (r) => ui.checkHref(r.pool), fold: 'lines',
-    label: 'Flagged pools trading now', empty: 'No flagged pool is trading now.', className: 't-trading',
+    label: TRADING_WORDS.live.label, empty: TRADING_WORDS.live.empty, className: 't-trading',
   });
+  const tradingTitle = el('h2', { id: 'trading-h' }, TRADING_WORDS.live.title);
+  const tradingEmpty = trading.el.querySelector('.tbl-empty');
   const footnote = el('p', 'footnote');
   const tradingSec = el('section', { class: 'sec', 'aria-labelledby': 'trading-h' },
-    el('h2', { id: 'trading-h' }, 'Trading now'), tradingSub, trading.el, footnote, ui.caption('SOL and LP read on Solana'));
+    tradingTitle, tradingSub, trading.el, footnote, ui.caption('SOL and LP read on Solana'));
 
   const pulledSub = el('p', 'sub');
   const pulls = ui.table({
@@ -170,10 +183,11 @@ function boardView() {
 
     const every = Number.isFinite(b.settings?.watchSeconds) ? b.settings.watchSeconds : 10;
     const tradingRows = Array.isArray(b.trading) ? b.trading : [];
-    // A recording with no Solana reads of these pools (one made before v2) does not claim them.
-    tradingSub.textContent = mode === 'replay' && tradingRows.length && !tradingRows.some((r) => Number.isFinite(r.solNow))
-      ? 'Flagged pools still trading when the recording ended. This recording has no Solana reads of them.'
-      : `Flagged pools that still hold their SOL. Read on Solana every ${every} seconds.`;
+    const words = tradingWords(mode);
+    tradingTitle.textContent = words.title;
+    trading.table.setAttribute('aria-label', words.label);
+    if (tradingEmpty) tradingEmpty.textContent = words.empty;
+    tradingSub.textContent = tradingSubText(mode, tradingRows, every);
     trading.update(tradingRows);
     footnote.textContent = `Next 30 min: of flagged pools still trading this long after their flag, how many were pulled in the next 30 minutes. Record since ${since(rec.from)}. An average, not a forecast for this pool. A dash: fewer than 10 were at risk, so there is no rate.`;
 
@@ -258,7 +272,7 @@ export function tileTexts(b) {
     },
     {
       fig: ui.int(trading),
-      label: `flagged ${ui.plural(trading, 'pool')} trading now`,
+      label: `flagged ${ui.plural(trading, 'pool')} ${tradingWords(b.mode).tile}`,
       note: lpNote,
     },
     {
@@ -267,6 +281,14 @@ export function tileTexts(b) {
       note: `in ${ui.int(adds.poolsRead)} ${ui.plural(adds.poolsRead, 'pool')} whose liquidity history was read on Solana from creation, as for pools flagged before the 10 s watch started. The watch reads the others from their flag on.`,
     },
   ];
+}
+
+// The line under the trading section's title. A recording with no Solana reads of these pools (one made
+// before v2) does not claim them.
+export function tradingSubText(m, rows, every) {
+  if (m !== 'replay') return `Flagged pools that still hold their SOL. Read on Solana every ${every} seconds.`;
+  if (rows.length && !rows.some((r) => Number.isFinite(r.solNow))) return 'Flagged pools still trading when the recording ended. This recording has no Solana reads of them.';
+  return `Flagged pools that still held their SOL when the recording ended. Read on Solana every ${every} seconds.`;
 }
 
 function proofLine(se) {
@@ -290,10 +312,14 @@ function tokenCell(r) {
   return el('div', 'tok', symbolLink(r), r.mint ? ui.addr(r.mint, { what: 'mint' }) : null);
 }
 
-function flaggedCell(r) {
+// In replay the flag's age counts to the end of the recording, '8 min before the end', and the pool's age
+// gets its own line (the two do not fit the column on one). m: the page's mode.
+export function flaggedCell(r, m = mode) {
+  const own = m === 'replay';
+  const age = Number.isFinite(r.createdAt) ? ui.agoSpan(r.createdAt, { prefix: 'pool ', suffix: ' old' }) : null;
   return [
     el('span', 'brk mono wide', ui.utcTime(r.flaggedAt)),
-    el('span', 'brk muted', ui.agoSpan(r.flaggedAt), Number.isFinite(r.createdAt) ? el('span', 'wide pool-age', ' · ', ui.agoSpan(r.createdAt, { prefix: 'pool ', suffix: ' old' })) : null, r.status === 'quiet' ? ' · quiet' : null),
+    el('span', 'brk muted', ui.agoSpan(r.flaggedAt, { suffix: tradingWords(m).ago }), age ? el('span', own ? 'wide pool-age own-line' : 'wide pool-age', own ? null : ' · ', age) : null, r.status === 'quiet' ? ' · quiet' : null),
   ];
 }
 
@@ -422,7 +448,7 @@ const PULL_COLUMNS = [
 
 const TRADING_COLUMNS = [
   { label: 'Token', line: 1, cls: 'c-tok', cell: tokenCell },
-  { label: 'Flagged', line: 2, cls: 'c-flag', phoneLabel: true, cell: flaggedCell },
+  { label: 'Flagged', line: 2, cls: 'c-flag', phoneLabel: true, cell: (r) => flaggedCell(r) },
   { label: 'Why flagged', line: 2, cls: 'c-why', cell: whyCell },
   { label: 'SOL in pool', line: 1, end: true, cls: 'c-sol', cell: solCell },
   { label: 'Next 30 min', line: 3, end: true, cls: 'c-next', cell: nextCell },

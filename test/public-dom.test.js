@@ -96,3 +96,25 @@ test('phone: the Show button after the already-empty line sits on its own line',
   // Wide screens keep it inline, after the sentence.
   assert.doesNotMatch(/\.show-btn \{([^}]*)\}/.exec(css.slice(0, at))[1], /display:/);
 });
+
+// Miami G20 in the 12 Dec replay: flagged 14:28:39, pool made 14:09:42, recording ended 14:36:40 UTC.
+test('board: in replay a flag\'s age counts to the end of the recording; live it says "ago"', async () => {
+  const end = Date.parse('2026-12-12T14:36:40.947Z');
+  const r = { flaggedAt: Date.parse('2026-12-12T14:28:39Z'), createdAt: Date.parse('2026-12-12T14:09:42Z'), status: 'trading' };
+  const cell = (m) => {
+    const p = document.createElement('p');
+    p.append(...app.flaggedCell(r, m));
+    const flat = (x) => x.replace(/\u00a0/g, ' ');
+    const age = p.childNodes[1].childNodes.find((x) => typeof x !== 'string' && /pool-age/.test(x.className));
+    return { text: flat(p.textContent), age: flat(age.textContent), cls: age.className };
+  };
+  ui.clock.set(end, 'replay');
+  // The pool's age on its own line (.own-line), with no separator.
+  assert.deepEqual(cell('replay'), { text: '14:28 UTC8 min before the endpool 27 min old', age: 'pool 27 min old', cls: 'wide pool-age own-line' });
+  ui.clock.set(end, 'live');
+  const live = cell('live');
+  assert.match(live.text, /^14:28 UTC\d+ min ago · pool \d+ min old$/);
+  assert.equal(live.cls, 'wide pool-age');
+  const css = (await import('node:fs')).readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
+  assert.match(css.slice(0, css.indexOf('@media')), /\.t-trading \.own-line \{ display: block; \}/);
+});

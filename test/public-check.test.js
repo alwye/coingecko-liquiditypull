@@ -9,7 +9,7 @@ const UI = new URL('../public/ui.js', import.meta.url).href;
 if (module.registerHooks) module.registerHooks({ resolve: (spec, ctx, next) => next(spec === '/ui.js' ? UI : spec, ctx) });
 else module.register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, n) => n(s === '/ui.js' ? ${JSON.stringify(UI)} : s, c);`)}`);
 const { timelineRows, replayParts } = await import('../public/check.js');
-const { tileTexts, recordText, isReplay } = await import('../public/app.js');
+const { tileTexts, recordText, isReplay, tradingSubText, TRADING_WORDS } = await import('../public/app.js');
 
 // The page puts a no-break space between a number and its unit (ui.js NBSP).
 const flat = (x) => (Array.isArray(x) ? x.map(flat).join('') : x == null ? '' : String(x)).replace(/\u00a0/g, ' ');
@@ -125,4 +125,24 @@ test('check: the replay refusal links the offered pool and the README\'s Run it 
   const parts = replayParts({ sentence: odd, example: { address: ADAM, symbol: RUN_IT.text } });
   assert.deepEqual(parts.filter((x) => typeof x !== 'string').map((x) => x.href), [`/check/${ADAM}`, RUN_IT.href]);
   assert.equal(parts.map((x) => (typeof x === 'string' ? x : x.text)).join(''), odd);
+});
+
+// In replay the clock stopped at the end of the recording: the board says the pools were trading then, as the
+// check page's 'Trading when the recording ended'. Live words stay as they were.
+test('board: in replay the trading section and tile say "when the recording ended"; live says "now" (built)', () => {
+  const rows = [{ pool: 'a', solNow: 222.5 }, { pool: 'b', solNow: 779 }];
+  const tile = (mode, trading) => tileTexts({ mode, record: {}, trading })[2].label;
+  assert.equal(tile('replay', rows), 'flagged pools trading when the recording ended');
+  assert.equal(tile('replay', rows.slice(0, 1)), 'flagged pool trading when the recording ended');
+  assert.equal(tile('live', rows), 'flagged pools trading now');
+  assert.equal(tileTexts({ record: {}, trading: rows })[2].label, 'flagged pools trading now');
+  assert.deepEqual({ ...TRADING_WORDS.replay }, {
+    title: 'Trading when the recording ended', label: 'Flagged pools trading when the recording ended',
+    empty: 'No flagged pool was trading when the recording ended.', tile: 'trading when the recording ended', ago: ' before the end',
+  });
+  assert.deepEqual({ ...TRADING_WORDS.live }, { title: 'Trading now', label: 'Flagged pools trading now', empty: 'No flagged pool is trading now.', tile: 'trading now', ago: ' ago' });
+  assert.equal(tradingSubText('replay', rows, 10), 'Flagged pools that still held their SOL when the recording ended. Read on Solana every 10 seconds.');
+  assert.equal(tradingSubText('replay', [{ pool: 'a', solNow: null }], 10), 'Flagged pools still trading when the recording ended. This recording has no Solana reads of them.');
+  assert.equal(tradingSubText('live', rows, 10), 'Flagged pools that still hold their SOL. Read on Solana every 10 seconds.');
+  assert.equal(tradingSubText('live', [], 10), 'Flagged pools that still hold their SOL. Read on Solana every 10 seconds.');
 });
