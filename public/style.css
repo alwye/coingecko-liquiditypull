@@ -378,7 +378,8 @@ a.sym:hover { text-decoration: underline; }
   .tile-fig { font-size: 22px; }
   .tile-label { font-size: 13.5px; }
   .tile-note { font-size: 12.5px; }
-  .show-btn { min-height: 44px; padding: 0 14px; margin-top: 4px; }
+  /* on its own line: a 44 px button inside the sentence would stretch the line it sits on */
+  .show-btn { display: block; min-height: 44px; padding: 0 14px; margin-top: 8px; }
   /* links inside a line of text: a 44 px tap area from padding, which leaves the line height alone, so a
      wrapped caption or footer keeps even lines; the margin gives the side padding back */
   .caption a, .more a, .foot-in a { display: inline; padding: 15px 10px; margin: 0 -10px; }

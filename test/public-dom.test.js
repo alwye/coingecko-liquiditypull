@@ -81,3 +81,18 @@ test('404 page: "the board" links to /', () => {
   assert.equal(line.textContent, 'No page here. Go to the board.');
   assert.deepEqual(line.links().map((a) => [a.textContent, a.attributes.href]), [['the board', '/']]);
 });
+
+// style.css: the phone block (max-width: 680px) puts the board's Show button on its own line, so its 44 px
+// tap height does not stretch the line of the sentence it follows.
+test('phone: the Show button after the already-empty line sits on its own line', async () => {
+  const fs = await import('node:fs');
+  const css = fs.readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
+  const at = css.indexOf('@media (max-width: 680px)');
+  assert.ok(at > 0);
+  const rule = /\.show-btn \{([^}]*)\}/.exec(css.slice(at));
+  assert.ok(rule, 'a .show-btn rule in the phone block');
+  assert.match(rule[1], /display: block;/);
+  assert.match(rule[1], /min-height: 44px;/);
+  // Wide screens keep it inline, after the sentence.
+  assert.doesNotMatch(/\.show-btn \{([^}]*)\}/.exec(css.slice(0, at))[1], /display:/);
+});
