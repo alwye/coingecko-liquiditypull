@@ -14,6 +14,7 @@ const BOARD_WAIT_MS = 5_000; // how long the chart caption waits for the status 
 // The replay's line for an address it does not have, when the server sends none.
 const REPLAY_LINE = 'Not in this replay: only addresses in the recording can be checked. A live check of any address needs your own Coingecko API key: see Run it in the README.';
 const TRY_ONE = 'Try a pulled one: ';
+const RUN_IT = 'Run it in the README';
 const BOX_TITLE = 'How pools like this ended';
 const SHAPES = { withdraw: 'Withdraw', 'withdraw + sell': 'Withdraw + swap', 'in steps': 'In steps' };
 const STATUS_WORD = { trading: 'trading', quiet: 'quiet', emptied: 'emptied', stopped: 'not followed', pulled: 'pulled' };
@@ -116,17 +117,36 @@ function view(page, recState) {
   return out;
 }
 
-// Replay, an address it does not have: the server's line, with the pool it offers to try (b.example) as a
-// link to that pool's check. Returns the parts for el().
-export function replayLine(b) {
+// Replay, an address it does not have: the server's line as text and links. The pool it offers to try
+// (b.example) links to that pool's check, and 'Run it in the README' to that section of the README.
+// A link is { text, href, title, out } (out: a link out of the site).
+export function replayParts(b) {
   const text = typeof b?.sentence === 'string' && b.sentence ? b.sentence : REPLAY_LINE;
+  const found = [];
   const ex = b?.example;
-  if (!ex || !ui.isAddress(ex.address)) return [text];
-  const name = typeof ex.symbol === 'string' && ex.symbol ? ex.symbol : ui.short(ex.address);
-  const i = text.indexOf(`${TRY_ONE}${name}.`);
-  if (i < 0) return [text];
-  const at = i + TRY_ONE.length;
-  return [text.slice(0, at), ui.link(ui.checkHref(ex.address), name, { title: `Check pool ${ex.address}` }), text.slice(at + name.length)];
+  if (ex && ui.isAddress(ex.address)) {
+    const name = typeof ex.symbol === 'string' && ex.symbol ? ex.symbol : ui.short(ex.address);
+    const i = text.indexOf(`${TRY_ONE}${name}.`);
+    if (i >= 0) found.push({ at: i + TRY_ONE.length, text: name, href: ui.checkHref(ex.address), title: `Check pool ${ex.address}`, out: false });
+  }
+  // The phrase ends the line: the last one, so a token named like it is not taken for it.
+  const r = text.lastIndexOf(RUN_IT);
+  if (r >= 0) found.push({ at: r, text: RUN_IT, href: ui.SOURCE.runIt, title: null, out: true });
+  found.sort((x, y) => x.at - y.at);
+  const out = [];
+  let from = 0;
+  for (const { at, ...f } of found) {
+    if (at < from) continue;
+    out.push(text.slice(from, at), f);
+    from = at + f.text.length;
+  }
+  out.push(text.slice(from));
+  return out.filter((x) => x !== '');
+}
+
+// The same parts for el().
+export function replayLine(b) {
+  return replayParts(b).map((x) => (typeof x === 'string' ? x : x.out ? ui.outLink(x.href, x.text) : ui.link(x.href, x.text, { title: x.title })));
 }
 
 // The pool's record could not be read: say what is missing, and read only the record again (no new check,

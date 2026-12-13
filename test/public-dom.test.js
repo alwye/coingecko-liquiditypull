@@ -1,0 +1,76 @@
+// Page parts that need elements (public/ui.js, check.js), run in Node with a small stand-in for the DOM:
+// enough of createElement for el() to build them, and their text and links to be read back.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import module from 'node:module';
+
+const UI = new URL('../public/ui.js', import.meta.url).href;
+if (module.registerHooks) module.registerHooks({ resolve: (spec, ctx, next) => next(spec === '/ui.js' ? UI : spec, ctx) });
+else module.register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, n) => n(s === '/ui.js' ? ${JSON.stringify(UI)} : s, c);`)}`);
+// Loaded before the stand-in exists, so app.js does not start a page.
+const ui = await import('../public/ui.js');
+const check = await import('../public/check.js');
+
+class FakeNode {}
+class FakeEl extends FakeNode {
+  constructor(tag) {
+    super();
+    this.tagName = tag.toUpperCase();
+    this.childNodes = [];
+    this.attributes = {};
+    this.dataset = {};
+    this.className = '';
+  }
+  append(...kids) {
+    this.childNodes.push(...kids);
+  }
+  setAttribute(k, v) {
+    this.attributes[k] = String(v);
+  }
+  getAttribute(k) {
+    return this.attributes[k] ?? null;
+  }
+  addEventListener() {}
+  get textContent() {
+    return this.childNodes.map((c) => (typeof c === 'string' ? c : c.textContent)).join('');
+  }
+  set textContent(v) {
+    this.childNodes = [String(v)];
+  }
+  // Every <a> inside, in order.
+  links() {
+    return this.childNodes.flatMap((c) => (typeof c === 'string' ? [] : [...(c.tagName === 'A' ? [c] : []), ...c.links()]));
+  }
+}
+globalThis.Node = FakeNode;
+globalThis.document = { createElement: (tag) => new FakeEl(tag), addEventListener() {}, hidden: false };
+
+const REPO = 'https://github.com/alwye/coingecko-tollbooth';
+
+test('footer: a Source link to the repo, opened in a new tab without a referrer, next to the attribution', () => {
+  const f = ui.footer();
+  assert.equal(f.textContent, 'Powered by Coingecko API · Pool, vault, LP mint and transaction reads from Solana · For bots: /api/flags · Source · Not advice.');
+  const a = f.links().find((x) => x.textContent === 'Source');
+  assert.deepEqual([a.attributes.href, a.attributes.target, a.attributes.rel], [REPO, '_blank', 'noopener noreferrer']);
+  assert.equal(f.links().find((x) => x.textContent === 'Coingecko API').attributes.href, 'https://www.coingecko.com/en/api/');
+});
+
+test('links out: the repo and its Run it section are allowed; other GitHub pages and plain http are not', () => {
+  assert.deepEqual({ ...ui.SOURCE }, { url: REPO, runIt: `${REPO}#run-it` });
+  for (const u of [REPO, `${REPO}#run-it`, 'https://www.coingecko.com/en/api/', 'https://solscan.io/tx/abc', 'https://www.geckoterminal.com/solana/pools/abc']) assert.equal(ui.outAllowed(u), true, u);
+  for (const u of ['https://github.com/alwye', `${REPO}/issues`, 'https://github.com/alwye/coingecko-tollbooth-x', `http://github.com/alwye/coingecko-tollbooth`, 'https://www.coingecko.com/', 'not a url']) assert.equal(ui.outAllowed(u), false, u);
+  assert.throws(() => ui.outLink('https://github.com/alwye', 'x'), /not an allowed site/);
+});
+
+test('replay refusal: "Run it in the README" opens the README\'s Run it section; the offered pool opens its check', () => {
+  const ADAM = 'gccDVggCUZCDF2fVaU7YbVgUz6z2KWAX4nExj7hS8aS';
+  const sentence = 'Not in this replay. It checks only the 2,034 pools in the recording, their tokens and their makers. Try a pulled one: Adamtoshi. A live check of any address needs your own Coingecko API key: see Run it in the README.';
+  const p = document.createElement('p');
+  p.append(...check.replayLine({ sentence, example: { address: ADAM, symbol: 'Adamtoshi' } }));
+  assert.equal(p.textContent, sentence);
+  const links = p.links();
+  assert.deepEqual(links.map((a) => [a.textContent, a.attributes.href, a.attributes.target ?? null]), [
+    ['Adamtoshi', `/check/${ADAM}`, null],
+    ['Run it in the README', `${REPO}#run-it`, '_blank'],
+  ]);
+});

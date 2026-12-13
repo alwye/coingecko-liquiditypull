@@ -8,7 +8,7 @@ import module from 'node:module';
 const UI = new URL('../public/ui.js', import.meta.url).href;
 if (module.registerHooks) module.registerHooks({ resolve: (spec, ctx, next) => next(spec === '/ui.js' ? UI : spec, ctx) });
 else module.register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, n) => n(s === '/ui.js' ? ${JSON.stringify(UI)} : s, c);`)}`);
-const { timelineRows } = await import('../public/check.js');
+const { timelineRows, replayParts } = await import('../public/check.js');
 const { tileTexts, recordText, isReplay } = await import('../public/app.js');
 
 // The page puts a no-break space between a number and its unit (ui.js NBSP).
@@ -103,4 +103,26 @@ test('board: the status line stops reading the board after a replay body, not af
   assert.equal(isReplay({ mode: 'replay', now: 1 }), true);
   assert.equal(isReplay({ mode: 'live', now: 1 }), false);
   assert.equal(isReplay(null), false);
+});
+
+// The replay's refusal (src/check.js replayLine) as the check page shows it: the offered pool and the README's
+// 'Run it' section are links; the text reads the same.
+test('check: the replay refusal links the offered pool and the README\'s Run it section (built)', () => {
+  const ADAM = 'gccDVggCUZCDF2fVaU7YbVgUz6z2KWAX4nExj7hS8aS';
+  const RUN_IT = { text: 'Run it in the README', href: 'https://github.com/alwye/coingecko-tollbooth#run-it', title: null, out: true };
+  const sentence = 'Not in this replay. It checks only the 2,034 pools in the recording, their tokens and their makers. Try a pulled one: Adamtoshi. A live check of any address needs your own Coingecko API key: see Run it in the README.';
+  assert.deepEqual(replayParts({ sentence, example: { address: ADAM, symbol: 'Adamtoshi' } }), [
+    'Not in this replay. It checks only the 2,034 pools in the recording, their tokens and their makers. Try a pulled one: ',
+    { text: 'Adamtoshi', href: `/check/${ADAM}`, title: `Check pool ${ADAM}`, out: false },
+    '. A live check of any address needs your own Coingecko API key: see ',
+    RUN_IT,
+    '.',
+  ]);
+  // No sentence from the server: the page's own line, with the same link.
+  assert.deepEqual(replayParts({}).slice(1), [RUN_IT, '.']);
+  // A token named like the phrase is not taken for it.
+  const odd = sentence.replace('Adamtoshi', RUN_IT.text);
+  const parts = replayParts({ sentence: odd, example: { address: ADAM, symbol: RUN_IT.text } });
+  assert.deepEqual(parts.filter((x) => typeof x !== 'string').map((x) => x.href), [`/check/${ADAM}`, RUN_IT.href]);
+  assert.equal(parts.map((x) => (typeof x === 'string' ? x : x.text)).join(''), odd);
 });

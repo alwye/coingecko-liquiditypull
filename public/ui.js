@@ -5,6 +5,8 @@
 
 // As the attribution guide writes it: 'Powered by Coingecko API', with 'Coingecko API' linked.
 export const ATTRIBUTION = Object.freeze({ text: 'Powered by Coingecko API', url: 'https://www.coingecko.com/en/api/' });
+// The source code, and the README's 'Run it' section (how to run a replay or a live server with a key).
+export const SOURCE = Object.freeze({ url: 'https://github.com/alwye/coingecko-tollbooth', runIt: 'https://github.com/alwye/coingecko-tollbooth#run-it' });
 const ATTRIBUTION_LINKED = 'Coingecko API';
 export const PHONE = '(max-width: 680px)';
 export const DASH = '–';
@@ -309,11 +311,21 @@ export function link(href, text, opts = {}) {
   return el('a', { ...opts, href }, text);
 }
 
-// A link out: only Solscan, GeckoTerminal and the Coingecko API page. Opens a new tab without a referrer.
+// The links out: Solscan, GeckoTerminal, the Coingecko API page, and the source code and its README.
+export function outAllowed(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  return u.protocol === 'https:' && (u.hostname === 'solscan.io' || u.hostname === 'www.geckoterminal.com' || [ATTRIBUTION.url, SOURCE.url, SOURCE.runIt].includes(u.href));
+}
+
+// A link out (outAllowed only). Opens a new tab without a referrer.
 export function outLink(url, text, opts = {}) {
   const u = new URL(url);
-  const ok = u.protocol === 'https:' && (u.hostname === 'solscan.io' || u.hostname === 'www.geckoterminal.com' || u.href === ATTRIBUTION.url);
-  if (!ok) throw new Error(`outLink: not an allowed site: ${u.origin}`);
+  if (!outAllowed(u.href)) throw new Error(`outLink: not an allowed site: ${u.origin}`);
   return el('a', { ...opts, href: u.href, target: '_blank', rel: 'noopener noreferrer' }, text);
 }
 
@@ -840,7 +852,7 @@ export function checkRow({ value = '' } = {}) {
 // The footer line.
 export function footer() {
   return el('div', 'foot-in',
-    el('p', null, attribution(), ' · Pool, vault, LP mint and transaction reads from Solana · For bots: ', link('/api/flags', '/api/flags'), ' · Not advice.'));
+    el('p', null, attribution(), ' · Pool, vault, LP mint and transaction reads from Solana · For bots: ', link('/api/flags', '/api/flags'), ' · ', outLink(SOURCE.url, 'Source'), ' · Not advice.'));
 }
 
 // The fixed replay banner, from a body's replay {from, to}; hidden when replay is null.
