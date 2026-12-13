@@ -1,7 +1,8 @@
 // The HTTP side: the pages, the JSON API, the skip list and /healthz. GET and HEAD only.
 // ctx (from server.js): mode, store, creators {entries, get}, now, replay {from, to} or null, checker,
 // stats() (tracker stats, live), usage() (cg.js usageToday, live), blocked() (replay), state() {watchSince,
-// gaps}, events(pool) (that pool's events.jsonl lines), publicDir, flyClientIp, rule, study, settings, log.
+// gaps}, events(pool) (that pool's events.jsonl lines), publicDir, publicUrl (PUBLIC_URL or ''), flyClientIp,
+// rule, study, settings, log.
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
@@ -38,6 +39,75 @@ const STATIC_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*\.[a-z0-9]+$/;
 const PAGES = /^\/(?:record|check(?:\/[^/]*)?)?$/;
 // A page path with a trailing slash: redirected to the path without it.
 const SLASHED = /^\/(record|check\/[^/]+)\/+$/;
+
+// ---------------------------------------------------------------- share tags (Open Graph, X)
+
+// index.html carries this line; page() puts the share tags in its place.
+export const SHARE_MARK = '<!-- share tags -->';
+const SITE = 'Tollbooth';
+const SHARE_TEXT = 'Busy new PumpSwap pools whose maker holds all the liquidity, followed on Solana until the liquidity leaves. Paste a token before a trade, or read the flags as a skip list. Powered by Coingecko API.';
+// public/og.png: the board in replay at 1200x630.
+export const SHARE_IMAGE = Object.freeze({ path: '/og.png', type: 'image/png', width: 1200, height: 630, alt: 'The Tollbooth board: the record of flagged PumpSwap pools and how fast their liquidity was pulled.' });
+// A plain host name or IPv4 address, and an optional port: nothing else from a Host header gets into a page.
+const PLAIN_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::(\d{1,5}))?$/i;
+// A path that goes into og:url as it is: the pages' own paths are made of these characters.
+const PLAIN_PATH = /^\/[A-Za-z0-9._~/-]{0,200}$/;
+
+// The site's origin for absolute URLs: PUBLIC_URL when it is an http(s) URL, else the request's Host header
+// when it is a plain host name with an optional port (https, or http for localhost and 127.0.0.1). Any other
+// Host: null, and the page gets no absolute URL.
+export function siteOrigin(publicUrl, host) {
+  if (publicUrl) {
+    try {
+      const u = new URL(publicUrl);
+      if ((u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password) return u.origin;
+    } catch {
+      // not a URL: the Host header below
+    }
+  }
+  if (typeof host !== 'string' || host.length > 260) return null;
+  const m = PLAIN_HOST.exec(host);
+  if (!m || (m[1] !== undefined && Number(m[1]) > 65535)) return null;
+  const h = host.toLowerCase();
+  const name = h.replace(/:\d+$/, '');
+  return `${name === 'localhost' || name === '127.0.0.1' ? 'http' : 'https'}://${h}`;
+}
+
+const escapeAttr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+// The page's title for a share: what app.js puts in document.title, before the data is read.
+export function shareTitle(pathname, status = 200) {
+  if (status === 404) return `Not found · ${SITE}`;
+  if (pathname === '/record') return `Track record · ${SITE}`;
+  if (pathname.startsWith('/check')) {
+    const a = pathname.slice('/check/'.length);
+    return isAddress(a) ? `Check ${a.slice(0, 4)}…${a.slice(-4)} · ${SITE}` : `Check · ${SITE}`;
+  }
+  return SITE;
+}
+
+// The share tags for one page: og:title, og:description, og:url and og:image (absolute, from origin; left
+// out when origin is null) and the X card.
+export function shareTags({ origin, pathname, status = 200 }) {
+  const tags = [
+    ['property', 'og:type', 'website'],
+    ['property', 'og:site_name', SITE],
+    ['property', 'og:title', shareTitle(pathname, status)],
+    ['property', 'og:description', SHARE_TEXT],
+  ];
+  if (origin) {
+    if (PLAIN_PATH.test(pathname)) tags.push(['property', 'og:url', `${origin}${pathname}`]);
+    tags.push(
+      ['property', 'og:image', `${origin}${SHARE_IMAGE.path}`],
+      ['property', 'og:image:type', SHARE_IMAGE.type],
+      ['property', 'og:image:width', String(SHARE_IMAGE.width)],
+      ['property', 'og:image:height', String(SHARE_IMAGE.height)],
+      ['property', 'og:image:alt', SHARE_IMAGE.alt],
+    );
+  }
+  tags.push(['name', 'twitter:card', 'summary_large_image']);
+  return tags.map(([k, name, content]) => `<meta ${k}="${name}" content="${escapeAttr(content)}">`).join('\n  ');
+}
 
 const IMAGE_HOSTS = new Set(['assets.geckoterminal.com', 'coin-images.coingecko.com', 'assets.coingecko.com']);
 function safeImage(url) {
@@ -372,11 +442,13 @@ export function createHandler(ctx) {
   const fail = (req, res, status, error, opts) => json(req, res, status, { error }, opts);
 
   // The page shell; app.js picks the page from the path. status 404 for a path that is no page: the shell
-  // then says so ('No page here. Go to the board.') instead of the browser showing a JSON body.
-  function page(req, res, status = 200) {
-    fs.readFile(path.join(ctx.publicDir, 'index.html'), (err, buf) => {
+  // then says so ('No page here. Go to the board.') instead of the browser showing a JSON body. The share
+  // tags go in at SHARE_MARK, with absolute URLs from PUBLIC_URL or the request's Host.
+  function page(req, res, url, status = 200) {
+    fs.readFile(path.join(ctx.publicDir, 'index.html'), 'utf8', (err, html) => {
       if (err) return fail(req, res, 404, 'not found');
-      send(req, res, status, TYPES['.html'], buf, { headers: { 'cache-control': 'no-cache' }, gzip: false });
+      const tags = shareTags({ origin: siteOrigin(ctx.publicUrl, req.headers.host), pathname: url.pathname, status });
+      send(req, res, status, TYPES['.html'], html.replace(SHARE_MARK, () => tags), { headers: { 'cache-control': 'no-cache' }, gzip: false });
     });
   }
 
@@ -422,7 +494,7 @@ export function createHandler(ctx) {
         return fail(req, res, 400, 'bad url');
       }
       const p = url.pathname;
-      if (PAGES.test(p)) return page(req, res);
+      if (PAGES.test(p)) return page(req, res, url);
       const slashed = SLASHED.exec(p);
       if (slashed) return redirect(req, res, `/${slashed[1]}${url.search}`);
       if (p === '/api/board') return json(req, res, 200, boardPayload(ctx));
@@ -455,7 +527,7 @@ export function createHandler(ctx) {
       if (p === '/livez') return json(req, res, 200, { ok: true, now: ctx.now(), watchOk: watchOk(ctx, ctx.stats?.() ?? null, ctx.now()) });
       if (p.lastIndexOf('/') === 0 && p.length > 1 && path.extname(p)) return file(req, res, p.slice(1));
       // Outside the API, a path with no file name is a page that does not exist: the shell, with 404.
-      if (!p.startsWith('/api/') && !path.extname(p)) return page(req, res, 404);
+      if (!p.startsWith('/api/') && !path.extname(p)) return page(req, res, url, 404);
       return fail(req, res, 404, 'not found');
     } catch (e) {
       ctx.log?.warn('request failed', req.url, e);

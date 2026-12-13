@@ -172,6 +172,7 @@ All optional except the key for a live run. Variables already set in the environ
 | `HOST` | `127.0.0.1` | Address to listen on (`0.0.0.0` in a container) |
 | `PORT` | `3000` | Port to listen on |
 | `DATA_DIR` | `data` | Folder for the record, relative to this folder |
+| `PUBLIC_URL` | unset | The site's public address for share links (`og:url`, `og:image`); unset, each request's `Host` |
 | `SCAN_MINUTES` | `10` | Minutes between scans for new flags |
 | `TRACK_MINUTES` | `5` | Minutes between API reads of followed pools |
 | `WATCH_SECONDS` | `10` | Seconds between Solana reads of followed pools |

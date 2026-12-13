@@ -19,6 +19,8 @@ export const config = {
   host: process.env.HOST || '127.0.0.1',
   port: num('PORT', 3000),
   dataDir: process.env.DATA_DIR || 'data',
+  // The site's public address, for the share tags (og:url, og:image). Unset: each request's Host header.
+  publicUrl: process.env.PUBLIC_URL || '',
 
   // How often to look for new pools, re-check the ones we follow, read them on Solana and log new pools.
   scanMinutes: num('SCAN_MINUTES', 10),

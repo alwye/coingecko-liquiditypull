@@ -15,7 +15,7 @@ if (replay) blockNetwork();
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { config, assertConfig } = await import('./config.js');
 const { log } = await import('./log.js');
-const { createServer, eventLog } = await import('./routes.js');
+const { createServer, eventLog, siteOrigin } = await import('./routes.js');
 const { Checker } = await import('./check.js');
 const { summary } = await import('./record.js');
 const { RULE, ruleText } = await import('./flags.js');
@@ -106,11 +106,15 @@ if (replay) {
 }
 Object.assign(ctx, {
   publicDir: path.join(root, 'public'),
+  publicUrl: config.publicUrl,
   flyClientIp: !!process.env.FLY_APP_NAME, // trust Fly-Client-IP only behind Fly's proxy
   study: readStudy(),
   settings: { scanMinutes: config.scanMinutes, trackMinutes: config.trackMinutes, watchSeconds: config.watchSeconds, followHours: config.followHours },
   log,
 });
+
+// A PUBLIC_URL that is not an http(s) URL is not used: the share tags take each request's Host instead.
+if (config.publicUrl && !siteOrigin(config.publicUrl, null)) log.warn('PUBLIC_URL is not an http(s) URL, so share links use each request\'s host.');
 
 const server = createServer(ctx);
 // The port taken (often 3000 on a dev machine) or not allowed: one log line, no stack trace. The app has not

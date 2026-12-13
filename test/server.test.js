@@ -8,7 +8,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createHandler, clientIp, eventLog, SECURITY } from '../src/routes.js';
+import { createHandler, clientIp, eventLog, SECURITY, SHARE_MARK, SHARE_IMAGE, shareTags, siteOrigin } from '../src/routes.js';
 import { LINES, replayLine } from '../src/check.js';
 import { RULE } from '../src/flags.js';
 
@@ -86,13 +86,17 @@ after(async () => {
   await new Promise((r) => sink.server.close(r));
 });
 
+// The page shell as served: index.html with the share tags for that path, from the test's Host (127.0.0.1).
+const shellFor = (shell, p, status = 200) => shell.replace(SHARE_MARK, shareTags({ origin: `http://127.0.0.1:${srv.port}`, pathname: new URL(p, 'http://x').pathname, status }));
+
 test('replay: pages and static files come from public/ with the security headers', async () => {
   const shell = fs.readFileSync(path.join(APP, 'public', 'index.html'), 'utf8');
+  assert.equal(shell.split(SHARE_MARK).length, 2, 'index.html has one share mark');
   for (const p of ['/', '/record', `/check/${KUMA}`, '/check/not-an-address', '/check', '/check/']) {
     const r = await get(p);
     assert.equal(r.status, 200, p);
     assert.match(r.headers['content-type'], /^text\/html/);
-    assert.equal(r.text, shell);
+    assert.equal(r.text, shellFor(shell, p));
     for (const [k, v] of Object.entries(SECURITY)) assert.equal(r.headers[k], v, `${p} ${k}`);
     assert.equal(r.headers['access-control-allow-origin'], undefined);
   }
@@ -110,9 +114,88 @@ test('replay: pages and static files come from public/ with the security headers
     const r = await get(p);
     assert.equal(r.status, 404, p);
     assert.match(r.headers['content-type'], /^text\/html/, p);
-    assert.equal(r.text, shell, p);
+    assert.equal(r.text, shellFor(shell, p, 404), p);
     for (const [k, v] of Object.entries(SECURITY)) assert.equal(r.headers[k], v, `${p} ${k}`);
   }
+});
+
+const meta = (html, name) => {
+  const m = new RegExp(`<meta (?:property|name)="${name.replace(/[.:]/g, '\\$&')}" content="([^"]*)">`).exec(html);
+  return m ? m[1] : null;
+};
+
+// A link shared from the hosted replay: the reverse proxy passes the visitor's Host, and the server has no
+// PUBLIC_URL. The share image is the app's own file, so the page's CSP img-src 'self' covers it.
+test('replay: every page has share tags with absolute https URLs from the Host, and the share image is served', async () => {
+  const host = { host: 'tollbooth.example.com' };
+  const cases = [
+    ['/', 'Tollbooth', 200],
+    ['/record', 'Track record · Tollbooth', 200],
+    [`/check/${KUMA}`, `Check ${KUMA.slice(0, 4)}…${KUMA.slice(-4)} · Tollbooth`, 200],
+    ['/check', 'Check · Tollbooth', 200],
+    ['/nope', 'Not found · Tollbooth', 404],
+  ];
+  for (const [p, title, status] of cases) {
+    const r = await get(p, { headers: host });
+    assert.equal(r.status, status, p);
+    assert.equal(meta(r.text, 'og:title'), title, p);
+    assert.match(meta(r.text, 'og:description'), /^Busy new PumpSwap pools whose maker holds all the liquidity.*Powered by Coingecko API\.$/, p);
+    assert.equal(meta(r.text, 'og:url'), `https://tollbooth.example.com${p}`, p);
+    assert.equal(meta(r.text, 'og:image'), 'https://tollbooth.example.com/og.png', p);
+    assert.deepEqual([meta(r.text, 'og:image:width'), meta(r.text, 'og:image:height'), meta(r.text, 'og:image:type')], ['1200', '630', 'image/png'], p);
+    assert.equal(meta(r.text, 'twitter:card'), 'summary_large_image', p);
+  }
+  // The query string stays out of og:url.
+  assert.equal(meta((await get('/record?page=2', { headers: host })).text, 'og:url'), 'https://tollbooth.example.com/record');
+  // localhost and 127.0.0.1 are http.
+  assert.equal(meta((await get('/', { headers: { host: 'localhost:3000' } })).text, 'og:image'), 'http://localhost:3000/og.png');
+
+  const img = await get(SHARE_IMAGE.path);
+  assert.equal(img.status, 200);
+  assert.equal(img.headers['content-type'], 'image/png');
+  assert.ok(img.raw.length < 300_000, `${img.raw.length} bytes`);
+  assert.deepEqual([...img.raw.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  assert.deepEqual([img.raw.readUInt32BE(16), img.raw.readUInt32BE(20)], [1200, 630]); // the IHDR width and height
+  for (const [k, v] of Object.entries(SECURITY)) assert.equal(img.headers[k], v, k);
+  assert.match(SECURITY['content-security-policy'], /img-src 'self'/);
+  const head = await get(SHARE_IMAGE.path, { method: 'HEAD' });
+  assert.deepEqual([head.status, head.headers['content-type'], head.raw.length], [200, 'image/png', 0]);
+});
+
+test('replay: a Host that is not a plain host name gives no absolute URL, and nothing of it reaches the page', async () => {
+  for (const host of ['evil.example"><script>alert(1)</script>', 'a.example/path', 'user@a.example', 'a.example:99999', '[::1]:3000', 'a .example', '-a.example']) {
+    const r = await get('/', { headers: { host } });
+    assert.equal(r.status, 200, host);
+    assert.equal(meta(r.text, 'og:url'), null, host);
+    assert.equal(meta(r.text, 'og:image'), null, host);
+    assert.equal(meta(r.text, 'og:title'), 'Tollbooth', host);
+    assert.equal(meta(r.text, 'twitter:card'), 'summary_large_image', host);
+    assert.ok(!r.text.includes('evil') && !r.text.includes('alert') && !r.text.includes('a.example'), host);
+  }
+});
+
+test('siteOrigin: PUBLIC_URL first, else a plain Host (https, http for localhost and 127.0.0.1), else null', () => {
+  assert.equal(siteOrigin('https://tollbooth.example.com/', 'other.example'), 'https://tollbooth.example.com');
+  assert.equal(siteOrigin('https://tollbooth.example.com/sub/page?x=1', null), 'https://tollbooth.example.com');
+  assert.equal(siteOrigin('http://127.0.0.1:3000', 'x.example'), 'http://127.0.0.1:3000');
+  // A PUBLIC_URL that is not an http(s) URL is not used.
+  assert.equal(siteOrigin('tollbooth.example.com', 'x.example'), 'https://x.example');
+  assert.equal(siteOrigin('ftp://tollbooth.example.com', 'x.example'), 'https://x.example');
+  assert.equal(siteOrigin('https://u:p@tollbooth.example.com', null), null);
+  assert.equal(siteOrigin('', 'Tollbooth.Example.com:8443'), 'https://tollbooth.example.com:8443');
+  assert.equal(siteOrigin('', '127.0.0.1:3000'), 'http://127.0.0.1:3000');
+  assert.equal(siteOrigin('', 'localhost'), 'http://localhost');
+  assert.equal(siteOrigin('', '203.0.113.7'), 'https://203.0.113.7');
+  for (const bad of [undefined, null, '', ' ', 'a.example/x', 'a.example:', 'a.example:123456', 'a.example:70000', '[::1]', 'a..example', 'a.example.', `${'a'.repeat(64)}.example`, 'a"b.example']) assert.equal(siteOrigin('', bad), null, String(bad));
+});
+
+test('shareTags: attribute values are escaped; with no origin there is no og:url and no image', () => {
+  const tags = shareTags({ origin: 'https://tollbooth.example.com', pathname: '/check/a"b<c>' });
+  assert.doesNotMatch(tags, /og:url/); // a path with other characters stays out of og:url
+  assert.match(tags, /og:image" content="https:\/\/tollbooth\.example\.com\/og\.png"/);
+  assert.equal(shareTags({ origin: null, pathname: '/' }).match(/https?:/g), null);
+  assert.ok(SHARE_IMAGE.alt && !/["<>]/.test(SHARE_IMAGE.alt));
+  assert.ok(fs.statSync(path.join(APP, 'public', 'og.png')).size < 300_000);
 });
 
 test('replay: a page path with a trailing slash is redirected to the path without it', async () => {
@@ -286,6 +369,21 @@ test('replay: a port in use stops the server with one log line that names anothe
   assert.equal(sink.conns, 0);
 });
 
+// The port in use ends the run right after the settings are read, so the warning is all there is to see.
+test('a PUBLIC_URL that is not an http(s) URL is named in one warning line, and not used', () => {
+  const run = (publicUrl) => spawnSync(process.execPath, ['src/server.js', '--replay', SNAPSHOT], {
+    cwd: APP, encoding: 'utf8', timeout: 10_000,
+    env: { PORT: String(srv.port), HOST: '127.0.0.1', PUBLIC_URL: publicUrl, SOLANA_RPC_URL: `http://127.0.0.1:${sink.port}`, COINGECKO_API_BASE: `http://127.0.0.1:${sink.port}/api/v3` },
+  });
+  const bad = run('tollbooth.example.com');
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /^\S+Z warn PUBLIC_URL is not an http\(s\) URL, so share links use each request's host\.\n\S+Z error Port/);
+  const good = run('https://tollbooth.example.com');
+  assert.equal(good.status, 1);
+  assert.doesNotMatch(good.stderr, /PUBLIC_URL/);
+  assert.equal(sink.conns, 0);
+});
+
 test('replay: the skip list is gzipped when asked, polls with since, and refuses bad parameters', async () => {
   const gz = await get('/api/flags.txt', { headers: { 'accept-encoding': 'gzip, deflate' } });
   assert.equal(gz.headers['content-encoding'], 'gzip');
@@ -391,6 +489,18 @@ test('live: /healthz is 503 when the watch has not run for 2 minutes, and shows 
   const toml = fs.readFileSync(path.join(APP, 'fly.toml'), 'utf8');
   assert.match(toml, /path = '\/livez'/);
   assert.doesNotMatch(toml, /path = '\/healthz'/);
+});
+
+test('live: with PUBLIC_URL the share tags use it, whatever the Host', async () => {
+  const s = await liveServer({ publicUrl: 'https://tollbooth.example.com/' });
+  try {
+    const r = await request(s.port, '/record', { headers: { host: 'other.example' } });
+    assert.equal(r.status, 200);
+    assert.equal(meta(r.text, 'og:url'), 'https://tollbooth.example.com/record');
+    assert.equal(meta(r.text, 'og:image'), 'https://tollbooth.example.com/og.png');
+  } finally {
+    await s.close();
+  }
 });
 
 test('live: a busy check is 503, and the per-IP address is Fly-Client-IP only behind Fly', async () => {
