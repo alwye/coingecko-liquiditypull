@@ -4,7 +4,7 @@ Tollbooth follows busy new PumpSwap pools on Solana whose maker holds all the li
 
 Hosted replay: https://tollbooth.darkarbs.com shows the board as recorded from 6 Dec 2026 04:52 to 12 Dec 2026 14:36 UTC. Its checks answer only for the pools, tokens and pool makers in the recording; a live check of any address needs your own Coingecko API key ([Live](#live)).
 
-It is for traders and trading bots that pick new pools from volume rankings. The trading in these pools points to bots (inferred from the API's 24 h counts: 20 or more wallets bought for each one that sold, or 25 or more trades per wallet). Every trade pays 0.25% to the pool's liquidity (the toll), and the maker holds all of it.
+Tollbooth is for traders and trading bots that pick new pools from volume rankings. The trading in these pools points to bots (inferred from the API's 24 h counts: 20 or more wallets bought for each one that sold, or 25 or more trades per wallet). Every trade pays 0.25% to the pool's liquidity (the toll), and the maker holds all of it.
 
 Coingecko's onchain API finds the pools and their trading pattern. Solana shows who holds the liquidity, when it leaves and who signed. Built from 6 Dec 2026 for Long Tail. It records how each flag ended, read on Solana, which a screener does not.
 
