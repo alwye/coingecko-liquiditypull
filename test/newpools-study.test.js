@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
-// studies/newpools-2026-12-08.json: the pool-level facts behind the README's "Why Tollbooth exists", one row
+// studies/newpools-2026-12-08.json: the pool-level facts behind the README's "Why Liquidity Pull exists", one row
 // per pool. Each fact is recomputed here from the rows, so the numbers and the rows cannot drift apart.
 const raw = fs.readFileSync(new URL('../studies/newpools-2026-12-08.json', import.meta.url), 'utf8');
 const study = JSON.parse(raw);

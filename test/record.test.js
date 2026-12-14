@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { counted, notCountedReason, rowsFor, kaplanMeier, atRisk, survivalAt, pulledBy, medianMin, nextRisk, rowRisk, summary, csv } from '../src/record.js';
+import { counted, notCountedReason, rowsFor, kaplanMeier, atRisk, survivalAt, pulledBy, medianMin, nextRisk, rowRisk, pulledCurve, summary, csv } from '../src/record.js';
 import { migrateV1, firstScanAt } from '../src/migrate.js';
 
 const MIN = 60_000;
@@ -235,3 +235,30 @@ for (const label of ['1055', '1146']) {
     assert.equal(lines.filter((l) => l.split(',')[5] === 'true').length, a.n);
   });
 }
+
+// The board's curve: 1 - S(t) at each whole minute, to 4 places, while at least 10 pools are at risk.
+test('pulledCurve: one point a minute, equal to 1 - S(t), stopping where fewer than 10 pools are at risk (built)', () => {
+  // 12 pools: pulls at 1, 2, 2, 5 and 8 min; the rest last followed at 3, 9, 12, 20, 20, 30 and 40 min.
+  const rows = [1, 2, 2, 5, 8].map((m) => ({ minutes: m, event: true }))
+    .concat([3, 9, 12, 20, 20, 30, 40].map((m) => ({ minutes: m, event: false })));
+  const km = kaplanMeier(rows);
+  const curve = pulledCurve(km);
+  // At risk: 12 at t=0 and 1, 11 at t=2, 9 at t=3: the curve stops after minute 2.
+  assert.deepEqual(curve.map((p) => p.t), [0, 1, 2]);
+  for (const p of curve) assert.equal(p.pulled, Math.round((1 - survivalAt(km, p.t)) * 1e4) / 1e4);
+  assert.deepEqual(curve.map((p) => p.pulled), [0, 0.0833, 0.25]);
+  assert.equal(atRisk(km, 3), 9);
+  assert.deepEqual(pulledCurve(kaplanMeier([])), []);
+});
+
+test('pulledCurve: on the 12 Dec replay it agrees with the record table and stops at 3 h (built)', async () => {
+  const { loadSnapshot, ReplayStore } = await import('../src/replay.js');
+  const dir = new URL('../replay/', import.meta.url);
+  const file = fs.readdirSync(dir).find((f) => /^record-.*\.json\.gz$/.test(f));
+  const snap = loadSnapshot(new URL(file, dir).pathname);
+  const s = summary(new ReplayStore(snap).all(), snap.meta.to);
+  const at = (t) => s.km.curve.find((p) => p.t === t).pulled;
+  assert.equal(s.km.curve.length, 181);
+  for (const r of s.km.table) near(at(r.t), r.pulled, 5e-5);
+  assert.ok(at(Math.ceil(s.km.medianMin)) >= 0.5 && at(Math.floor(s.km.medianMin)) < 0.5);
+});

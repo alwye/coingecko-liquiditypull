@@ -9,7 +9,7 @@ const UI = new URL('../public/ui.js', import.meta.url).href;
 if (module.registerHooks) module.registerHooks({ resolve: (spec, ctx, next) => next(spec === '/ui.js' ? UI : spec, ctx) });
 else module.register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, n) => n(s === '/ui.js' ? ${JSON.stringify(UI)} : s, c);`)}`);
 const { timelineRows, replayParts } = await import('../public/check.js');
-const { tileTexts, recordText, isReplay, tradingSubText, TRADING_WORDS } = await import('../public/app.js');
+const { factTexts, heroText, curveText, isReplay, tradingSubText, TRADING_WORDS, TRADE_TEST } = await import('../public/app.js');
 
 // The page puts a no-break space between a number and its unit (ui.js NBSP).
 const flat = (x) => (Array.isArray(x) ? x.map(flat).join('') : x == null ? '' : String(x)).replace(/\u00a0/g, ' ');
@@ -51,13 +51,10 @@ test('timeline: an entry stored without `withdraw` is a burn when no SOL left th
   });
 });
 
-test('board: the trading tile does not say none have burned LP next to a pool whose LP history is not read yet (built)', () => {
-  const note = (trading) => flat(tileTexts({ record: {}, trading })[2].note);
-  const row = (over) => ({ walletMade: true, lpBurned: false, notCountedReason: null, ...over });
-  assert.equal(note([row()]), 'None have burned LP.');
-  assert.equal(note([row(), row({ notCountedReason: 'lpUnread' })]), '1 has its LP history not read yet.');
-  assert.equal(note([row({ lpBurned: true, notCountedReason: 'lpBurned' }), row({ notCountedReason: 'lpUnread' }), row({ notCountedReason: 'lpUnread' })]),
-    '1 has burned LP. 2 have their LP history not read yet.');
+test('board: the first fact counts the flagged pools still trading, in the mode\'s words (built)', () => {
+  const note = (mode, trading) => flat(factTexts({ mode, record: {}, trading })[0].note);
+  assert.equal(note('replay', [{}, {}]), '2 trading when the recording ended.');
+  assert.equal(note('live', [{}]), '1 trading now.');
 });
 
 test('the pages and the server carry the same attribution, in the guide\'s words, with the trailing slash (built)', async () => {
@@ -89,13 +86,44 @@ test('copy: the strings the pages and the check show use no verdict words, and n
 });
 
 // The replay of 12 Dec: 1,905 counted of 1,947 flagged while trading (late-scan and LP-burned flags are listed,
-// not counted), and 201 counted pools read on Solana from creation.
-test('board: the record line says the pools are the counted ones, and the adds tile says which pools were read from creation (built)', () => {
-  const rec = { from: Date.parse('2026-12-06T04:52:31Z'), counted: { n: 1905, pulled: 1897 }, km: { n: 1905, medianMin: 39.158 } };
-  assert.equal(recordText(rec), 'Since 6 Dec 2026 04:52 UTC: 1,905 counted pools flagged while trading, 1,897 pulled. Half were pulled within 39 minutes of the flag (Kaplan-Meier, n=1,905).');
-  const adds = tileTexts({ record: { outsideAdds: { poolsRead: 201, adds: 0 } }, trading: [] })[3];
-  assert.equal(flat(adds.label), 'liquidity adds by other wallets');
-  assert.equal(flat(adds.note), 'in 201 pools whose liquidity history was read on Solana from creation, as for pools flagged before the 10 s watch started. The watch reads the others from their flag on.');
+// not counted), every pull signed by the pool's maker, and 201 counted pools read on Solana from creation.
+test('board: the headline, the lead and the facts say what the record counts (built)', () => {
+  const record = {
+    from: Date.parse('2026-12-06T04:52:31Z'), to: Date.parse('2026-12-12T14:36:40Z'),
+    counted: { n: 1905, pulled: 1897 }, km: { n: 1905, medianMin: 39.158 },
+    signers: { pulls: 1897, read: 1897, byCreator: 1897 }, outsideAdds: { poolsRead: 201, adds: 0 },
+  };
+  const replay = heroText({ mode: 'replay', record });
+  assert.deepEqual(replay.headline, ['Half were pulled within ', '39 minutes', ' of the flag.']);
+  assert.equal(replay.lead, 'New PumpSwap pools on Solana with bot-like trading, where the wallet that made the pool holds all the liquidity. 1,905 counted pools were flagged from 6 Dec to 12 Dec 2026 and followed on Solana. 1,897 were pulled, every one by the wallet that made the pool.');
+  // Live, or with a pull whose signer is not read yet: no 'every one'.
+  const live = heroText({ mode: 'live', record: { ...record, signers: { pulls: 1897, read: 1890, byCreator: 1890 } } });
+  assert.match(live.lead, /1,905 counted pools were flagged since 6 Dec 2026 and followed on Solana\. 1,897 were pulled\.$/);
+  assert.equal(flat(heroText({ record: { counted: { n: 3, pulled: 1 }, km: { n: 3, medianMin: null } } }).headline.join('')), 'Fewer than half have been pulled so far.');
+  const facts = factTexts({ mode: 'replay', record, trading: [] }).map((f) => `${f.fig} | ${f.label} | ${f.note}`);
+  assert.deepEqual(facts, [
+    '1,897 of 1,905 | counted pools pulled | 0 trading when the recording ended.',
+    '1,897 of 1,897 | pulls signed by the wallet that made the pool | Read from each pull transaction on Solana.',
+    '0 | liquidity adds by other wallets | In the 201 pools read on Solana from creation.',
+  ]);
+  assert.equal(curveText(record), '1,905 counted pools, timed from each flag. Pools still trading count as not yet pulled (Kaplan-Meier).');
+  // A median under 1.5 minutes: one minute, not '1 minutes'; none counted yet: no median sentence.
+  assert.deepEqual(heroText({ record: { ...record, km: { n: 1905, medianMin: 1.2 } } }).headline, ['Half were pulled within ', '1 minute', ' of the flag.']);
+  assert.deepEqual(heroText({ record: { counted: { n: 0 } } }).headline, ['No pools flagged yet.', '', '']);
+});
+
+// The trading test's figures are the study's (studies/trading-2026-12-14.json), rounded to one place.
+test('board: the trading test shows the study\'s figures (built)', async () => {
+  const fs = await import('node:fs');
+  const study = JSON.parse(fs.readFileSync(new URL('../studies/trading-2026-12-14.json', import.meta.url), 'utf8'));
+  const one = (x) => `${x < 0 ? '−' : '+'}${Math.abs(x).toFixed(1)}%`;
+  const t = Object.fromEntries(study.tests.map((x) => [x.id, x]));
+  assert.deepEqual(TRADE_TEST.figs.map((f) => f.fig), [one(t.test1.meanPct), one(t.test2.meanPct), one(t.both.meanPct)]);
+  assert.match(TRADE_TEST.figs[0].label, new RegExp(`on ${t.test1.pools} new pools`));
+  assert.match(TRADE_TEST.figs[1].label, new RegExp(`next ${t.test2.pools}$`));
+  assert.match(TRADE_TEST.figs[0].note, new RegExp(`${t.test1.trades} paper trades`));
+  assert.match(TRADE_TEST.figs[1].note, new RegExp(`${t.test2.trades} paper trades`));
+  assert.match(TRADE_TEST.figs[2].note, new RegExp(`^${t.both.trades} paper trades`));
 });
 
 // app.js stops reading /api/board after a replay body (ui.poll until), and only then.
@@ -109,7 +137,7 @@ test('board: the status line stops reading the board after a replay body, not af
 // 'Run it' section are links; the text reads the same.
 test('check: the replay refusal links the offered pool and the README\'s Run it section (built)', () => {
   const ADAM = 'gccDVggCUZCDF2fVaU7YbVgUz6z2KWAX4nExj7hS8aS';
-  const RUN_IT = { text: 'Run it in the README', href: 'https://github.com/alwye/coingecko-tollbooth#run-it', title: null, out: true };
+  const RUN_IT = { text: 'Run it in the README', href: 'https://github.com/alwye/coingecko-liquiditypull#run-it', title: null, out: true };
   const sentence = 'Not in this replay. It checks only the 2,034 pools in the recording, their tokens and their makers. Try a pulled one: Adamtoshi. A live check of any address needs your own Coingecko API key: see Run it in the README.';
   assert.deepEqual(replayParts({ sentence, example: { address: ADAM, symbol: 'Adamtoshi' } }), [
     'Not in this replay. It checks only the 2,034 pools in the recording, their tokens and their makers. Try a pulled one: ',
@@ -129,13 +157,12 @@ test('check: the replay refusal links the offered pool and the README\'s Run it 
 
 // In replay the clock stopped at the end of the recording: the board says the pools were trading then, as the
 // check page's 'Trading when the recording ended'. Live words stay as they were.
-test('board: in replay the trading section and tile say "when the recording ended"; live says "now" (built)', () => {
+test('board: in replay the trading section and the first fact say "when the recording ended"; live says "now" (built)', () => {
   const rows = [{ pool: 'a', solNow: 222.5 }, { pool: 'b', solNow: 779 }];
-  const tile = (mode, trading) => tileTexts({ mode, record: {}, trading })[2].label;
-  assert.equal(tile('replay', rows), 'flagged pools trading when the recording ended');
-  assert.equal(tile('replay', rows.slice(0, 1)), 'flagged pool trading when the recording ended');
-  assert.equal(tile('live', rows), 'flagged pools trading now');
-  assert.equal(tileTexts({ record: {}, trading: rows })[2].label, 'flagged pools trading now');
+  const note = (mode, trading) => factTexts({ mode, record: {}, trading })[0].note;
+  assert.equal(note('replay', rows), '2 trading when the recording ended.');
+  assert.equal(note('live', rows), '2 trading now.');
+  assert.equal(factTexts({ record: {}, trading: rows })[0].note, '2 trading now.');
   assert.deepEqual({ ...TRADING_WORDS.replay }, {
     title: 'Trading when the recording ended', label: 'Flagged pools trading when the recording ended',
     empty: 'No flagged pool was trading when the recording ended.', tile: 'trading when the recording ended', ago: ' before the end',

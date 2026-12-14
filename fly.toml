@@ -1,4 +1,4 @@
-# Fly.io settings for the Tollbooth server: one machine that never stops, with the record on a volume.
+# Fly.io settings for the Liquidity Pull server: one machine that never stops, with the record on a volume.
 # Replace the two placeholders before the first deploy:
 #   app: a name you own (fly apps create <name>); primary_region: a region code such as 'fra' or 'iad'.
 # The Coingecko key is a secret: a person sets it with 'fly secrets set', never in this file.
@@ -6,7 +6,7 @@
 #   read -rs KEY && printf 'COINGECKO_API_KEY=%s\n' "$KEY" | fly secrets import && unset KEY
 # A keyed Solana RPC is set the same way, as SOLANA_RPC_URL. Without it the public RPC is used.
 
-app = 'tollbooth-change-me'
+app = 'liquiditypull-change-me'
 primary_region = 'change-me'
 
 [env]
@@ -17,7 +17,7 @@ primary_region = 'change-me'
 # The record lives here. Files copied in over ssh belong to root until the next start, when the
 # entrypoint hands them to the node user, so restart the machine after copying.
 [[mounts]]
-  source = 'tollbooth_data'
+  source = 'liquiditypull_data'
   destination = '/data'
   initial_size = '1gb'
 

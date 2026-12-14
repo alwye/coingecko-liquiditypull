@@ -130,7 +130,7 @@ export function flagsPayload(pools, { creators = {}, now = Date.now(), since = n
 
 // Two header lines in every mode, so a reader can take every later line as a mint.
 export function flagsText(payload) {
-  const title = payload.mode === 'replay' ? '# Tollbooth skip list. Replay of recorded data. Not live.' : '# Tollbooth skip list.';
+  const title = payload.mode === 'replay' ? '# Liquidity Pull skip list. Replay of recorded data. Not live.' : '# Liquidity Pull skip list.';
   const lines = [
     `${title} ${attributionLine()}. Read on Solana. Not advice.`,
     `# generated ${new Date(payload.generatedAt).toISOString()}`,

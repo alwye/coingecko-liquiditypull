@@ -1,4 +1,4 @@
-/* Tollbooth: one sober style for every page. Neutral dark background, system sans, mono with tabular
+/* Liquidity Pull: one sober style for every page. Neutral dark background, system sans, mono with tabular
    figures for numbers and addresses. Amber only for figures; red only for pull markers, 'LP down' and
    withdrawn-pool counts; no green. Text contrast at least 4.5:1. Phones: 680 px and under. Tables fold
    into blocks at 1000 px and under; from 1001 to 1180 px they drop a few parts. */
@@ -114,33 +114,62 @@ button { font: inherit; color: inherit; }
 .check-note { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
 .check-error { margin: 6px 0 0; font-size: 13.5px; }
 
-/* ---- board: verdict, record line, tiles, proof */
+/* ---- board: the top (headline, lead, check, the pull curve, three facts) and the trading test */
 
-.verdict { margin: 18px 0 4px; font-size: 24px; font-weight: 400; line-height: 1.3; letter-spacing: -0.005em; }
-.record-line { margin: 0; color: var(--muted); font-size: 15px; }
+.hero {
+  display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 8px 48px; align-items: start;
+  padding: 26px 0 6px;
+}
+.hero-text { padding-top: 6px; }
+.headline { margin: 0 0 14px; font-size: 46px; font-weight: 650; line-height: 1.06; letter-spacing: -0.025em; }
+.headline .fig { color: var(--red); white-space: nowrap; }
+.use { margin: 0 0 12px; color: var(--muted); font-size: 14px; }
+.lead { margin: 0 0 14px; max-width: 34em; color: var(--ink); font-size: 16.5px; line-height: 1.5; }
+.hero .check-row { margin: 0; }
+.hero .check { max-width: none; }
+.hero-curve { margin: 0; }
+.curve-title { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
+.curve { position: relative; min-height: 290px; }
+.curve svg { display: block; overflow: visible; }
+.curve-note { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+.cv-grid { stroke: var(--line); stroke-width: 1; }
+.cv-base { stroke: var(--line-2); stroke-width: 1; }
+.cv-tick { fill: var(--muted); font: 12px var(--mono); }
+.cv-area { fill: rgba(240, 113, 103, 0.16); }
+.cv-line { stroke: var(--red); stroke-width: 2.5; stroke-linejoin: round; }
+.cv-mark { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 3 4; opacity: 0.7; }
+.cv-dot { fill: var(--ink); stroke: var(--bg); stroke-width: 2; }
+.cv-note { fill: var(--ink); font: 600 13.5px var(--sans); }
 
-.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
-.tile {
-  display: flex; flex-direction: column; gap: 2px;
-  padding: 11px 14px 12px; border: 1px solid var(--line); border-radius: 6px;
+.facts { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin-top: 18px; border-top: 1px solid var(--line); }
+.fact {
+  display: flex; flex-direction: column; gap: 2px; padding: 14px 20px 4px 0;
   text-decoration: none; color: var(--ink);
 }
-.tile:hover { border-color: var(--line-2); background: var(--raise); }
-.tile-fig { font: 600 26px/1.15 var(--mono); color: var(--amber); font-variant-numeric: tabular-nums; }
-.tile-label { font-size: 13.5px; line-height: 1.3; }
-.tile-note { margin-top: 2px; color: var(--muted); font-size: 13px; line-height: 1.35; }
+.fact + .fact { padding-left: 20px; border-left: 1px solid var(--line); }
+.fact:hover .fact-label { text-decoration: underline; text-decoration-color: var(--muted); }
+.fact-fig { font: 600 30px/1.15 var(--mono); color: var(--amber); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.fact-label { font-size: 14px; line-height: 1.3; }
+.fact-note { color: var(--muted); font-size: 12.5px; line-height: 1.35; }
+.hero > .caption { grid-column: 1 / -1; }
 
-.proof { margin: 12px 0 0; color: var(--ink); font-size: 14px; }
+.trade-test { padding-top: 22px; border-top: 1px solid var(--line); }
+.test-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin-top: 10px; }
+.test-fig { display: flex; flex-direction: column; gap: 2px; padding-right: 20px; }
+.test-fig + .test-fig { padding-left: 20px; border-left: 1px solid var(--line); }
+.test-num { font: 600 30px/1.15 var(--mono); letter-spacing: -0.02em; }
+.test-num.fig { color: var(--amber); }
+.test-num.red { color: var(--red); }
+
+.caption { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
+.caption .attr { font-size: inherit; }
+
 .show-btn {
   padding: 2px 10px; min-height: 28px; vertical-align: baseline;
   background: none; border: 1px solid var(--control); border-radius: 5px;
   color: var(--ink); font-size: 13px; cursor: pointer;
 }
 .show-btn:hover { border-color: #8a8a8a; }
-.proof-panel { margin-top: 8px; max-width: 900px; }
-
-.caption { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
-.caption .attr { font-size: inherit; }
 
 /* ---- sections */
 
@@ -268,6 +297,8 @@ a.sym:hover { text-decoration: underline; }
    the switches .phone, .wide, .brk and .pbrk follow this fold; elsewhere they follow the 680 px layout. */
 
 @media (max-width: 1000px) {
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .headline { font-size: 38px; }
   .tbl .phone { display: inline; }
   .tbl .brk { display: inline; }
   .tbl .brk-sep { display: inline; }
@@ -343,7 +374,6 @@ a.sym:hover { text-decoration: underline; }
   .t-pulls td.c-ftp:has(.ftp-before)::before { content: none; }
   .t-pulls a.tx { padding: 0 2px 0 8px; }
 
-  .t-empty .tok .addr { display: inline; }
 }
 
 /* ---- phones */
@@ -363,8 +393,8 @@ a.sym:hover { text-decoration: underline; }
   .brand { display: inline-flex; align-items: center; min-height: 44px; font-size: 16px; }
   .nav { gap: 4px; }
   .nav-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }
-  /* 'Powered by Coingecko API' on the first row beside the nav, down to a 375 px screen */
-  .top-attr { display: inline-flex; align-items: center; min-height: 44px; margin-left: auto; font-size: 12px; }
+  /* 'Powered by Coingecko API' on its own row under the name and the nav */
+  .top-attr { order: 4; flex: 1 0 100%; display: inline-flex; align-items: center; min-height: 32px; margin-left: 0; font-size: 12px; }
   .top-attr a { display: inline-flex; align-items: center; min-height: 44px; margin-left: 0.25em; }
   .status { order: 5; flex: 1 0 100%; margin: 0; white-space: normal; }
 
@@ -372,13 +402,16 @@ a.sym:hover { text-decoration: underline; }
   .check { flex-direction: column; gap: 8px; max-width: none; }
   .check-input, .check-btn { width: 100%; height: 48px; font-size: 16px; }
 
-  .verdict { font-size: 20px; margin-top: 16px; }
-  .record-line { font-size: 14px; }
-  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .tile { padding: 10px 11px; }
-  .tile-fig { font-size: 22px; }
-  .tile-label { font-size: 13.5px; }
-  .tile-note { font-size: 12.5px; }
+  .hero { padding-top: 10px; }
+  .headline { font-size: 32px; }
+  .lead { font-size: 15.5px; margin-bottom: 16px; }
+  .curve { min-height: 210px; }
+  .facts { grid-template-columns: minmax(0, 1fr); }
+  .fact, .fact + .fact { padding: 12px 0 4px; border-left: 0; }
+  .fact + .fact { border-top: 1px solid var(--line); }
+  .fact-fig, .test-num { font-size: 26px; }
+  .test-figs { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .test-fig, .test-fig + .test-fig { padding: 0; border-left: 0; }
   /* on its own line: a 44 px button inside the sentence would stretch the line it sits on */
   .show-btn { display: block; min-height: 44px; padding: 0 14px; margin-top: 8px; }
   /* links inside a line of text: a 44 px tap area from padding, which leaves the line height alone, so a

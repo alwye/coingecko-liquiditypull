@@ -5,7 +5,7 @@
 #   app: a name you own (fly apps create <name>); primary_region: a region code such as 'fra' or 'iad'.
 # Deploy with: fly deploy -c fly.replay.toml
 
-app = 'tollbooth-replay-change-me'
+app = 'liquiditypull-replay-change-me'
 primary_region = 'change-me'
 
 [env]

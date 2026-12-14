@@ -1,4 +1,4 @@
-// Tollbooth's server. Live: node src/server.js, with COINGECKO_API_KEY and Solana.
+// Liquidity Pull's server. Live: node src/server.js, with COINGECKO_API_KEY and Solana.
 // Replay: node src/server.js --replay [file] (the newest replay/*.json.gz by default): no key, no network,
 // and the clock stopped at the end of the recording.
 import fs from 'node:fs';
@@ -134,7 +134,7 @@ server.listen(config.port, config.host, () => {
     log.error(e.message);
     process.exit(1);
   }
-  log.info(`Tollbooth on http://${config.host}:${server.address().port} (${ctx.mode}). ${started}`);
+  log.info(`Liquidity Pull on http://${config.host}:${server.address().port} (${ctx.mode}). ${started}`);
 });
 
 // SIGTERM or SIGINT: stop timers, wait up to 10 s for running jobs, save pools, creators.json and state.json,

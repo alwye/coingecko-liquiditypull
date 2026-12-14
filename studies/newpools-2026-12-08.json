@@ -3,13 +3,13 @@
  "title": "New PumpSwap pools made by a wallet, one night",
  "label": "Recorded study",
  "date": "2026-12-08",
- "scope": "The 984 PumpSwap SOL pools made by a wallet (not by pump.fun's migration) and born 2026-12-07T21:00:32Z to 2026-12-08T05:59:00Z that Tollbooth's new-pool log found on the Coingecko API, each read on Solana. Pools the API never listed are not in it, and the log missed at least one that it did list.",
+ "scope": "The 984 PumpSwap SOL pools made by a wallet (not by pump.fun's migration) and born 2026-12-07T21:00:32Z to 2026-12-08T05:59:00Z that Liquidity Pull's new-pool log found on the Coingecko API, each read on Solana. Pools the API never listed are not in it, and the log missed at least one that it did list.",
  "method": {
-  "log": "Tollbooth's new-pool log reads the API's newest PumpSwap pools every 5 minutes (megafilter). logSeenAt is its first sight of each pool; reserveUsdAtSeen, buyers24hAtSeen and volume24hUsdAtSeen are the API's reserve_in_usd, 24 h buyers and 24 h volume at that sight.",
-  "chain": "Each pool's LP mint history was read on Solana from the pool's creation (getSignaturesForAddress and getTransaction), with the pool account and the mint account (getMultipleAccounts), between 10:00 and 10:28 UTC on 8 Dec 2026, after the window. For some pools, transactions that Tollbooth had already read on Solana were taken from its record. bornAt is the block time of the create transaction and seedSol the SOL it put in. lpBurnSec is the seconds from the create to the first LP burn: LP supply fell with no PumpSwap withdraw in the transaction, so the SOL stayed in the pool.",
+  "log": "Liquidity Pull's new-pool log reads the API's newest PumpSwap pools every 5 minutes (megafilter). logSeenAt is its first sight of each pool; reserveUsdAtSeen, buyers24hAtSeen and volume24hUsdAtSeen are the API's reserve_in_usd, 24 h buyers and 24 h volume at that sight.",
+  "chain": "Each pool's LP mint history was read on Solana from the pool's creation (getSignaturesForAddress and getTransaction), with the pool account and the mint account (getMultipleAccounts), between 10:00 and 10:28 UTC on 8 Dec 2026, after the window. For some pools, transactions that Liquidity Pull had already read on Solana were taken from its record. bornAt is the block time of the create transaction and seedSol the SOL it put in. lpBurnSec is the seconds from the create to the first LP burn: LP supply fell with no PumpSwap withdraw in the transaction, so the SOL stayed in the pool.",
   "pull": "pullAt is the block time of the pull: the first LP withdraw that left the SOL vault under 5% of its highest level so far, or took the last LP and some SOL. pullByCreator: the wallet that made the pool (creator, from the pool account) signed it. pullOtherSigners: how many other wallets signed it. openReadAt: for a pool not pulled, when the read found it still open.",
   "mint": "mintClean: at the read, the mint had no mint authority, no freeze authority, no transfer fee and no transfer hook.",
-  "poll": "pollSeenAt: first sight by a research collector, not part of Tollbooth, that read the same API list every 20 s from 2026-12-07T23:06:32.107Z. Its first read listed pools already born, so its timing counts only pools born after that read.",
+  "poll": "pollSeenAt: first sight by a research collector, not part of Liquidity Pull, that read the same API list every 20 s from 2026-12-07T23:06:32.107Z. Its first read listed pools already born, so its timing counts only pools born after that read.",
   "times": "All times are UTC, ISO 8601."
  },
  "facts": [
@@ -1048,7 +1048,7 @@
  "sources": {
   "note": "Built from files of the 8 Dec 2026 research run, not in this repo. Each row joins one pool across them by pool address.",
   "files": {
-   "new-pool log extract (pools.jsonl)": "Tollbooth's new-pool log: first sight and the API's figures then.",
+   "new-pool log extract (pools.jsonl)": "Liquidity Pull's new-pool log: first sight and the API's figures then.",
    "Solana pool reads (pools-chain.jsonl)": "The Solana reads: pool account, LP mint history from creation, the pull and its signers.",
    "Solana mint reads (mints.jsonl)": "The Solana reads of each mint account.",
    "20 s research collector (pools.jsonl)": "The 20 s research collector's first sight of each pool."

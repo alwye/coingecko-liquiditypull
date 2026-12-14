@@ -46,7 +46,7 @@ class FakeEl extends FakeNode {
 globalThis.Node = FakeNode;
 globalThis.document = { createElement: (tag) => new FakeEl(tag), addEventListener() {}, hidden: false };
 
-const REPO = 'https://github.com/alwye/coingecko-tollbooth';
+const REPO = 'https://github.com/alwye/coingecko-liquiditypull';
 
 test('footer: a Source link to the repo, opened in a new tab without a referrer, next to the attribution', () => {
   const f = ui.footer();
@@ -56,10 +56,10 @@ test('footer: a Source link to the repo, opened in a new tab without a referrer,
   assert.equal(f.links().find((x) => x.textContent === 'Coingecko API').attributes.href, 'https://www.coingecko.com/en/api/');
 });
 
-test('links out: the repo and its Run it section are allowed; other GitHub pages and plain http are not', () => {
-  assert.deepEqual({ ...ui.SOURCE }, { url: REPO, runIt: `${REPO}#run-it` });
-  for (const u of [REPO, `${REPO}#run-it`, 'https://www.coingecko.com/en/api/', 'https://solscan.io/tx/abc', 'https://www.geckoterminal.com/solana/pools/abc']) assert.equal(ui.outAllowed(u), true, u);
-  for (const u of ['https://github.com/alwye', `${REPO}/issues`, 'https://github.com/alwye/coingecko-tollbooth-x', `http://github.com/alwye/coingecko-tollbooth`, 'https://www.coingecko.com/', 'not a url']) assert.equal(ui.outAllowed(u), false, u);
+test('links out: the repo and its Run it and trading test sections are allowed; other GitHub pages and plain http are not', () => {
+  assert.deepEqual({ ...ui.SOURCE }, { url: REPO, runIt: `${REPO}#run-it`, tradeTest: `${REPO}#can-you-trade-them` });
+  for (const u of [REPO, `${REPO}#run-it`, `${REPO}#can-you-trade-them`, 'https://www.coingecko.com/en/api/', 'https://solscan.io/tx/abc', 'https://www.geckoterminal.com/solana/pools/abc']) assert.equal(ui.outAllowed(u), true, u);
+  for (const u of ['https://github.com/alwye', `${REPO}/issues`, 'https://github.com/alwye/coingecko-liquiditypull-x', `http://github.com/alwye/coingecko-liquiditypull`, `${REPO}#limits`, 'https://www.coingecko.com/', 'not a url']) assert.equal(ui.outAllowed(u), false, u);
   assert.throws(() => ui.outLink('https://github.com/alwye', 'x'), /not an allowed site/);
 });
 

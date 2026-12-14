@@ -66,7 +66,7 @@ before(async () => {
   srv.port = await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`server did not start: ${srv.out}`)), 10_000);
     const look = () => {
-      const m = /Tollbooth on http:\/\/127\.0\.0\.1:(\d+) \(replay\)/.exec(srv.out);
+      const m = /Liquidity Pull on http:\/\/127\.0\.0\.1:(\d+) \(replay\)/.exec(srv.out);
       if (m) {
         clearTimeout(timer);
         resolve(Number(m[1]));
@@ -127,26 +127,26 @@ const meta = (html, name) => {
 // With no PUBLIC_URL, the absolute URLs come from the request's Host. The share image is the app's own file,
 // so the page's CSP img-src 'self' covers it.
 test('replay: every page has share tags with absolute https URLs from the Host, and the share image is served', async () => {
-  const host = { host: 'tollbooth.example.com' };
+  const host = { host: 'liquiditypull.example.com' };
   const cases = [
-    ['/', 'Tollbooth', 200],
-    ['/record', 'Track record · Tollbooth', 200],
-    [`/check/${KUMA}`, `Check ${KUMA.slice(0, 4)}…${KUMA.slice(-4)} · Tollbooth`, 200],
-    ['/check', 'Check · Tollbooth', 200],
-    ['/nope', 'Not found · Tollbooth', 404],
+    ['/', 'Liquidity Pull', 200],
+    ['/record', 'Track record · Liquidity Pull', 200],
+    [`/check/${KUMA}`, `Check ${KUMA.slice(0, 4)}…${KUMA.slice(-4)} · Liquidity Pull`, 200],
+    ['/check', 'Check · Liquidity Pull', 200],
+    ['/nope', 'Not found · Liquidity Pull', 404],
   ];
   for (const [p, title, status] of cases) {
     const r = await get(p, { headers: host });
     assert.equal(r.status, status, p);
     assert.equal(meta(r.text, 'og:title'), title, p);
-    assert.match(meta(r.text, 'og:description'), /^Busy new PumpSwap pools whose maker holds all the liquidity.*Powered by Coingecko API\.$/, p);
-    assert.equal(meta(r.text, 'og:url'), `https://tollbooth.example.com${p}`, p);
-    assert.equal(meta(r.text, 'og:image'), 'https://tollbooth.example.com/og.png', p);
+    assert.match(meta(r.text, 'og:description'), /^Busy new Solana pools where the wallet that made the pool holds all the liquidity\..*Powered by Coingecko API\.$/, p);
+    assert.equal(meta(r.text, 'og:url'), `https://liquiditypull.example.com${p}`, p);
+    assert.equal(meta(r.text, 'og:image'), 'https://liquiditypull.example.com/og.png', p);
     assert.deepEqual([meta(r.text, 'og:image:width'), meta(r.text, 'og:image:height'), meta(r.text, 'og:image:type')], ['1200', '630', 'image/png'], p);
     assert.equal(meta(r.text, 'twitter:card'), 'summary_large_image', p);
   }
   // The query string stays out of og:url.
-  assert.equal(meta((await get('/record?page=2', { headers: host })).text, 'og:url'), 'https://tollbooth.example.com/record');
+  assert.equal(meta((await get('/record?page=2', { headers: host })).text, 'og:url'), 'https://liquiditypull.example.com/record');
   // localhost and 127.0.0.1 are http.
   assert.equal(meta((await get('/', { headers: { host: 'localhost:3000' } })).text, 'og:image'), 'http://localhost:3000/og.png');
 
@@ -168,21 +168,21 @@ test('replay: a Host that is not a plain host name gives no absolute URL, and no
     assert.equal(r.status, 200, host);
     assert.equal(meta(r.text, 'og:url'), null, host);
     assert.equal(meta(r.text, 'og:image'), null, host);
-    assert.equal(meta(r.text, 'og:title'), 'Tollbooth', host);
+    assert.equal(meta(r.text, 'og:title'), 'Liquidity Pull', host);
     assert.equal(meta(r.text, 'twitter:card'), 'summary_large_image', host);
     assert.ok(!r.text.includes('evil') && !r.text.includes('alert') && !r.text.includes('a.example'), host);
   }
 });
 
 test('siteOrigin: PUBLIC_URL first, else a plain Host (https, http for localhost and 127.0.0.1), else null', () => {
-  assert.equal(siteOrigin('https://tollbooth.example.com/', 'other.example'), 'https://tollbooth.example.com');
-  assert.equal(siteOrigin('https://tollbooth.example.com/sub/page?x=1', null), 'https://tollbooth.example.com');
+  assert.equal(siteOrigin('https://liquiditypull.example.com/', 'other.example'), 'https://liquiditypull.example.com');
+  assert.equal(siteOrigin('https://liquiditypull.example.com/sub/page?x=1', null), 'https://liquiditypull.example.com');
   assert.equal(siteOrigin('http://127.0.0.1:3000', 'x.example'), 'http://127.0.0.1:3000');
   // A PUBLIC_URL that is not an http(s) URL is not used.
-  assert.equal(siteOrigin('tollbooth.example.com', 'x.example'), 'https://x.example');
-  assert.equal(siteOrigin('ftp://tollbooth.example.com', 'x.example'), 'https://x.example');
-  assert.equal(siteOrigin('https://u:p@tollbooth.example.com', null), null);
-  assert.equal(siteOrigin('', 'Tollbooth.Example.com:8443'), 'https://tollbooth.example.com:8443');
+  assert.equal(siteOrigin('liquiditypull.example.com', 'x.example'), 'https://x.example');
+  assert.equal(siteOrigin('ftp://liquiditypull.example.com', 'x.example'), 'https://x.example');
+  assert.equal(siteOrigin('https://u:p@liquiditypull.example.com', null), null);
+  assert.equal(siteOrigin('', 'LiquidityPull.Example.com:8443'), 'https://liquiditypull.example.com:8443');
   assert.equal(siteOrigin('', '127.0.0.1:3000'), 'http://127.0.0.1:3000');
   assert.equal(siteOrigin('', 'localhost'), 'http://localhost');
   assert.equal(siteOrigin('', '203.0.113.7'), 'https://203.0.113.7');
@@ -190,9 +190,9 @@ test('siteOrigin: PUBLIC_URL first, else a plain Host (https, http for localhost
 });
 
 test('shareTags: attribute values are escaped; with no origin there is no og:url and no image', () => {
-  const tags = shareTags({ origin: 'https://tollbooth.example.com', pathname: '/check/a"b<c>' });
+  const tags = shareTags({ origin: 'https://liquiditypull.example.com', pathname: '/check/a"b<c>' });
   assert.doesNotMatch(tags, /og:url/); // a path with other characters stays out of og:url
-  assert.match(tags, /og:image" content="https:\/\/tollbooth\.example\.com\/og\.png"/);
+  assert.match(tags, /og:image" content="https:\/\/liquiditypull\.example\.com\/og\.png"/);
   assert.equal(shareTags({ origin: null, pathname: '/' }).match(/https?:/g), null);
   assert.ok(SHARE_IMAGE.alt && !/["<>]/.test(SHARE_IMAGE.alt));
   assert.ok(fs.statSync(path.join(APP, 'public', 'og.png')).size < 300_000);
@@ -340,7 +340,7 @@ test('replay: the check answers recorded addresses only, says 400 for a bad one,
 
 test('live: without a key the server stops with one log line, no stack trace, and no outbound call', () => {
   const target = `http://127.0.0.1:${sink.port}`;
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tollbooth-nokey-'));
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'liquiditypull-nokey-'));
   try {
     // No COINGECKO_API_KEY, and an env file that does not exist, so nothing can supply one.
     const r = spawnSync(process.execPath, ['src/server.js'], {
@@ -375,10 +375,10 @@ test('a PUBLIC_URL that is not an http(s) URL is named in one warning line, and 
     cwd: APP, encoding: 'utf8', timeout: 10_000,
     env: { PORT: String(srv.port), HOST: '127.0.0.1', PUBLIC_URL: publicUrl, SOLANA_RPC_URL: `http://127.0.0.1:${sink.port}`, COINGECKO_API_BASE: `http://127.0.0.1:${sink.port}/api/v3` },
   });
-  const bad = run('tollbooth.example.com');
+  const bad = run('liquiditypull.example.com');
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /^\S+Z warn PUBLIC_URL is not an http\(s\) URL, so share links use each request's host\.\n\S+Z error Port/);
-  const good = run('https://tollbooth.example.com');
+  const good = run('https://liquiditypull.example.com');
   assert.equal(good.status, 1);
   assert.doesNotMatch(good.stderr, /PUBLIC_URL/);
   assert.equal(sink.conns, 0);
@@ -391,7 +391,7 @@ test('replay: the skip list is gzipped when asked, polls with since, and refuses
   assert.equal(gz.headers['content-type'], 'text/plain; charset=utf-8');
   assert.equal(gz.headers['access-control-allow-origin'], '*');
   const lines = gz.text.trim().split('\n');
-  assert.match(lines[0], /^# Tollbooth skip list\. Replay of recorded data\. Not live\. Powered by Coingecko API/);
+  assert.match(lines[0], /^# Liquidity Pull skip list\. Replay of recorded data\. Not live\. Powered by Coingecko API/);
   assert.equal(lines[1], `# generated ${new Date(META.to).toISOString()}`);
   assert.ok(lines.slice(2).every((l) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(l)));
   const plain = await get('/api/flags.txt');
@@ -492,12 +492,12 @@ test('live: /healthz is 503 when the watch has not run for 2 minutes, and shows 
 });
 
 test('live: with PUBLIC_URL the share tags use it, whatever the Host', async () => {
-  const s = await liveServer({ publicUrl: 'https://tollbooth.example.com/' });
+  const s = await liveServer({ publicUrl: 'https://liquiditypull.example.com/' });
   try {
     const r = await request(s.port, '/record', { headers: { host: 'other.example' } });
     assert.equal(r.status, 200);
-    assert.equal(meta(r.text, 'og:url'), 'https://tollbooth.example.com/record');
-    assert.equal(meta(r.text, 'og:image'), 'https://tollbooth.example.com/og.png');
+    assert.equal(meta(r.text, 'og:url'), 'https://liquiditypull.example.com/record');
+    assert.equal(meta(r.text, 'og:image'), 'https://liquiditypull.example.com/og.png');
   } finally {
     await s.close();
   }

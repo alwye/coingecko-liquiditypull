@@ -7,6 +7,7 @@ const MIN = 60_000;
 const WINDOW_MIN = 30;
 const MIN_AT_RISK = 10; // below this, no rate
 const TABLE_MIN = [5, 15, 30, 60, 120];
+const CURVE_MAX_MIN = 180; // the board's chart: the share pulled at each whole minute up to 3 h
 const NEXT_MIN = [0, 15, 30, 60];
 const TOP_WALLETS = 10;
 const EPS = 1e-12;
@@ -86,6 +87,23 @@ export function survivalAt(km, t) {
 export const pulledBy = (km, t) => (atRisk(km, t) > 0 ? 1 - survivalAt(km, t) : null);
 
 export const medianMin = (km) => km.steps.find((x) => x.s <= 0.5 + EPS)?.t ?? null;
+
+// 1 - S(t) at each whole minute from the flag while at least MIN_AT_RISK pools are at risk, to 4 places:
+// the curve the board draws. It stops where too few pools are left to say.
+export function pulledCurve(km, max = CURVE_MAX_MIN) {
+  const times = [...km.times].sort((a, b) => a - b);
+  const out = [];
+  let i = 0; // times[i] is the first time >= t: times.length - i pools are at risk at t
+  let j = 0;
+  let s = 1;
+  for (let t = 0; t <= max; t++) {
+    while (i < times.length && times[i] < t) i++;
+    if (times.length - i < MIN_AT_RISK) break;
+    while (j < km.steps.length && km.steps[j].t <= t) s = km.steps[j++].s;
+    out.push({ t, pulled: Math.round((1 - s) * 1e4) / 1e4 });
+  }
+  return out;
+}
 
 // Of pools still at risk t minutes after the flag, the share pulled in the next 30 minutes.
 export function nextRisk(km, t) {
@@ -176,6 +194,7 @@ export function summary(pools, now) {
       table: TABLE_MIN.map((t) => ({ t, pulled: pulledBy(km, t), atRisk: atRisk(km, t) })),
       medianMin: medianMin(km),
       next30: NEXT_MIN.map((t) => ({ t, rate: nextRisk(km, t), atRisk: atRisk(km, t) })),
+      curve: pulledCurve(km),
     },
     withLate: { n: late.n, medianMin: medianMin(late) },
     signers: signers(inRecord),

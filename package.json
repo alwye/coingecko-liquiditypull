@@ -1,5 +1,5 @@
 {
-  "name": "tollbooth",
+  "name": "liquiditypull",
   "version": "0.1.0",
   "description": "Busy new PumpSwap pools on Solana whose maker holds all the liquidity, followed until that liquidity leaves.",
   "type": "module",

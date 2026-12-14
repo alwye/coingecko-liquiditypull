@@ -292,7 +292,7 @@ function tollBox(s) {
   const lp = s.sample?.laterPulls;
   const day = Date.parse(s.date);
   const sourcesPanel = el('details', 'sources', el('summary', null, 'Sources and notes'), studyNotes(s, shown, tokenRows, whyRows));
-  return section('toll-h', [text(s.title || 'Can an outsider collect the toll?', 'study.title', ''), ' ', el('span', 'h-sub', text(s.label || 'Recorded study', 'study.label', ''), Number.isFinite(day) ? [', ', fig(ui.utcDay(day), 'study.date', 'date', '')] : null)],
+  return section('toll-h', [text(s.title || 'Can an outside LP earn the fees?', 'study.title', ''), ' ', el('span', 'h-sub', text(s.label || 'Recorded study', 'study.label', ''), Number.isFinite(day) ? [', ', fig(ui.utcDay(day), 'study.date', 'date', '')] : null)],
     el('div', 'toll',
       el('p', 'toll-paper', text(s.paperLine, 'study.paperLine')),
       s.answer ? el('p', 'toll-answer', text(s.answer, 'study.answer')) : null,
@@ -467,7 +467,7 @@ function recordView({ go }) {
   const late = el('p', 'rec-line');
   const kmSec = section('km-h', 'How fast flagged pools are pulled', kmSub, km.el, half, next, note, wallets, late, ui.caption('flag times from the API, pulls read on Solana'));
 
-  // Can an outsider collect the toll? (built once: the study does not change)
+  // Can an outside LP earn the fees? (built once: the study does not change)
   const tollSlot = el('div', 'toll-slot');
 
   // Who pulled
@@ -492,7 +492,7 @@ function recordView({ go }) {
     el('h2', { id: 'pulls-h' }, 'All pulls'), pSub, pagers[0].el, pulls.el, pagers[1].el, ui.caption('pulls and signers read on Solana'));
 
   // Not counted: a line with the count, a line with the UTC range and Show, and the table. Every list
-  // starts closed, as the board's already-empty list does.
+  // starts closed.
   const leftOut = (id, rows, columns, label, open, cap) => {
     const t = ui.table({ columns, key: (r) => r.pool, href: (r) => ui.checkHref(r.pool), fold: 'labels', label, className: `r-left r-${id}` });
     t.table.dataset.rows = rows;
@@ -525,7 +525,7 @@ function recordView({ go }) {
   // Download
   const json = ui.link('/api/record', 'JSON');
   const dl = el('section', { class: 'sec dl', 'aria-label': 'Download' },
-    el('p', 'more', 'Download ', ui.link('/api/record.csv', 'CSV', { download: 'tollbooth-record.csv' }), ' · ', json),
+    el('p', 'more', 'Download ', ui.link('/api/record.csv', 'CSV', { download: 'liquiditypull-record.csv' }), ' · ', json),
     ui.caption('CSV: one row per flagged pool; JSON: this page'));
 
   const root = el('div', 'rec', header, kmSec, whoSec, pullsSec, ncSec, tollSlot, methodSec, dl);
@@ -574,7 +574,7 @@ function recordView({ go }) {
 
     if (!tollBuilt) {
       tollBuilt = true;
-      fill(tollSlot, b.study && typeof b.study === 'object' ? tollBox(b.study) : section('toll-h', 'Can an outsider collect the toll?', ui.stateLine('The recorded study is not available on this server.')));
+      fill(tollSlot, b.study && typeof b.study === 'object' ? tollBox(b.study) : section('toll-h', 'Can an outside LP earn the fees?', ui.stateLine('The recorded study is not available on this server.')));
     }
 
     fill(signers, signersLine(r));

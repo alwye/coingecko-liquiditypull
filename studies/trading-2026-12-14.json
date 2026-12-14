@@ -1,0 +1,84 @@
+{
+  "title": "Can you trade them?",
+  "label": "Recorded study",
+  "date": "2026-12-14",
+  "paperLine": "Paper trades on recorded data, no real money. Every rule was fixed in a locked file first, then run once on new pools it had never seen.",
+  "answer": "No rule tested made money in a way that held up. Two rules passed one set of new pools (+3.19% and +3.20% a trade), then both lost on the next (-9.39% and -8.94%).",
+  "pools": "Every new wallet-made PumpSwap SOL pool in each window, traded seconds after its create, before any flag. Pools from the server's new-pool log (Coingecko API), with create, seed and pulls read on Solana and Coingecko API second candles for prices.",
+  "rule": {
+    "id": "A2",
+    "text": "Pools seeded with 20 SOL or more, and no trade in their first 2 s. Pay 1 SOL 3.5 s after the create; exit at the first second that closes 10% up, else after 20 s. Skip makers whose earlier pool was pulled within 20 s of its create.",
+    "lockedAt": "2026-12-13T18:56:37Z",
+    "source": "tollbooth-profit-1213/fresh-holdout/LOCKED.md",
+    "lockNote": "Locked before any chain or candle data of the first window was read (first read 18:58 UTC). Design data: pools born before 13:00 UTC."
+  },
+  "costs": "0.30% pool fee each way, own price impact on the pool's reserves, 0.0005 SOL a transaction, 10% of entries fail, each exit attempt fails 10% and retries 1 s later, 1.5 s latency on every order, the worse of each second's open and close. A pull at or before the entry: the entry reverts. A pull before the exit + 2 s: the whole 1 SOL is lost. Not counted: priority fees. A free Solana feed saw new pools a median 10.9 s late, so the rule could not run live on one.",
+  "tests": [
+    {
+      "id": "test1",
+      "pools": 891,
+      "from": "2026-12-13T13:00:00Z",
+      "to": "2026-12-13T19:30:00Z",
+      "trades": 128,
+      "creators": 91,
+      "meanPct": 3.19,
+      "totalSol": 4.081,
+      "wiped": 1,
+      "pass": true,
+      "source": "tollbooth-profit-1213/fresh-holdout/check/holdout-out/A2-summary.json"
+    },
+    {
+      "id": "test2",
+      "pools": 540,
+      "from": "2026-12-13T19:30:00Z",
+      "to": "2026-12-13T23:40:00Z",
+      "trades": 64,
+      "creators": 56,
+      "meanPct": -9.39,
+      "totalSol": -6.0145,
+      "wiped": 8,
+      "pass": false,
+      "note": "8 pools pulled 16 to 21 s after the create, each by a wallet with no earlier pool in the new-pool logs (from 6 Dec).",
+      "source": "tollbooth-profit-1213/fresh-holdout/check2/holdout2-out/A2-summary.json"
+    },
+    {
+      "id": "both",
+      "pools": 1431,
+      "from": "2026-12-13T13:00:00Z",
+      "to": "2026-12-13T23:40:00Z",
+      "trades": 192,
+      "creators": 142,
+      "meanPct": -1.0,
+      "totalSol": -1.9335,
+      "wiped": 9,
+      "pass": false,
+      "source": "tollbooth-profit-1213/fresh-holdout/check2/pooled-out/A2-summary.json",
+      "solPerDay": -4.3504,
+      "solPerDayAfterFixed": -4.5148,
+      "days": 0.4444
+    }
+  ],
+  "earlier": [
+    {
+      "what": "10 locked trading runs on 984 new wallet-made pools born 7 Dec 21:00 to 8 Dec 06:00 UTC. None passed.",
+      "source": "tollbooth-trading-2026-12-08/REPORT.md, Final result"
+    },
+    {
+      "what": "Two rules locked on older pools and run once on new pools born 12 Dec 00:00 to 13 Dec 06:00 UTC: -2.44% a trade (397 trades, on all 3,589) and -2.94% a trade (1,378 trades, on the 1,456 born from 17:27 UTC that had trade lists).",
+      "source": "tollbooth-profit-1213/REPORT.md, Results"
+    }
+  ],
+  "passBar": "At least 40 trades from 15 creators, a mean of at least +1% a trade, a creator-clustered 95% range above 0, no creator or ticker over a third of the gain, and SOL a day above 0 after 5 SOL a month of fixed costs.",
+  "sourceNote": "The study's data and code come from research runs of 8 to 14 Dec 2026 and are not in this repo. Each source names a file in those runs.",
+  "alsoPassedTest1": {
+    "id": "A3",
+    "text": "A2 plus a fast-pull regime filter.",
+    "test1MeanPct": 3.2,
+    "test1Trades": 121,
+    "test2MeanPct": -8.94,
+    "test2Trades": 59,
+    "bothMeanPct": -0.78,
+    "bothTrades": 180,
+    "source": "tollbooth-profit-1213/fresh-holdout/check/holdout-out/A3-summary.json; check2/holdout2-out/A3-summary.json; check2/pooled-out/A3-summary.json"
+  }
+}

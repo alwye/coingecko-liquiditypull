@@ -6,7 +6,7 @@ WORKDIR /app
 COPY . .
 # Build from this folder: from a parent folder, COPY . . would also take that folder's .env and data.
 # Stops the build if the context was not this folder, or an env file or data/ got past .dockerignore.
-RUN test -f src/server.js && test -f package.json && test -z "$(find . -name '.env*' -o -name '*.env' -o -path ./data)" || { echo 'Stopped: build from the tollbooth folder, with no env file and no data/ in it.' >&2; exit 1; }
+RUN test -f src/server.js && test -f package.json && test -z "$(find . -name '.env*' -o -name '*.env' -o -path ./data)" || { echo 'Stopped: build from the app folder, with no env file and no data/ in it.' >&2; exit 1; }
 ENV HOST=0.0.0.0 PORT=3000 DATA_DIR=/data
 VOLUME /data
 EXPOSE 3000

@@ -1,4 +1,4 @@
-# Tollbooth: method and reference
+# Liquidity Pull: method and reference
 
 The detail behind the [README](../README.md): how the record is counted, the record's figures, every Solana read, the JSON API, what we learned about the data, settings, deploy and the code.
 
@@ -6,7 +6,7 @@ The detail behind the [README](../README.md): how the record is counted, the rec
 - [The pages and the replay](#the-pages-and-the-replay)
 - [The record in figures](#the-record-in-figures)
 - [The night of new pools](#the-night-of-new-pools)
-- [The toll study](#the-toll-study)
+- [The LP fee study](#the-lp-fee-study)
 - [Coingecko API calls in full](#coingecko-api-calls-in-full)
 - [Solana reads in full](#solana-reads-in-full)
 - [For bots](#for-bots)
@@ -42,7 +42,7 @@ In replay, click any row to open its check. Checks answer only for the pools, to
 
 ## The record in figures
 
-As read on 12 Dec 2026 at 14:36 UTC, from a copy of the live record taken at 14:37 UTC. `replay/record-2026-12-12.json.gz` was made from that copy (`npm run snapshot`), so `npm run replay` and the hosted replay (https://tollbooth.darkarbs.com) show the same figures. A live server shows the current ones.
+As read on 12 Dec 2026 at 14:36 UTC, from a copy of the live record taken at 14:37 UTC. `replay/record-2026-12-12.json.gz` was made from that copy (`npm run snapshot`), so `npm run replay` and the hosted replay (https://liquiditypull.darkarbs.com) show the same figures. A live server shows the current ones.
 
 - 1,905 counted pools flagged while trading since 6 Dec 2026 04:52 UTC: 1,897 pulled, 8 still trading. Pulled by 30 min after the flag: 40%; by 60 min: 71%; by 2 h: 90%; half by 39 min (Kaplan-Meier, n=1,905).
 - 1,897 of 1,897 pull transactions were signed by the wallet that made the pool. 1,672 were one withdraw, 108 a withdraw and a swap in the same transaction, and 117 came in steps. Counted pools are not picked by who holds their LP tokens, so a pull by a wallet they were moved to would count as another wallet, and the signers come from the transaction, not from the API's `tx_from_address`, which can be a separate fee payer.
@@ -57,16 +57,16 @@ Powered by [Coingecko API](https://www.coingecko.com/en/api/) · pulls, signers 
 
 ## The night of new pools
 
-More of the facts behind the README's "Why Tollbooth exists", from the same 984 pools (pools born 7 Dec 2026 21:00 to 8 Dec 2026 06:00 UTC; [studies/newpools-2026-12-08.json](../studies/newpools-2026-12-08.json), each fact recomputed in `test/newpools-study.test.js`):
+More of the facts behind the README's "Why Liquidity Pull exists", from the same 984 pools (pools born 7 Dec 2026 21:00 to 8 Dec 2026 06:00 UTC; [studies/newpools-2026-12-08.json](../studies/newpools-2026-12-08.json), each fact recomputed in `test/newpools-study.test.js`):
 
 - Listed liquidity is not the creator's stake. 102 pools listed at $20k or more were seeded with exactly 1 SOL, by 7 wallets. All 102 were pulled within an hour.
-- A 20 s research poll of the Coingecko API (not part of Tollbooth) saw new pools a median 48 s after launch. By then 12.6% were already empty (96 of the 759 pools born after the poll started).
+- A 20 s research poll of the Coingecko API (not part of Liquidity Pull) saw new pools a median 48 s after launch. By then 12.6% were already empty (96 of the 759 pools born after the poll started).
 - Token checks do not warn. 983 of 984 mints had no mint or freeze authority, fee or hook (read after the pulls).
-- A tiny LP burn is not a lock. 60 pools burnt a sliver of LP 11-29 s after launch, and all 60 were pulled within 8 minutes. Tollbooth counts such a pool as withdrawn once its LP history shows the withdraw. Until then it counts it as neither open nor withdrawn.
+- A tiny LP burn is not a lock. 60 pools burnt a sliver of LP 11-29 s after launch, and all 60 were pulled within 8 minutes. Liquidity Pull counts such a pool as withdrawn once its LP history shows the withdraw. Until then it counts it as neither open nor withdrawn.
 
 Powered by [Coingecko API](https://www.coingecko.com/en/api/) · checked on Solana.
 
-## The toll study
+## The LP fee study
 
 Paper test on recorded data. 58 pools flagged on 6 Dec 2026, 04:52 to 09:17 UTC. $50 per pool, joined at the flag. A pull counts as a total loss (an assumption; at half that loss every realistic rule still lost). No real money.
 
@@ -118,11 +118,11 @@ Three lanes, each with its own queue, so a slow history read never holds up the 
 
 Measured on the live server (`/healthz`, `rpc`), which reads the public RPC, from its last start at 03:10 UTC to 04:29 UTC on 7 Dec 2026: 683 calls (`getMultipleAccounts` 525, `getSignaturesForAddress` 65, `getProgramAccounts` 38, `getTransaction` 36, `getAccountInfo` 19), and 20 of 700 requests answered HTTP 429. That is about 12,400 calls a day. The server keeps these counts in memory only, so later reads of the record (such as the copy of 12 Dec) do not have them.
 
-The public RPC throttles: on 6 Dec 2026, 29 of 104 `getProgramAccounts` requests got HTTP 429 in a research run. A user and password in `SOLANA_RPC_URL` go into an Authorization header, and the URL's secret parts are kept out of logs. The creator lookup needs `getProgramAccounts`, and the watch, the creator lookup and the new-pool log ask for up to 100 accounts per `getMultipleAccounts`. On 12 Dec 2026 publicnode (`solana-rpc.publicnode.com`) answered `getProgramAccounts` with HTTP 403 and took at most 10 accounts per `getMultipleAccounts`, so it cannot serve Tollbooth as written.
+The public RPC throttles: on 6 Dec 2026, 29 of 104 `getProgramAccounts` requests got HTTP 429 in a research run. A user and password in `SOLANA_RPC_URL` go into an Authorization header, and the URL's secret parts are kept out of logs. The creator lookup needs `getProgramAccounts`, and the watch, the creator lookup and the new-pool log ask for up to 100 accounts per `getMultipleAccounts`. On 12 Dec 2026 publicnode (`solana-rpc.publicnode.com`) answered `getProgramAccounts` with HTTP 403 and took at most 10 accounts per `getMultipleAccounts`, so it cannot serve Liquidity Pull as written.
 
 ## For bots
 
-All routes answer GET and HEAD. The hosted replay answers them too, from the recording (for example `curl -s https://tollbooth.darkarbs.com/api/flags.txt`). Against a local server:
+All routes answer GET and HEAD. The hosted replay answers them too, from the recording (for example `curl -s https://liquiditypull.darkarbs.com/api/flags.txt`). Against a local server:
 
 ```sh
 curl -s http://127.0.0.1:3000/api/flags                        # flagged pools still trading or quiet
@@ -141,10 +141,10 @@ curl -s 'http://127.0.0.1:3000/api/check?address=<token, pool or wallet>'
 
 ## What we learned about the data
 
-- `reserve_in_usd` can stay high after the liquidity has left. In a census on 6 Dec 2026, 127 drained PumpSwap pools 24 to 72 h old still showed a reserve of $20k or more; one showed $1.21B with 0.00002 SOL left in its vault. In the live record (12 Dec 2026, 14:36 UTC), 87 pools were already empty on Solana when first seen while the API showed $5.55M of reserve for them. Tollbooth reads SOL on Solana.
+- `reserve_in_usd` can stay high after the liquidity has left. In a census on 6 Dec 2026, 127 drained PumpSwap pools 24 to 72 h old still showed a reserve of $20k or more; one showed $1.21B with 0.00002 SOL left in its vault. In the live record (12 Dec 2026, 14:36 UTC), 87 pools were already empty on Solana when first seen while the API showed $5.55M of reserve for them. Liquidity Pull reads SOL on Solana.
 - The busiest pools by volume can be empty. On 6 Dec 2026, all 20 of PumpSwap's busiest pools by 24 h volume ($13.7M to $34.5M each) were made by a wallet, and 16 of them showed a reserve under $1.
-- In liquidity events, `volume_in_usd` can be wildly wrong: a remove on 5 Dec 2026 (checked on 6 Dec) took out 1,414.5 SOL and its tokens, about $156.6k in all, and was valued at $11.56B; 33 of 1,200 events checked were off by more than 2x. Tollbooth uses SOL amounts read on Solana.
-- `tx_from_address` can be a separate fee payer. On 6 Dec 2026, in 2 of 2 pulls where it named a wallet other than the creator, the creator co-signed the transaction and withdrew its own LP tokens. Tollbooth reads the signers from the transaction on Solana.
+- In liquidity events, `volume_in_usd` can be wildly wrong: a remove on 5 Dec 2026 (checked on 6 Dec) took out 1,414.5 SOL and its tokens, about $156.6k in all, and was valued at $11.56B; 33 of 1,200 events checked were off by more than 2x. Liquidity Pull uses SOL amounts read on Solana.
+- `tx_from_address` can be a separate fee payer. On 6 Dec 2026, in 2 of 2 pulls where it named a wallet other than the creator, the creator co-signed the transaction and withdrew its own LP tokens. Liquidity Pull reads the signers from the transaction on Solana.
 - `is_anomalous` marked 0 of 600 recent trades in two flagged pools that were still trading (6 Dec 2026, trades from 09:56 to 10:05 UTC).
 - On the public Solana RPC, one `getProgramAccounts` call with a memcmp on the pool creator (offset 11) lists every PumpSwap pool a wallet made (one wallet on 6 Dec 2026: 545 pools, 544 withdrawn, counted then by `lp_supply` alone, the rule before 12 Dec). `getTokenLargestAccounts` answered HTTP 429 every time (5 of 5 on 6 Dec 2026), so it is not used: a check reads the creator's LP tokens with `getTokenAccountsByOwner`.
 
@@ -153,7 +153,7 @@ Powered by [Coingecko API](https://www.coingecko.com/en/api/) · vaults, signers
 ## More limits
 
 - The record's 181 counted pulls from before the v2 watch started have blocks from 6 Dec 05:08 to 23:25 UTC (as read on 12 Dec 2026 at 14:36 UTC).
-- The toll study covers one morning, 6 Dec 2026: 58 pools, and 4 creators made 15 of its 48 pulls.
+- The LP fee study covers one morning, 6 Dec 2026: 58 pools, and 4 creators made 15 of its 48 pulls.
 - One server watches. When it stops, its gap is listed on `/record` with its times and pulls are read later from the LP mint's history. Gaps before the v2 watch started (6 Dec 2026 23:35 UTC) were not recorded.
 - The public RPC throttles. A slow read delays when a pull is seen; its block time stays exact.
 - A wallet pool with no LP tokens left after a burn of some LP is told apart from a lock only by its LP history. The public RPC may no longer keep that history for older pools: such a pool stays not known yet, and the creator lookup asks again after 6 h. A record pool in this state whose history cannot be read is read again every 5 min 12 times (about an hour), then after 1 h, 6 h and a day, then once a day. It stays listed, not counted, as LP history not read. Reads stop when the RPC twice in a row shows no history from the pool's creation a day or more after it was made, or when the pool has not been followed for 3 days.
@@ -198,10 +198,10 @@ The record goes to `data/` in this folder (`DATA_DIR`): one JSON file per flagge
 Not tested: the image has not been built yet (there was no Docker on the machine it was written on). Build from this folder:
 
 ```sh
-docker build -t tollbooth .
-docker run -p 3000:3000 tollbooth node src/server.js --replay      # replay: no key, no volume
+docker build -t liquiditypull .
+docker run -p 3000:3000 liquiditypull node src/server.js --replay      # replay: no key, no volume
 read -rs COINGECKO_API_KEY && export COINGECKO_API_KEY             # live: paste the key; nothing is shown
-docker run -e COINGECKO_API_KEY -p 3000:3000 -v tollbooth-data:/data tollbooth
+docker run -e COINGECKO_API_KEY -p 3000:3000 -v liquiditypull-data:/data liquiditypull
 ```
 
 The image is `node:22-alpine` with `HOST=0.0.0.0`, `PORT=3000` and `DATA_DIR=/data`, so the record lives on the volume. The entrypoint gives `/data` to the `node` user and runs the server as `node`. The Dockerfile stops a build whose context is another folder or that lets an env file or `data/` in.
@@ -269,6 +269,7 @@ Node 22, no dependencies, no build step.
 - `scripts/snapshot.mjs`: writes a replay snapshot of a data folder (`npm run snapshot -- <data folder>`).
 - `scripts/backfill.mjs`: reads histories into a data folder no server is running on, as the server does at start (`npm run backfill -- <data folder>`).
 - `scripts/rpc-check.mjs`: load test of the Solana RPC from a host, before the server depends on it.
-- `studies/toll-2026-12-06.json`: the recorded toll study shown on `/record`, with a source for each figure.
-- `studies/newpools-2026-12-08.json`: the night of new pools behind "Why Tollbooth exists", one row per pool (`test/newpools-study.test.js` recomputes each fact).
+- `studies/toll-2026-12-06.json`: the recorded LP fee study shown on `/record`, with a source for each figure.
+- `studies/newpools-2026-12-08.json`: the night of new pools behind "Why Liquidity Pull exists", one row per pool (`test/newpools-study.test.js` recomputes each fact).
+- `studies/trading-2026-12-14.json`: the trading test on the board and in the README's "Can you trade them?", with the source file of each figure (`test/public-check.test.js` checks the board against it).
 - `Dockerfile`, `docker-entrypoint.sh`, `fly.toml`, `fly.replay.toml`: the container, and the Fly.io settings for a live host and a replay host.

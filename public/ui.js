@@ -6,7 +6,7 @@
 // As the attribution guide writes it: 'Powered by Coingecko API', with 'Coingecko API' linked.
 export const ATTRIBUTION = Object.freeze({ text: 'Powered by Coingecko API', url: 'https://www.coingecko.com/en/api/' });
 // The source code, and the README's 'Run it' section (how to run a replay or a live server with a key).
-export const SOURCE = Object.freeze({ url: 'https://github.com/alwye/coingecko-tollbooth', runIt: 'https://github.com/alwye/coingecko-tollbooth#run-it' });
+export const SOURCE = Object.freeze({ url: 'https://github.com/alwye/coingecko-liquiditypull', runIt: 'https://github.com/alwye/coingecko-liquiditypull#run-it', tradeTest: 'https://github.com/alwye/coingecko-liquiditypull#can-you-trade-them' });
 const ATTRIBUTION_LINKED = 'Coingecko API';
 export const PHONE = '(max-width: 680px)';
 export const DASH = '–';
@@ -89,9 +89,9 @@ export function stateLine(text, { error = false } = {}) {
   return el('p', { class: error ? 'state state-error' : 'state', role: error ? 'alert' : 'status' }, text);
 }
 
-// document.title: setTitle('Track record') gives 'Track record · Tollbooth'; setTitle() gives 'Tollbooth'.
+// document.title: setTitle('Track record') gives 'Track record · Liquidity Pull'; setTitle() gives 'Liquidity Pull'.
 export function setTitle(...parts) {
-  document.title = [...parts.filter(Boolean), 'Tollbooth'].join(' · ');
+  document.title = [...parts.filter(Boolean), 'Liquidity Pull'].join(' · ');
 }
 
 // ---------------------------------------------------------------- numbers
@@ -311,7 +311,7 @@ export function link(href, text, opts = {}) {
   return el('a', { ...opts, href }, text);
 }
 
-// The links out: Solscan, GeckoTerminal, the Coingecko API page, and the source code and its README.
+// The links out: Solscan, GeckoTerminal, the Coingecko API page, and the source code and two README sections.
 export function outAllowed(url) {
   let u;
   try {
@@ -319,7 +319,7 @@ export function outAllowed(url) {
   } catch {
     return false;
   }
-  return u.protocol === 'https:' && (u.hostname === 'solscan.io' || u.hostname === 'www.geckoterminal.com' || [ATTRIBUTION.url, SOURCE.url, SOURCE.runIt].includes(u.href));
+  return u.protocol === 'https:' && (u.hostname === 'solscan.io' || u.hostname === 'www.geckoterminal.com' || [ATTRIBUTION.url, SOURCE.url, SOURCE.runIt, SOURCE.tradeTest].includes(u.href));
 }
 
 // A link out (outAllowed only). Opens a new tab without a referrer.
@@ -798,6 +798,73 @@ export function chart(points, opts = {}) {
   return wrap;
 }
 
+// ---------------------------------------------------------------- the pull curve
+
+const CURVE_TICKS = [[0, '0'], [30, '30 min'], [60, '1 h'], [90, '1.5 h'], [120, '2 h'], [150, '2.5 h'], [180, '3 h']];
+
+// The share of flagged pools pulled by each minute after the flag (record.km.curve, [{t, pulled}]), as a
+// filled line from 0 to 100%, with the median marked. Redraws to its width. The aria-label says the curve
+// in words.
+export function pullCurve(curve, medianMin) {
+  const pts = (Array.isArray(curve) ? curve : []).filter((p) => finite(p?.t) && finite(p?.pulled));
+  const at = (t) => pts.find((p) => p.t === t)?.pulled;
+  const said = [[30, '30 min'], [60, '1 h'], [120, '2 h']].filter(([t]) => finite(at(t))).map(([t, w]) => `${percent(at(t))} by ${w}`);
+  const half = finite(medianMin) ? (medianMin < 0.5 ? 'Half within a minute' : `Half by ${Math.round(medianMin)} min`) : null;
+  const label = pts.length < 2 ? 'Too few pools to draw yet.' : `Share of counted pools pulled, by time after the flag: ${[...said, half].filter(Boolean).join(', ')}.`;
+  const box = el('div', { class: 'curve', role: 'img', 'aria-label': label });
+  if (pts.length < 2) {
+    box.append(el('p', 'state', 'Too few pools to draw yet.'));
+    return box;
+  }
+  const tMax = pts.at(-1).t;
+  function draw() {
+    const W = Math.max(280, Math.round(box.clientWidth || 640));
+    const phone = window.matchMedia(PHONE).matches;
+    const H = phone ? 210 : 290;
+    const m = { l: 40, r: phone ? 14 : 22, t: 14, b: 28 };
+    const x = (t) => m.l + (t / 180) * (W - m.l - m.r);
+    const y = (v) => H - m.b - v * (H - m.t - m.b);
+    const s = svg('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true', focusable: 'false' });
+    for (const v of [0, 0.25, 0.5, 0.75, 1]) {
+      s.append(svg('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), class: v === 0 ? 'cv-base' : 'cv-grid' }));
+      s.append(svg('text', { x: m.l - 8, y: y(v) + 4, class: 'cv-tick', 'text-anchor': 'end' }, `${Math.round(v * 100)}%`));
+    }
+    for (const [t, w] of CURVE_TICKS) {
+      if (phone && (t === 30 || t === 90 || t === 150)) continue;
+      s.append(svg('text', { x: x(t), y: H - 8, class: 'cv-tick', 'text-anchor': t === 0 ? 'start' : t === 180 ? 'end' : 'middle' }, w));
+    }
+    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.pulled).toFixed(1)}`).join(' ');
+    s.append(svg('path', { d: `${line} L${x(tMax).toFixed(1)} ${y(0)} L${x(0)} ${y(0)} Z`, class: 'cv-area' }));
+    s.append(svg('path', { d: line, class: 'cv-line', fill: 'none' }));
+    if (finite(medianMin) && medianMin <= tMax) {
+      const mx = x(medianMin);
+      s.append(svg('path', { d: `M${m.l} ${y(0.5)} L${mx.toFixed(1)} ${y(0.5)} L${mx.toFixed(1)} ${y(0)}`, class: 'cv-mark', fill: 'none' }));
+      s.append(svg('circle', { cx: mx, cy: y(0.5), r: 4.5, class: 'cv-dot' }));
+      s.append(svg('text', { x: mx + 10, y: y(0.5) + 18, class: 'cv-note' }, half));
+    }
+    const last = pts.at(-1);
+    s.append(svg('text', { x: x(last.t), y: y(last.pulled) - 10, class: 'cv-note', 'text-anchor': 'end' }, `${percent(last.pulled)} by ${tMax === 180 ? '3 h' : `${tMax} min`}`));
+    box.replaceChildren(s);
+  }
+  let lastW = 0;
+  const ro = new ResizeObserver(() => {
+    const w = Math.round(box.clientWidth);
+    if (w && w !== lastW) {
+      lastW = w;
+      draw();
+    }
+  });
+  ro.observe(box);
+  const mql = window.matchMedia(PHONE);
+  mql.addEventListener('change', draw);
+  // A board that draws a new curve calls this on the old one first.
+  box.destroy = () => {
+    ro.disconnect();
+    mql.removeEventListener('change', draw);
+  };
+  return box;
+}
+
 // ---------------------------------------------------------------- the page shell
 
 const status = { body: null, error: null, okAt: null, timer: null };
@@ -809,11 +876,11 @@ export const firstBoard = new Promise((resolve) => {
   firstBoardDone = resolve;
 });
 
-// The top bar: 'Tollbooth', nav 'Board · Record', the status line and the attribution link.
+// The top bar: 'Liquidity Pull', nav 'Board · Record', the status line and the attribution link.
 export function topBar(path = location.pathname) {
   const nav = (href, text) => el('a', { href, class: 'nav-link', 'aria-current': path === href ? 'page' : null }, text);
   return el('div', 'top-in',
-    el('a', { href: '/', class: 'brand' }, 'Tollbooth'),
+    el('a', { href: '/', class: 'brand' }, 'Liquidity Pull'),
     el('nav', { class: 'nav', 'aria-label': 'Pages' }, nav('/', 'Board'), el('span', { class: 'nav-sep', 'aria-hidden': 'true' }, '·'), nav('/record', 'Record')),
     el('p', { class: 'status', id: 'status' }, 'Reading the server…'),
     attribution({ class: 'top-attr' }));
@@ -872,11 +939,11 @@ export function setCheckNote(replay) {
 }
 
 // Builds the shell into index.html's #top, #main and #foot, and returns the element a page renders into.
-// address prefills the check row (on /check/<address>).
-export function shell({ path = location.pathname, address = null } = {}) {
+// address prefills the check row (on /check/<address>); check: false leaves the check row out, for a page that places its own (the board, in its top section).
+export function shell({ path = location.pathname, address = null, check = true } = {}) {
   document.getElementById('top')?.replaceChildren(topBar(path));
   const page = el('div', { class: 'page', id: 'page' }, stateLine('Loading…'));
-  document.getElementById('main')?.replaceChildren(checkRow({ value: address ?? '' }), page);
+  document.getElementById('main')?.replaceChildren(...(check ? [checkRow({ value: address ?? '' })] : []), page);
   document.getElementById('foot')?.replaceChildren(footer());
   startClock();
   return page;
@@ -926,6 +993,8 @@ function renderStatus() {
   }
   if (node.textContent !== text) node.textContent = text;
   node.classList.toggle('is-late', late);
+  // In replay the banner already says there are no live reads.
+  node.hidden = b?.mode === 'replay';
 }
 
 function startClock() {

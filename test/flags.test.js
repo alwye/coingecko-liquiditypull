@@ -176,7 +176,7 @@ test('flags.txt is the header, then one mint per line', () => {
   const payload = flagsPayload([...ALL, dup, ...junk], { now: NOW });
   const text = flagsText(payload);
   const lines = text.split('\n');
-  assert.equal(lines[0], '# Tollbooth skip list. Powered by Coingecko API (https://www.coingecko.com/en/api/). Read on Solana. Not advice.');
+  assert.equal(lines[0], '# Liquidity Pull skip list. Powered by Coingecko API (https://www.coingecko.com/en/api/). Read on Solana. Not advice.');
   assert.equal(lines[1], '# generated 2026-12-06T14:20:00.000Z');
   assert.ok(text.endsWith('\n'));
   const mints = lines.slice(2, -1);
@@ -188,7 +188,7 @@ test('flags.txt is the header, then one mint per line', () => {
   const empty = flagsText(flagsPayload([], { now: NOW }));
   assert.equal(empty.split('\n').length, 3);
   const replay = flagsText(flagsPayload([VIDA], { now: NOW, mode: 'replay' })).split('\n');
-  assert.equal(replay[0], '# Tollbooth skip list. Replay of recorded data. Not live. Powered by Coingecko API (https://www.coingecko.com/en/api/). Read on Solana. Not advice.');
+  assert.equal(replay[0], '# Liquidity Pull skip list. Replay of recorded data. Not live. Powered by Coingecko API (https://www.coingecko.com/en/api/). Read on Solana. Not advice.');
   assert.equal(replay[2], VIDA.baseMint);
 });
 
@@ -225,7 +225,7 @@ test('a pulled pool does not count its own withdrawal as the creator withdrawing
 test('flags.txt keeps a two-line header in replay, so every later line is a mint', () => {
   const lines = flagsText(flagsPayload([VIDA, ACR], { now: NOW, mode: 'replay' })).split('\n').slice(0, -1);
   assert.equal(lines.filter((l) => l.startsWith('#')).length, 2);
-  assert.match(lines[0], /^# Tollbooth skip list\. .*Replay of recorded data\. Not live\./);
+  assert.match(lines[0], /^# Liquidity Pull skip list\. .*Replay of recorded data\. Not live\./);
   assert.equal(lines[1], '# generated 2026-12-06T14:20:00.000Z');
   assert.deepEqual(lines.slice(2).sort(), [ACR.baseMint, VIDA.baseMint].sort());
 });

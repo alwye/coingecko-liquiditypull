@@ -12,7 +12,16 @@ const NEW_ROW_MS = 10_000;
 // 'Bots' is inferred from the flag rule's wallet pattern, so the headline says the pattern points to them.
 // A replay's data does not change and its clock is stopped: one read of it is enough.
 export const isReplay = (body) => body?.mode === 'replay';
-const VERDICT = 'Busy new PumpSwap pools whose trading pattern points to bots, and whose maker holds all the liquidity. Tollbooth follows each one on Solana until the liquidity leaves.';
+// The trading test (README, 'Can you trade them?'): rules fixed first, then run once on pools they had not seen.
+// Figures from studies/trading-2026-12-14.json.
+export const TRADE_TEST = Object.freeze({
+  lead: 'No rule held up. We traded every new pool made by a wallet, seconds after its create. Each rule was fixed first, then run on new pools it had never seen. Two passed a first test, then lost on the next pools. One of them:',
+  figs: Object.freeze([
+    { fig: '+3.2%', label: 'a trade on 891 new pools', note: '13 Dec 2026, 13:00 to 19:30 UTC. 128 paper trades.', cls: 'fig' },
+    { fig: '−9.4%', label: 'a trade on the next 540', note: '19:30 to 23:40 UTC, same rule. 64 paper trades.', cls: 'red' },
+    { fig: '−1.0%', label: 'a trade over both', note: '192 paper trades of 1 SOL, after fees, price impact and 1.5 s of latency.', cls: 'red' },
+  ]),
+});
 
 function decode(s) {
   try {
@@ -44,7 +53,7 @@ async function page(r, root, path) {
 function main() {
   const path = location.pathname;
   const r = route(path);
-  const root = ui.shell({ path, address: r.address });
+  const root = ui.shell({ path, address: r.address, check: r.name !== 'board' });
   if (r.name === 'board') return board(root);
   ui.poll('/api/board', { every: REFRESH_MS, until: isReplay, onData: ui.setStatus, onError: ui.setStatusError });
   if (r.name === 'missing') {
@@ -73,12 +82,13 @@ function board(root) {
     every: REFRESH_MS,
     until: isReplay,
     onData(body) {
-      ui.setStatus(body);
       const keep = scrollAnchors();
       if (!shown) {
         root.replaceChildren(view.el);
         shown = true;
       }
+      // After the view is in the page: the status sets the check note under the board's own check row.
+      ui.setStatus(body);
       view.update(body);
       keepScroll(keep);
     },
@@ -108,38 +118,29 @@ const V1_PULL = "Found in the API's liquidity events (before the 10 s watch star
 // The board's sections, built once; update(body) rewrites what changed. Open panels, the check row's
 // text, focus and the scroll position stay as they are.
 function boardView() {
-  const recordLine = el('p', 'record-line');
-  const tiles = [0, 1, 2, 3].map(() => {
-    const fig = el('span', 'tile-fig');
-    const label = el('span', 'tile-label');
-    const note = el('span', 'tile-note');
-    return { el: el('a', { href: '/record', class: 'tile' }, fig, label, note), fig, label, note };
+  const headline = el('h1', 'headline');
+  const lead = el('p', 'lead');
+  const curveBox = el('div', 'curve-slot');
+  const curveNote = el('p', 'curve-note');
+  const facts = [0, 1, 2].map(() => {
+    const fig = el('span', 'fact-fig');
+    const label = el('span', 'fact-label');
+    const note = el('span', 'fact-note');
+    return { el: el('a', { href: '/record', class: 'fact' }, fig, label, note), fig, label, note };
   });
+  let curveKey = '';
 
-  let open = false;
-  const proofText = el('span');
-  const SHOW_WHAT = 'pools already empty on Solana when first seen';
-  const showBtn = el('button', { type: 'button', class: 'show-btn', 'aria-expanded': 'false', 'aria-controls': 'already-empty', 'aria-label': `Show ${SHOW_WHAT}` }, 'Show');
-  const proof = el('p', 'proof', proofText, ' ', showBtn);
-  const emptyTable = ui.table({ columns: EMPTY_COLUMNS, key: (r) => r.pool, href: (r) => ui.checkHref(r.pool), label: 'Pools already empty on Solana when first seen', empty: 'None.', className: 't-empty' });
-  const panel = el('div', { class: 'proof-panel', id: 'already-empty', hidden: true }, emptyTable.el);
-  let lastEmpty = [];
-  showBtn.addEventListener('click', () => {
-    open = !open;
-    panel.hidden = !open;
-    showBtn.textContent = open ? 'Hide' : 'Show';
-    showBtn.setAttribute('aria-expanded', String(open));
-    showBtn.setAttribute('aria-label', `${open ? 'Hide' : 'Show'} ${SHOW_WHAT}`);
-    if (open) emptyTable.update(lastEmpty);
-  });
+  const summary = el('section', { class: 'hero', 'aria-label': 'The record so far' },
+    el('div', 'hero-text', headline, lead, el('p', 'use', 'Paste a token before you trade it, or give your bot the flagged mints: ', ui.link('/api/flags.txt', '/api/flags.txt'), '.'), ui.checkRow()),
+    el('figure', 'hero-curve', el('figcaption', 'curve-title', 'Share of counted pools pulled, by time after the flag'), curveBox, curveNote),
+    el('div', 'facts', facts.map((f) => f.el)),
+    ui.caption('pools and flags from the API; pulls, signers and liquidity adds read on Solana'));
 
-  const summary = el('section', { class: 'summary', 'aria-label': 'The record so far' },
-    el('h1', 'verdict', VERDICT),
-    recordLine,
-    el('div', 'tiles', tiles.map((t) => t.el)),
-    proof,
-    panel,
-    ui.caption('pulls, signers, vaults and liquidity adds read on Solana'));
+  const test = el('section', { class: 'sec trade-test', 'aria-labelledby': 'test-h' },
+    el('h2', { id: 'test-h' }, 'Can you trade them?'),
+    el('p', 'sub', TRADE_TEST.lead),
+    el('div', 'test-figs', TRADE_TEST.figs.map((f) => el('div', 'test-fig', el('span', `test-num ${f.cls}`, f.fig), el('span', 'fact-label', f.label), el('span', 'fact-note', f.note)))),
+    ui.caption('paper trades on the API\'s new pools and second candles; seeds and pulls read on Solana', ui.outLink(ui.SOURCE.tradeTest, 'How it was tested'), 'Not advice.'));
 
   const tradingSub = el('p', 'sub');
   const trading = ui.table({
@@ -158,7 +159,7 @@ function boardView() {
     label: 'Pulled in the last 24 hours', empty: 'No pulls in the last 24 hours.', className: 't-pulls',
     rowClass: (r) => (r.kind === 'pull' ? 'is-pull' : null),
   });
-  const more = el('p', 'more', 'All pulls: ', ui.link('/record', 'Record'), ' · ', ui.link('/api/record.csv', 'CSV', { download: 'tollbooth-record.csv' }));
+  const more = el('p', 'more', 'All pulls: ', ui.link('/record', 'Record'), ' · ', ui.link('/api/record.csv', 'CSV', { download: 'liquiditypull-record.csv' }));
   const pulledSec = el('section', { class: 'sec', 'aria-labelledby': 'pulled-h' },
     el('h2', { id: 'pulled-h' }, 'Pulled in the last 24 hours'), pulledSub, pulls.el, more, ui.caption('pulls and signers read on Solana'));
 
@@ -168,18 +169,23 @@ function boardView() {
   function update(b) {
     mode = b.mode === 'replay' ? 'replay' : 'live';
     const rec = b.record || {};
-    recordLine.textContent = recordText(rec);
-    tileTexts(b).forEach((t, i) => {
-      tiles[i].fig.textContent = t.fig;
-      tiles[i].label.textContent = t.label;
-      tiles[i].note.textContent = t.note;
+    const h = heroText(b);
+    const [pre, fig, post] = h.headline;
+    headline.replaceChildren(pre, fig ? el('span', 'fig', fig) : '', post);
+    lead.textContent = h.lead;
+    factTexts(b).forEach((t, i) => {
+      facts[i].fig.textContent = t.fig;
+      facts[i].label.textContent = t.label;
+      facts[i].note.textContent = t.note;
     });
-
-    const se = rec.notCounted?.seenEmpty;
-    lastEmpty = Array.isArray(b.alreadyEmpty) ? b.alreadyEmpty : [];
-    proof.hidden = !(se?.n > 0);
-    if (se?.n > 0) proofText.textContent = proofLine(se);
-    if (open) emptyTable.update(lastEmpty);
+    const km = rec.km || {};
+    const key = JSON.stringify([km.curve?.length, km.curve?.at(-1), km.medianMin]);
+    if (key !== curveKey) {
+      curveKey = key;
+      curveBox.firstChild?.destroy?.();
+      curveBox.replaceChildren(ui.pullCurve(km.curve, km.medianMin));
+    }
+    curveNote.textContent = curveText(rec);
 
     const every = Number.isFinite(b.settings?.watchSeconds) ? b.settings.watchSeconds : 10;
     const tradingRows = Array.isArray(b.trading) ? b.trading : [];
@@ -189,7 +195,7 @@ function boardView() {
     if (tradingEmpty) tradingEmpty.textContent = words.empty;
     tradingSub.textContent = tradingSubText(mode, tradingRows, every);
     trading.update(tradingRows);
-    footnote.textContent = `Next 30 min: of flagged pools still trading this long after their flag, how many were pulled in the next 30 minutes. Record since ${since(rec.from)}. An average, not a forecast for this pool. A dash: fewer than 10 were at risk, so there is no rate.`;
+    footnote.textContent = 'Next 30 min: of the pools still trading this long after their flag, the share pulled in the next 30 minutes. Not a forecast. A dash: fewer than 10 to count.';
 
     const p = b.pulled || {};
     const rows = Array.isArray(p.rows) ? p.rows : [];
@@ -199,7 +205,7 @@ function boardView() {
     loaded = true;
   }
 
-  return { el: el('div', 'board', summary, tradingSec, pulledSec), update };
+  return { el: el('div', 'board', summary, test, tradingSec, pulledSec), update };
 }
 
 // A pull row that was not there before is highlighted for 10 s, through redraws.
@@ -221,64 +227,57 @@ function markNew(table, seen, loaded) {
 
 // ---------------------------------------------------------------- board text
 
-const since = (from) => (Number.isFinite(from) ? `${ui.utcDay(from)} ${ui.utcClock(from)} UTC` : 'its start');
 
-export function recordText(rec) {
+// The board's top: the headline ([before, figure, after]) and the lead.
+export function heroText(b) {
+  const rec = b?.record || {};
   const c = rec.counted || {};
-  const km = rec.km || {};
-  const start = Number.isFinite(rec.from) ? `Since ${ui.utcDay(rec.from, { year: true })} ${ui.utcClock(rec.from)} UTC` : 'So far';
-  if (!(c.n > 0)) return `${start}: no pools flagged while trading yet.`;
-  const m = km.medianMin;
-  const mins = Number.isFinite(m) ? Math.round(m) : null;
-  const half = mins === null ? 'Fewer than half were pulled so far' : m < 0.5 ? 'Half were pulled within a minute of the flag' : `Half were pulled within ${mins} ${ui.plural(mins, 'minute')} of the flag`;
-  return `${start}: ${ui.int(c.n)} counted ${ui.plural(c.n, 'pool')} flagged while trading, ${ui.int(c.pulled)} pulled. ${half} (Kaplan-Meier, n=${ui.int(km.n)}).`;
+  const s = rec.signers || {};
+  const m = rec.km?.medianMin;
+  const replay = b?.mode === 'replay';
+  // [before, figure, after]: the page shows the figure in red.
+  const mins = Number.isFinite(m) ? Math.max(1, Math.round(m)) : null;
+  const headline = !(c.n > 0) ? ['No pools flagged yet.', '', '']
+    : mins === null ? ['Fewer than half have been pulled so far.', '', '']
+      : ['Half were pulled within ', m < 0.5 ? 'a minute' : `${mins} ${ui.plural(mins, 'minute')}`, ' of the flag.'];
+  const span = replay && Number.isFinite(rec.from) && Number.isFinite(rec.to) ? `from ${ui.utcDay(rec.from)} to ${ui.utcDay(rec.to, { year: true })}`
+    : Number.isFinite(rec.from) ? `since ${ui.utcDay(rec.from, { year: true })}` : 'so far';
+  const all = s.read > 0 && s.read === s.pulls && s.byCreator === s.read;
+  const pulled = !(c.pulled > 0) ? '' : all ? ` ${ui.int(c.pulled)} were pulled, every one by the wallet that made the pool.` : ` ${ui.int(c.pulled)} ${ui.plural(c.pulled, 'was', 'were')} pulled.`;
+  const lead = !(c.n > 0)
+    ? 'New PumpSwap pools on Solana with bot-like trading, where the wallet that made the pool holds all the liquidity. None flagged yet.'
+    : `New PumpSwap pools on Solana with bot-like trading, where the wallet that made the pool holds all the liquidity. ${ui.int(c.n)} counted pools were flagged ${span} and followed on Solana.${pulled}`;
+  return { headline, lead };
 }
 
-export function tileTexts(b) {
-  const rec = b.record || {};
+// The line under the curve: what it counts.
+export function curveText(rec) {
+  const n = rec?.km?.n;
+  return Number.isFinite(n) && n > 0 ? `${ui.int(n)} counted pools, timed from each flag. Pools still trading count as not yet pulled (Kaplan-Meier).` : '';
+}
+
+// The three facts under the board's top: pulled, who signed, and liquidity from anyone else.
+export function factTexts(b) {
+  const rec = b?.record || {};
+  const c = rec.counted || {};
   const s = rec.signers || {};
-  const km = rec.km || {};
-  const row = (t) => (km.table || []).find((x) => x.t === t);
-  const share = (t, words) => {
-    const x = row(t)?.pulled;
-    return Number.isFinite(x) ? `${ui.percent(x)} within ${words}` : `none followed ${words} yet`;
-  };
-  const m = km.medianMin;
-  const rows = Array.isArray(b.trading) ? b.trading : [];
-  const trading = rows.length;
-  // From the rows the figure counts, quiet pools included (the record's lpBurned.trading leaves them out).
-  const burned = rows.filter((r) => r.lpBurned || r.walletMade === false).length;
-  // No LP tokens in supply at the flag and some burned, LP history not read yet: not "none burned".
-  const unread = rows.filter((r) => r.notCountedReason === 'lpUnread').length;
-  const lpNote = [
-    burned > 0 ? `${ui.int(burned)} ${ui.plural(burned, 'has', 'have')} burned LP.` : null,
-    unread > 0 ? `${ui.int(unread)} ${ui.plural(unread, 'has its', 'have their')} LP history not read yet.` : null,
-  ].filter(Boolean).join(' ') || 'None have burned LP.';
   const adds = rec.outsideAdds || {};
-  // What the signer figure rules out: counted pools are not picked by who holds their LP tokens, so a pull by
-  // a wallet they were moved to counts as another wallet; and signers come from the transaction, not from the
-  // API's tx_from_address, which can be a separate fee payer.
-  const signerNote = 'Signers read from each pull transaction on Solana. LP tokens moved to another wallet would show as another signer.';
+  const rows = Array.isArray(b?.trading) ? b.trading : [];
   return [
+    {
+      fig: c.n > 0 ? `${ui.int(c.pulled)} of ${ui.int(c.n)}` : DASH,
+      label: 'counted pools pulled',
+      note: `${ui.int(rows.length)} ${tradingWords(b?.mode).tile}.`,
+    },
     {
       fig: s.read > 0 ? `${ui.int(s.byCreator)} of ${ui.int(s.read)}` : DASH,
       label: 'pulls signed by the wallet that made the pool',
-      note: s.read > 0 && s.read < s.pulls ? `${signerNote} ${ui.int(s.read)} of ${ui.int(s.pulls)} read so far.` : s.read > 0 ? signerNote : 'No pull transaction read on Solana yet.',
-    },
-    {
-      fig: !Number.isFinite(m) ? DASH : m < 0.5 ? '<1 min' : `${Math.round(m)} min`,
-      label: Number.isFinite(m) ? 'half of flagged pools pulled by then' : 'fewer than half of flagged pools pulled so far',
-      note: `${share(30, '30 min')}, ${share(120, '2 h')}. Pools still trading count as not yet pulled.`,
-    },
-    {
-      fig: ui.int(trading),
-      label: `flagged ${ui.plural(trading, 'pool')} ${tradingWords(b.mode).tile}`,
-      note: lpNote,
+      note: s.read > 0 && s.read < s.pulls ? `Read from each pull transaction on Solana; ${ui.int(s.read)} of ${ui.int(s.pulls)} read so far.` : 'Read from each pull transaction on Solana.',
     },
     {
       fig: ui.int(adds.adds),
       label: ui.plural(adds.adds, 'liquidity add by another wallet', 'liquidity adds by other wallets'),
-      note: `in ${ui.int(adds.poolsRead)} ${ui.plural(adds.poolsRead, 'pool')} whose liquidity history was read on Solana from creation, as for pools flagged before the 10 s watch started. The watch reads the others from their flag on.`,
+      note: `In the ${ui.int(adds.poolsRead)} ${ui.plural(adds.poolsRead, 'pool')} read on Solana from creation.`,
     },
   ];
 }
@@ -289,10 +288,6 @@ export function tradingSubText(m, rows, every) {
   if (m !== 'replay') return `Flagged pools that still hold their SOL. Read on Solana every ${every} seconds.`;
   if (rows.length && !rows.some((r) => Number.isFinite(r.solNow))) return 'Flagged pools still trading when the recording ended. This recording has no Solana reads of them.';
   return `Flagged pools that still held their SOL when the recording ended. Read on Solana every ${every} seconds.`;
-}
-
-function proofLine(se) {
-  return `${ui.int(se.n)} more ${ui.plural(se.n, 'pool was', 'pools were')} already empty on Solana when first seen, while the API still showed ${ui.usd(se.apiReserveUsd)} of reserve (${ui.int(se.vaultsRead)} of ${ui.int(se.n)} vaults read). Not counted.`;
 }
 
 function pulledLine(p, shown) {
@@ -455,21 +450,14 @@ const TRADING_COLUMNS = [
   { label: 'Creator', line: 3, cls: 'c-creator', cell: creatorCell },
 ];
 
-const EMPTY_COLUMNS = [
-  { label: 'Token', cls: 'c-tok', cell: tokenCell },
-  { label: 'API reserve at first sight', num: true, cell: (r) => ui.usd(r.apiReserveUsd) },
-  { label: 'SOL in vault', num: true, cell: (r) => (Number.isFinite(r.solInVault) ? ui.sol(r.solInVault) : el('span', 'muted', 'not read')) },
-  { label: 'First seen (UTC)', num: true, cell: (r) => ui.utcTime(r.firstSeenAt, { utc: false }) },
-];
-
 // ---------------------------------------------------------------- scroll
 
-// The redraw keeps what the reader looks at in place: the first heading, tile row or table row still
+// The redraw keeps what the reader looks at in place: the first heading, fact row or table row still
 // on screen is measured before and after, and the page scrolls by the difference.
 function scrollAnchors() {
   if (window.scrollY <= 0) return null;
   const out = [];
-  for (const e of document.querySelectorAll('#page h2, #page .tiles, #page .proof, #page tr[data-key]')) {
+  for (const e of document.querySelectorAll('#page h2, #page .facts, #page tr[data-key]')) {
     const r = e.getBoundingClientRect();
     if (r.bottom > 0 && r.height > 0) out.push({ e, key: e.dataset.key ?? null, body: e.parentElement, top: r.top });
     if (out.length >= 4) break;

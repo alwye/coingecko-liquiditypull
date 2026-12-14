@@ -44,10 +44,10 @@ const SLASHED = /^\/(record|check\/[^/]+)\/+$/;
 
 // index.html carries this line; page() puts the share tags in its place.
 export const SHARE_MARK = '<!-- share tags -->';
-const SITE = 'Tollbooth';
-const SHARE_TEXT = 'Busy new PumpSwap pools whose maker holds all the liquidity, followed on Solana until the liquidity leaves. Paste a token before a trade, or read the flags as a skip list. Powered by Coingecko API.';
+const SITE = 'Liquidity Pull';
+const SHARE_TEXT = 'Busy new Solana pools where the wallet that made the pool holds all the liquidity. Of 1,905 counted pools flagged from 6 to 12 Dec 2026, 1,897 were pulled, half within 39 minutes of the flag. Paste a token to check it. Powered by Coingecko API.';
 // public/og.png: the board in replay at 1200x630.
-export const SHARE_IMAGE = Object.freeze({ path: '/og.png', type: 'image/png', width: 1200, height: 630, alt: 'The Tollbooth board: the record of flagged PumpSwap pools and how fast their liquidity was pulled.' });
+export const SHARE_IMAGE = Object.freeze({ path: '/og.png', type: 'image/png', width: 1200, height: 630, alt: 'Liquidity Pull: half of the counted PumpSwap pools were pulled within 39 minutes of the flag, with the curve of how fast their liquidity was pulled.' });
 // A plain host name or IPv4 address, and an optional port: nothing else from a Host header gets into a page.
 const PLAIN_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::(\d{1,5}))?$/i;
 // A path that goes into og:url as it is: the pages' own paths are made of these characters.
@@ -271,7 +271,6 @@ export function boardPayload(ctx) {
     record: summary(all, now),
     trading: trading.map((p) => tradingRow(p, { now, km, creators, mine, live })),
     pulled: { last24h: recent.length, ...tally(recent), rows: recent.slice(0, PULLS_ON_BOARD).map(pullRow) },
-    alreadyEmpty: all.filter((p) => notCountedReason(p) === 'seenEmpty').sort((a, b) => b.flaggedAt - a.flaggedAt).map(emptyRow),
   };
 }
 
@@ -506,7 +505,7 @@ export function createHandler(ctx) {
       if (p === '/api/record.csv') {
         const replay = ctx.mode === 'replay';
         return send(req, res, 200, 'text/csv; charset=utf-8', csv(ctx.store.all(), { replay }), {
-          headers: { ...CORS, 'content-disposition': 'attachment; filename="tollbooth-record.csv"', 'x-attribution': `${attributionLine()}${replay ? REPLAY_NOTE : ''}` },
+          headers: { ...CORS, 'content-disposition': 'attachment; filename="liquiditypull-record.csv"', 'x-attribution': `${attributionLine()}${replay ? REPLAY_NOTE : ''}` },
         });
       }
       if (p === '/api/flags') return flags(req, res, url, false);
