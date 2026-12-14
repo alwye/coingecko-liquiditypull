@@ -19,7 +19,7 @@ const TRY_ONE = 'Try a pulled one: ';
 const RUN_IT = 'Run it in the README';
 const BOX_TITLE = 'How pools like this ended';
 // How a pull took the SOL out, as the check's sentence says it (src/check.js pullSentence).
-const SHAPES = { withdraw: 'In one transaction.', 'withdraw + sell': 'In one transaction that also swapped tokens.', 'in steps': 'In steps.' };
+const SHAPES = { withdraw: 'in one transaction', 'withdraw + sell': 'in one transaction that also swapped tokens', 'in steps': 'in steps' };
 const STATUS_WORD = { trading: 'trading', quiet: 'quiet', emptied: 'emptied', stopped: 'not followed', pulled: 'pulled' };
 const FIRST_POOLS = 8; // a wallet's pools shown before 'All N pools'
 
@@ -118,7 +118,7 @@ function view(page, recState) {
     }
     if (rec) out.append(head({ address: page.address, rec }));
     out.append(failLine(page, c.error));
-    if (rec) out.append(...recordParts(rec, watch));
+    if (rec) out.append(...recordParts(rec, watch, false));
     else if (recLine) out.append(recLine);
     return out;
   }
@@ -130,10 +130,17 @@ function view(page, recState) {
   const symbol = b.token?.symbol ?? rec?.pool?.symbol ?? null;
   ui.setTitle(symbol || ui.short(b.address || page.address), b.statusText);
   out.append(result(b, rec, page.address, page.km));
-  if (rec) out.append(...recordParts(rec, watch));
+  if (rec) out.append(...recordParts(rec, watch, namesPumpSwap(b)));
   else if (recLine) out.append(recLine);
   if (b.wallet?.pools?.length) out.append(walletPools(b.wallet));
   return out;
+}
+
+// Whether the check's own lines already name PumpSwap (src/check.js says 'PumpSwap, the exchange' the first
+// time): the fee line under the timeline then says just 'PumpSwap'.
+export function namesPumpSwap(b) {
+  const texts = [b?.statusText, b?.sentence, b?.flagRule?.text, ...(Array.isArray(b?.facts) ? b.facts.map((f) => f?.text) : []), ...(Array.isArray(b?.notes) ? b.notes : [])];
+  return texts.some((t) => typeof t === 'string' && t.includes('PumpSwap'));
 }
 
 // Replay, an address it does not have: the server's line as text and links. The pool it offers to try
@@ -189,7 +196,8 @@ function recordFail(page, e) {
     btn);
 }
 
-// The header, the sentence, 'Spotting rule now', notes, facts and the box, with the line that closes the result.
+// The header, the sentence, whether the pool is busy now (the rule line), notes, facts and the box, with the
+// line that closes the result.
 function result(b, rec, address, km = null) {
   const facts = Array.isArray(b.facts) ? b.facts.filter((f) => typeof f?.text === 'string') : [];
   // When the sentence is also a fact (a wallet's history, 'No account on Solana.'), it takes that fact's tag.
@@ -244,7 +252,7 @@ function head({ address, b = null, rec = null, sentence = null, rule = null, not
   const chip = b ? el('span', { class: `ck-chip${chipClass(b)}` }, b.statusText || 'Not available') : null;
 
   const ids = [];
-  if (mint) ids.push(idLine('Mint', mint, 'mint'));
+  if (mint) ids.push(idLine('Token', mint, 'token address'));
   if (pool) ids.push(idLine('Pool', pool, 'pool address'));
   if (!ids.length) ids.push(kind === 'wallet' ? idLine('Wallet', address, 'wallet') : idLine('Address', address, 'address'));
 
@@ -270,7 +278,7 @@ function chipClass(b) {
   return b.status ? '' : ' is-na';
 }
 
-// 'Mint  5wDw…Fjjc  [copy]': the address short, the full one in the title and in the copy button.
+// 'Token  5wDw…Fjjc  [copy]': the address short, the full one in the title and in the copy button.
 function idLine(label, value, what) {
   return el('p', 'ck-id',
     el('span', 'ck-id-k', label),
@@ -278,15 +286,21 @@ function idLine(label, value, what) {
     ui.copyButton(value, { what }));
 }
 
-// 'Spotting rule now: met. Reasons.' with its first words set apart. A rule from stored record values says
-// when they were read ('Spotting rule at the last API read (06:10 UTC): met'); one read now gets the source tag.
-// 'Flag rule' and 'values read' are an older server's wording of the same.
+// The rule line with its first words set apart: 'Busy now: 25 times the money in the pool traded in 40
+// minutes; ...', or for stored record values, when they were read ('Busy by the API's figures at the app's last look (03:05
+// UTC): ...'). One read now gets the source tag. 'Spotting rule' and 'Flag rule' are an older server's words.
+const RULE_KEY = /^((?:(?:Busy by the API's figures|Not busy by the API's figures|Not known) at the app's last look(?: \([^)]*\))?|Busy now|Not busy now|Not known now):|(?:Spotting|Flag) rule (?:now|at the last API read \([^)]*\)): (?:not available|not known|not met|met))([\s\S]*)$/;
+export function ruleParts(text) {
+  const m = RULE_KEY.exec(text);
+  const stored = /at the app's last look|^(?:Spotting|Flag) rule at the last API read/.test(text) || text.includes('values read');
+  return { key: m ? m[1] : null, rest: m ? m[2] : text, stored };
+}
+
 function ruleLine(rule) {
   if (!rule || typeof rule.text !== 'string') return null;
-  const m = /^((?:Spotting|Flag) rule (?:now|at the last API read \([^)]*\)): (?:not available|not known|not met|met))([\s\S]*)$/.exec(rule.text);
-  const stored = /^(?:Spotting|Flag) rule at the last API read/.test(rule.text) || rule.text.includes('values read');
+  const { key, rest, stored } = ruleParts(rule.text);
   const tag = finite(rule.at) && !stored ? sourceTag({ source: 'Coingecko API', at: rule.at }) : null;
-  return el('p', 'ck-rule', m ? [el('span', 'ck-rule-k', m[1]), m[2]] : rule.text, tag ? [' ', tag] : null);
+  return el('p', 'ck-rule', key ? [el('span', 'ck-rule-k', key), rest] : rule.text, tag ? [' ', tag] : null);
 }
 
 // The grey word after a fact: where it was read ('Solana', 'Coingecko API', 'Record'), with the read time,
@@ -304,7 +318,7 @@ function linkRefs(b) {
   const wallet = (a) => {
     if (!ui.isAddress(a) || seen.has(a)) return;
     seen.add(a);
-    refs.push({ find: ui.short(a), make: () => walletRef(a) });
+    refs.push({ find: ui.short(a), punct: true, make: (punct) => walletRef(a, 'wallet', punct) });
   };
   wallet(b.pool?.creator);
   for (const s of Array.isArray(b.pull?.signers) ? b.pull.signers : []) wallet(s);
@@ -316,13 +330,22 @@ function linkRefs(b) {
   return refs;
 }
 
-// A wallet written short in a line of text: a link to its check, with the full value in the title and Copy.
-function walletRef(a, what = 'wallet') {
+// A wallet written short in a line of text: a link to its check, with the full value in the title, and Copy
+// after it. punct: the comma or full stop that follows the address in the text, put before Copy, so it does
+// not float on its own after the button ('Made by the wallet FRYD…KK36.' then Copy).
+function walletRef(a, what = 'wallet', punct = '') {
   const copy = ui.copyButton(a, { what });
   copy.classList.add('copy-inl');
-  return [ui.link(ui.checkHref(a), ui.short(a), { class: 'ck-inl', title: `Check wallet ${a}` }), copy];
+  return [ui.link(ui.checkHref(a), ui.short(a), { class: 'ck-inl', title: `Check wallet ${a}` }), punct, copy].filter((x) => x !== '');
 }
 
+// A line of the check's text as page parts: its short addresses linked (for tests too).
+export function factParts(text, b) {
+  return rich(text, linkRefs(b));
+}
+
+// The text with each ref's short form made into its link. A ref whose make() takes the punctuation after it
+// (a wallet with Copy) gets it, and the text goes on after that.
 function rich(text, refs) {
   let parts = [String(text)];
   for (const r of refs) {
@@ -332,8 +355,10 @@ function rich(text, refs) {
       let i = 0;
       for (let j = p.indexOf(r.find); j >= 0; j = p.indexOf(r.find, i)) {
         if (j > i) out.push(p.slice(i, j));
-        out.push(r.make());
         i = j + r.find.length;
+        const punct = r.punct ? /^[.,;:]/.exec(p.slice(i))?.[0] ?? '' : '';
+        out.push(r.make(punct));
+        i += punct.length;
       }
       if (i < p.length) out.push(p.slice(i));
       return out;
@@ -368,11 +393,12 @@ function failLine(page, e) {
 
 // ---------------------------------------------------------------- pools in the record
 
-function recordParts(rec, watch) {
+// named: the check's lines above already name PumpSwap (namesPumpSwap).
+function recordParts(rec, watch, named = true) {
   const out = [];
   const chart = solSection(rec, watch) ?? usdSection(rec);
   if (chart) out.push(chart);
-  out.push(timelineSection(rec));
+  out.push(timelineSection(rec, named));
   return out;
 }
 
@@ -397,9 +423,15 @@ function range(rec, first, last) {
   return { from, to: Math.max(last, ...later), flagAt, flagIn };
 }
 
-// Red markers: liquidity transactions (adds, removes, the pull and its follow-ups) and a pull that has
-// no transaction in the list.
-function markers(rec, from, to) {
+// An SPL burn of pool shares, not a PumpSwap withdraw: the burn takes no SOL. Entries stored without
+// `withdraw` (read before the withdraw instruction was looked at) are a burn when no SOL left the vault, as
+// the server's rule (src/lpstate.js isWithdraw) takes them.
+const isBurn = (e) => e?.kind === 'remove' && (typeof e.withdraw === 'boolean' ? !e.withdraw : !(e.solOut > 0));
+
+// Red markers, each with its label on the chart: money put in or taken out, pool shares burned, the pull
+// and what was taken out after it, and a pull that has no transaction in the list. The pull comes first: the
+// chart labels markers in order where there is room (ui.js placeLabels), and its label matters most.
+export function markers(rec, from, to) {
   const p = rec.pool;
   const pull = p.pull || null;
   const follow = new Set((pull?.followUps || []).map((f) => f?.sig).filter(Boolean));
@@ -409,17 +441,18 @@ function markers(rec, from, to) {
     if (!finite(e?.at) || e.at < from || e.at > to || (e.kind !== 'add' && e.kind !== 'remove')) continue;
     const isPull = !!pull?.sig && e.sig === pull.sig;
     pullDrawn ||= isPull;
-    out.push({ at: e.at, label: isPull ? 'Pull' : follow.has(e.sig) ? 'Follow-up removal' : e.kind === 'add' ? 'Liquidity added' : 'Liquidity removed' });
+    out.push({ at: e.at, label: isPull ? 'Pulled' : follow.has(e.sig) ? 'More taken out' : e.kind === 'add' ? 'Money put in' : isBurn(e) ? 'Pool shares burned' : 'Money taken out' });
   }
   const t = pullTime(p);
   if (t !== null && !pullDrawn && !(rec.liq || []).some((e) => pull?.sig && e?.sig === pull.sig) && t >= from && t <= to) {
-    out.push({ at: t, label: finite(pull.at) ? 'Pull' : 'Pull seen' });
+    out.push({ at: t, label: finite(pull.at) ? 'Pulled' : 'Pulled (seen)' });
   }
-  return out;
+  const pulled = (m) => m.label.startsWith('Pulled');
+  return [...out.filter(pulled), ...out.filter((m) => !pulled(m))];
 }
 
-// 'SOL in the pool': the vault read every few seconds, plus the vault before and after each liquidity
-// transaction at its block time, so a pull drops where its block is.
+// 'SOL in the pool': the pool's SOL account read every few seconds, plus that account before and after each
+// transaction that put money in or took it out, at the transaction's time, so a pull drops where it happened.
 function solSection(rec, watch) {
   const p = rec.pool;
   const reads = cleanPoints(rec.sol).sort((a, b) => a[0] - b[0]);
@@ -442,14 +475,14 @@ function solSection(rec, watch) {
     label: 'SOL in the pool', unit: 'SOL', minTop: 0.01, flagAt: flagIn ? flagAt : null, markers: markers(rec, from, to), from, to,
   });
   const vault = ui.isAddress(p.chain?.solVault) ? p.chain.solVault : null;
-  const vaultCopy = vault ? ui.copyButton(vault, { what: 'SOL vault' }) : null;
+  const vaultCopy = vault ? ui.copyButton(vault, { what: "the pool's SOL account" }) : null;
   vaultCopy?.classList.add('copy-inl');
   // One span: the caption is a flex row, and loose text beside the link would wrap as separate pieces.
   const cap = el('p', 'caption ck-solcap', el('span', null,
-    'Read on Solana from the SOL vault ',
-    vault ? [ui.solscanLink('account', vault, ui.short(vault), { title: `SOL vault ${vault} on Solscan` }), vaultCopy] : null,
+    `Read on Solana from the pool's SOL account${vault ? ' ' : ''}`,
+    vault ? [ui.solscanLink('account', vault, ui.short(vault), { title: `The pool's SOL account ${vault} on Solscan` }), vaultCopy] : null,
     watch ? ` every ${watch}${ui.NBSP}s` : '',
-    inTx ? ', and in each liquidity transaction at its block time.' : '.',
+    inTx ? ', and in each transaction that put money in or took it out.' : '.',
     !flagIn && flagAt !== null ? ` Reads start ${when(reads[0][0])}; the pool was spotted ${when(flagAt)}.` : null));
   return section('ck-sol', 'SOL in the pool', chart, cap);
 }
@@ -463,10 +496,10 @@ function usdSection(rec) {
   if (pts.length < 2) return null;
   const { from, to, flagAt, flagIn } = range(rec, pts[0][0], pts.at(-1)[0]);
   const chart = ui.chart(pts.filter((x) => x[0] >= from && x[0] <= to), {
-    label: 'Value of the SOL side in USD', unit: 'USD', value: (v) => ui.usd(v), axis: usdAxis,
+    label: 'SOL in the pool, in USD', unit: 'USD', value: (v) => ui.usd(v), axis: usdAxis,
     flagAt: flagIn ? flagAt : null, markers: markers(rec, from, to), from, to,
   });
-  return section('ck-usd', 'Value of the SOL side in USD', chart, ui.caption('read every 5 min (recorded before v2)'));
+  return section('ck-usd', 'SOL in the pool, in USD', chart, ui.caption('read every 5 min, before the app read Solana every 10 s'));
 }
 
 function section(id, title, ...kids) {
@@ -475,54 +508,64 @@ function section(id, title, ...kids) {
 
 // ---------------------------------------------------------------- timeline
 
-// Who signed: the creator, or another wallet (linked to its check, with Copy). Not read: 'not read yet'
-// live; 'not read' for a v1 pull (nothing will read it) and in replay (nothing more is read).
-function signerParts(e, { v1 = false } = {}) {
-  if (e?.byCreator === true) return ['signed by the creator'];
+// Who signed, after the event's first word: ' by its creator', or ' by the wallet X, not its creator' (X
+// linked to its check, with Copy). Not read: no 'by', and a sentence after the event: 'Who signed it is not
+// read yet.' live; 'was not read' for a v1 pull (nothing will read it) and in replay (nothing more is read).
+function signer(e, { v1 = false } = {}) {
+  if (e?.byCreator === true) return { by: ' by its creator', unread: '' };
   const s = Array.isArray(e?.signers) ? e.signers.filter(ui.isAddress) : [];
-  if (e?.byCreator === false && s.length) return ['signed by ', walletRef(s[0], 'signer'), s.length > 1 ? ` and ${s.length - 1} more` : '', ', not the creator'];
-  return [v1 || mode === 'replay' ? 'signer not read' : 'signer not read yet'];
+  if (e?.byCreator === false && s.length) {
+    const more = s.length > 1 ? ` and ${s.length - 1} more,` : '';
+    return { by: [' by the wallet ', walletRef(s[0], 'signer', more ? '' : ','), more, ' not its creator'], unread: '' };
+  }
+  return { by: '', unread: v1 || mode === 'replay' ? ' Who signed it was not read.' : ' Who signed it is not read yet.' };
 }
 
 const solIn = (e) => (finite(e.solBefore) && finite(e.solAfter) ? e.solAfter - e.solBefore : finite(e.solOut) ? -e.solOut : null);
 
+// ' The app saw it 7 s later.': from the transaction's time to when the app saw the pull.
 function seenText(at, seenAt) {
   if (!finite(at) || !finite(seenAt)) return '';
   const ms = Math.max(0, seenAt - at);
-  return ` Seen ${ms < 599_500 ? `${Math.round(ms / SEC)}${ui.NBSP}s` : ui.duration(ms)} after the block.`;
+  return ` The app saw it ${ms < 599_500 ? `${Math.round(ms / SEC)}${ui.NBSP}s` : ui.duration(ms)} later.`;
 }
 
-// An event's text as parts (strings and nodes): 'Pull, signed by the creator: 100% of the LP tokens, 1,092 SOL out.'
+const sharesOf = (x) => (x >= 1 ? 'all its pool shares' : `${ui.percent(x)} of its pool shares`);
+
+// The record's reasons in the check's words (src/check.js plainReason): 'traded 11 times its liquidity in 32
+// minutes' is '11 times the money in the pool traded in 32 minutes'.
+export function plainReason(s) {
+  return String(s).replace(/^traded ([\d.,]+) times its (?:liquidity|size)\b/, '$1 times the money in the pool traded');
+}
+
+// An event's text as parts (strings and nodes): 'Pulled by its creator: all its pool shares, 1,278 SOL out, in
+// one transaction. The app saw it 7 s later.'
 function liqText(e, pull, follow) {
-  const signer = signerParts(e);
+  const { by, unread } = signer(e);
   if (e.kind === 'add') {
-    const parts = [finite(e.lpShare) ? `${ui.percent(e.lpShare)} more LP tokens` : null, finite(solIn(e)) ? `${ui.sol(solIn(e))} in` : null].filter(Boolean);
-    return ['Liquidity added, ', signer, parts.length ? `: ${parts.join(', ')}` : '', '.'];
+    const parts = [finite(e.lpShare) ? `${ui.percent(e.lpShare)} more pool shares` : null, finite(solIn(e)) ? `${ui.sol(solIn(e))} in` : null].filter(Boolean);
+    return ['Money put in', by, parts.length ? `: ${parts.join(', ')}` : '', `.${unread}`];
   }
-  if (e.kind === 'transfer') return ['LP tokens moved between wallets, ', signer, '.'];
-  const share = finite(e.lpShare) ? `${ui.percent(e.lpShare)} of the LP tokens` : null;
+  if (e.kind === 'transfer') return ['Pool shares moved between wallets', by, `.${unread}`];
   const out = finite(e.solOut) ? `${ui.sol(e.solOut)} out` : null;
-  const what = [share, out].filter(Boolean).join(', ');
+  const what = [finite(e.lpShare) ? sharesOf(e.lpShare) : null, out].filter(Boolean);
   if (pull && e.sig === pull.sig) {
-    const shape = SHAPES[pull.shape] ? ` ${SHAPES[pull.shape]}` : '';
-    return ['Pull, ', signer, what ? `: ${what}` : '', `.${shape}${seenText(e.at, pull.seenAt ?? e.seenAt)}`];
+    if (SHAPES[pull.shape]) what.push(SHAPES[pull.shape]);
+    return ['Pulled', by, what.length ? `: ${what.join(', ')}` : '', `.${unread}${seenText(e.at, pull.seenAt ?? e.seenAt)}`];
   }
-  // An SPL burn of LP tokens, not a PumpSwap withdraw: the burn takes no SOL. SOL out of the vault in the
-  // same transaction (a sell, say) is told apart from it. Entries stored without `withdraw` (read before the
-  // withdraw instruction was looked at) are a burn when no SOL left the vault, as the server's rule
-  // (src/lpstate.js isWithdraw) takes them.
-  if (typeof e.withdraw === 'boolean' ? !e.withdraw : !(e.solOut > 0)) {
+  // A burn takes no SOL: SOL out of the pool in the same transaction (a swap, say) is told apart from it.
+  if (isBurn(e)) {
     const part = finite(e.lpShare) ? `: ${ui.percent(e.lpShare)} of them` : '';
-    if (!(e.solOut > 0)) return ['LP tokens burned, ', signer, part, '. No SOL left the pool.'];
-    return ['LP tokens burned, ', signer, part, `. ${ui.sol(e.solOut)} left the pool in the same transaction.`];
+    if (!(e.solOut > 0)) return ['Pool shares burned', by, part, `. No SOL left the pool.${unread}`];
+    return ['Pool shares burned', by, part, `. ${ui.sol(e.solOut)} left the pool in the same transaction.${unread}`];
   }
-  if (follow.has(e.sig)) return ['Follow-up removal, ', signer, out ? `: ${out}` : '', '.'];
-  const more = e.sellInTx === true ? ' More SOL left in the same transaction than its share of the LP tokens.' : '';
-  return ['Liquidity removed, ', signer, what ? `: ${what}` : '', `.${more}`];
+  if (follow.has(e.sig)) return ['More money taken out after the pull', by, out ? `: ${out}` : '', `.${unread}`];
+  const more = e.sellInTx === true ? ' More SOL left in the same transaction than those pool shares were worth.' : '';
+  return ['Money taken out', by, what.length ? `: ${what.join(', ')}` : '', `.${more}${unread}`];
 }
 
-// Rows: made and spotted (Coingecko API), each liquidity transaction (Solana), the pull, emptied, no LP
-// tokens left in supply after a pull, and the end of following.
+// Rows: made and spotted (Coingecko API), each transaction that put money in or took it out (Solana), the
+// pull, emptied, no pool shares left after a pull, and the end of following.
 export function timelineRows(rec) {
   const p = rec?.pool || {};
   const rows = [];
@@ -530,11 +573,11 @@ export function timelineRows(rec) {
     if (finite(at)) rows.push({ at, order, key, text, source, sig });
   };
   add(p.createdAt, 0, 'made', 'Pool made.', 'Coingecko API');
-  const reasons = (Array.isArray(p.reasons) ? p.reasons : []).filter((x) => typeof x === 'string' && x);
+  const reasons = (Array.isArray(p.reasons) ? p.reasons : []).filter((x) => typeof x === 'string' && x).map(plainReason);
   add(p.flaggedAt, 3, 'flag', `${p.coldStart ? 'Spotted in a late scan' : 'Spotted'}${reasons.length ? `: ${reasons.join('; ')}` : ''}.`, 'Coingecko API');
   if (p.seenEmpty) {
     const s = p.chain?.solAtFlag;
-    add(p.flaggedAt, 4, 'seen-empty', `Already empty on Solana when first seen${finite(s) ? `: ${ui.sol(s)} in the vault` : ''}.`, 'Solana');
+    add(p.flaggedAt, 4, 'seen-empty', `Already empty on Solana when first seen${finite(s) ? `: ${ui.sol(s)} in the pool` : ''}.`, 'Solana');
   }
   const pull = p.pull || null;
   const follow = new Set((pull?.followUps || []).map((f) => f?.sig).filter(Boolean));
@@ -544,18 +587,20 @@ export function timelineRows(rec) {
   if (pt !== null && !liq.some((e) => pull.sig && e.sig === pull.sig)) {
     // A v1 pull found in the API's liquidity events was never read on Solana: no signer or SOL is claimed.
     const v1 = pull.source === 'v1' && typeof pull.byCreator !== 'boolean';
-    const out = !v1 && finite(pull.solOut) ? [', ', `${ui.sol(pull.solOut)} out`] : null;
-    const text = [finite(pull.at) ? 'Pull, ' : 'Pull seen, ', signerParts(pull, { v1 }), out, '.', SHAPES[pull.shape] ? ` ${SHAPES[pull.shape]}` : '',
-      v1 ? " Found in the API's liquidity events (before the 10 s watch started). Its transaction was not read on Solana." : ''];
+    const { by, unread } = signer(pull, { v1 });
+    const what = [!v1 && finite(pull.solOut) ? `${ui.sol(pull.solOut)} out` : null, SHAPES[pull.shape] ?? null].filter(Boolean);
+    const text = ['Pulled', by, what.length ? `: ${what.join(', ')}` : '', `.${unread}`,
+      finite(pull.at) ? '' : ' The time is when the app saw it.',
+      v1 ? " Found in the Coingecko API's list of money put in and taken out, before the app's 10 s watch started. Its transaction was not read on Solana." : ''];
     add(pt, 6, 'pull', text, v1 ? 'Coingecko API' : 'Solana', typeof pull.sig === 'string' ? pull.sig : null);
   }
-  if (p.status === 'emptied') add(p.emptiedAt, 7, 'emptied', 'Emptied by trading, with no change in LP tokens.', 'Solana');
+  if (p.status === 'emptied') add(p.emptiedAt, 7, 'emptied', 'Emptied by trading, with no change in pool shares.', 'Solana');
   // A pulled wallet-made pool whose LP mint supply is 0. Its lp_supply is the 100 units locked at creation,
   // plus any LP burnt before the pull (src/lpstate.js), so the row says only what the LP mint shows.
   if (p.status === 'pulled' && p.walletMade !== false && p.chain?.lpSupplyNow === 0) {
     const removes = liq.filter((e) => e.kind === 'remove');
     const at = removes.length ? removes.at(-1).at : pt;
-    add(at, 8, 'locked', 'No LP tokens left in supply.', 'Solana');
+    add(at, 8, 'locked', 'No pool shares left.', 'Solana');
   }
   add(p.stoppedAt, 9, 'stopped', 'No longer followed.', 'Record');
   return rows.sort((a, b) => a.at - b.at || a.order - b.order);
@@ -570,8 +615,10 @@ const TIMELINE_COLUMNS = [
   { label: 'Source', line: 1, end: true, cls: 'c-src', cell: (r) => el('span', 'muted', r.source) },
 ];
 
-// 'Its volume paid about $8.6k in fees into liquidity the creator owned, and $1.7k to the protocol.'
-export function feeText(rec) {
+// 'Trading paid about $4.5k in fees to the pool and $904 to PumpSwap (an estimate).' named: the page has named
+// PumpSwap already; else it is 'PumpSwap, the exchange' here. Where the fees to the pool went: to its pool
+// shares, which its creator held when its whole history is read and no other wallet put money in or got shares.
+export function feeText(rec, named = true) {
   const p = rec?.pool || {};
   const f = p.fees;
   if (!f || !finite(f.lpUsd) || !finite(f.protocolUsd)) return null;
@@ -579,13 +626,15 @@ export function feeText(rec) {
   const burned = p.lpBurned || p.walletMade === false;
   const historyRead = p.chain?.historyFrom === 'creation' || liq.some((e) => finite(e?.at) && e.at < p.flaggedAt);
   const others = liq.some((e) => e?.kind === 'transfer' || (e?.kind === 'add' && e.byCreator !== true));
-  const into = burned ? "into the pool's liquidity, whose LP tokens are burned"
-    : p.walletMade === true && historyRead && !others ? 'into liquidity the creator owned'
-      : "into the pool's liquidity";
-  const rest = [`${ui.usd(f.protocolUsd)} to the protocol`];
-  if (finite(f.creatorUsd) && f.creatorUsd > 0) rest.push(`${ui.usd(f.creatorUsd)} to the coin creator`);
-  const tail = rest.length === 1 ? `, and ${rest[0]}` : `, ${rest[0]} and ${rest[1]}`;
-  return `Its volume paid about ${ui.usd(f.lpUsd)} in fees ${into}${tail}. An estimate from the API's volume and the pool's fee rates.`;
+  const whose = burned ? ', whose pool shares are burned'
+    : p.walletMade === true && historyRead && !others ? ', whose pool shares its creator held'
+      : '';
+  const pool = `${ui.usd(f.lpUsd)} in fees to the pool${whose}`;
+  const exchange = `${ui.usd(f.protocolUsd)} to ${named ? 'PumpSwap' : 'PumpSwap, the exchange'}`;
+  const all = finite(f.creatorUsd) && f.creatorUsd > 0
+    ? `${pool}, ${exchange}${named ? '' : ','} and ${ui.usd(f.creatorUsd)} to the token's creator`
+    : `${pool}${whose ? ',' : ''} and ${exchange}`;
+  return `Trading paid about ${all} (an estimate).`;
 }
 
 function feeTitle(p) {
@@ -593,24 +642,25 @@ function feeTitle(p) {
   const v = p.volume;
   if (!r || !v || !finite(v.lifeUsd)) return null;
   const pct = (bps) => `${(bps / 100).toFixed(2).replace(/\.?0+$/, '')}%`;
-  const fees = [finite(r.lpBps) ? `${pct(r.lpBps)} to the pool's liquidity` : null, finite(r.protocolBps) ? `${pct(r.protocolBps)} to the protocol` : null, r.creatorBps > 0 ? `${pct(r.creatorBps)} to the coin creator` : null].filter(Boolean);
-  return `${ui.usd(v.lifeUsd)} of volume${v.exact ? '' : ' (estimated after its first day)'}; fees ${fees.join(', ')}`;
+  const fees = [finite(r.lpBps) ? `${pct(r.lpBps)} to the pool` : null, finite(r.protocolBps) ? `${pct(r.protocolBps)} to PumpSwap` : null, r.creatorBps > 0 ? `${pct(r.creatorBps)} to the token's creator` : null].filter(Boolean);
+  return `An estimate from the Coingecko API's volume and the pool's fee rates: ${ui.usd(v.lifeUsd)} traded${v.exact ? '' : ' (estimated after its first day)'}; fees ${fees.join(', ')}`;
 }
 
-function timelineSection(rec) {
+function timelineSection(rec, named = true) {
   const rows = timelineRows(rec);
   const t = ui.table({ columns: TIMELINE_COLUMNS, rows, key: (r) => r.key, fold: 'lines', label: 'Timeline', empty: 'Nothing recorded.', className: 't-tl' });
   const shown = Array.isArray(rec.liq) ? rec.liq.length : 0;
   const cut = finite(rec.liqTotal) && rec.liqTotal > shown
-    ? el('p', 'sub', `Showing the newest ${ui.int(shown)} of ${ui.int(rec.liqTotal)} liquidity transactions.`)
+    ? el('p', 'sub', `Showing the newest ${ui.int(shown)} of ${ui.int(rec.liqTotal)} transactions that put money in or took it out.`)
     : null;
-  const fee = feeText(rec);
+  const fee = feeText(rec, named);
   const pool = rec.pool?.pool;
-  // A pull v1 found in the API's liquidity events was not read on Solana; its row says so.
+  // A pull v1 found in the API's liquidity events was not read on Solana; its row says so. No pull: none named.
   const apiPull = rows.some((r) => r.key === 'pull' && r.source === 'Coingecko API');
+  const pulled = rec.pool?.status === 'pulled' && !apiPull;
   return section('ck-tl', 'Timeline', cut, t.el,
     fee ? el('p', { class: 'ck-fee', title: feeTitle(rec.pool) }, fee) : null,
-    ui.caption(apiPull ? 'Liquidity changes read on Solana' : 'Liquidity changes and pulls read on Solana',
+    ui.caption(pulled ? 'Money put in and taken out, and the pull, read on Solana' : 'Money put in and taken out, read on Solana',
       typeof pool === 'string' ? ui.link(`/api/pools/${enc(pool)}`, 'Record JSON', { title: "This pool's record as JSON" }) : null));
 }
 
@@ -650,7 +700,7 @@ function walletPools(w) {
   const cols = walletColumns(max || 1);
   const tbl = (rows, label) => ui.table({ columns: cols, rows, key: (r) => r.pool, href: (r) => ui.checkHref(r.pool), fold: 'lines', label, className: 't-wpools' }).el;
   const rest = summary
-    ? el('details', 'ck-more', el('summary', null, summary, icon('chevron-down', { size: 16, cls: 'ck-more-ico' })), tbl(more, `Its pools in this record, ${shown.length + 1} to ${shown.length + more.length}`))
+    ? el('details', 'ck-more', el('summary', null, summary, icon('chevron-down', { size: 16, cls: 'ck-more-ico' })), tbl(more, `Its pools the app spotted, ${shown.length + 1} to ${shown.length + more.length}`))
     : null;
-  return section('ck-wp', 'Its pools in this record', tbl(shown, 'Its pools in this record'), rest, ui.caption('pulls read on Solana'));
+  return section('ck-wp', 'Its pools the app spotted', tbl(shown, 'Its pools the app spotted'), rest, ui.caption('pulls read on Solana'));
 }

@@ -2,7 +2,7 @@
 
 **We watched 1,905 busy new Solana pools. Their creators pulled the SOL out of 1,897.**
 
-Every 10 minutes, Liquidity Pull spots busy new PumpSwap pools on Solana, and follows on Solana the ones whose creator can take the SOL out at any time. From 6 to 12 Dec 2026 it followed 1,905 of them. The creator pulled the SOL out of 1,897, half within 40 minutes of being spotted (as read on 12 Dec 2026 at 14:36 UTC). Paste a token before you trade it, or give your bot the list of spotted tokens (`/api/flags.txt`). We also tried trading new pools like these in their first seconds, on paper: no rule held up ([Can you trade them?](#can-you-trade-them)).
+Every 10 minutes, Liquidity Pull spots busy new PumpSwap pools on Solana, and follows on Solana the ones whose creator can take the SOL out at any time. From 6 to 12 Dec 2026 it followed 1,905 of them. The creator pulled the SOL out of 1,897, half within 40 minutes of being spotted (as read on 12 Dec 2026 at 14:36 UTC). Paste a token before you trade it, or give your bot the list of spotted tokens still trading (`/api/flags.txt`). We also tried trading new pools like these in their first seconds, on paper: no rule held up ([Can you trade them?](#can-you-trade-them)).
 
 **Site:** https://liquiditypull.darkarbs.com, a replay of the recording from 6 Dec 2026 04:52 to 12 Dec 2026 14:36 UTC. Run the same replay with no key: `npm run replay` ([Run it](#run-it)).
 
@@ -43,7 +43,7 @@ No rule we tested made money in a way that held up. We traded this kind of pool 
 - **Costs:** 0.30% pool fee each way, our own price impact, 1.5 s of latency on every order, failed orders, and the worse of each second's open and close. A pull before we are out loses the whole 1 SOL. Not counted: priority fees. A free Solana feed saw new pools a median 10.9 s late, so the rule could not run live on one.
 - **Estimated yield:** −1.0% a trade. At the pace of both runs, that is about −4.35 SOL a day for 1 SOL a trade, before fixed costs.
 - **Why it fails:** the gains and the losses sit in the same pools. In the second run, 8 wallets with no earlier pool in our logs (from 6 Dec) each seeded about 600 SOL and pulled it 16 to 21 s after the create. A filter on a maker's history cannot see a wallet used once.
-- **Joining as an outside LP fails too:** on 58 pools spotted on 6 Dec 2026, an outside LP lost money under all 22 exit rules tested that do not know when the pull comes ([the LP fee study](docs/METHOD.md#the-lp-fee-study)).
+- **Adding liquidity next to the creator fails too:** on 58 pools spotted on 6 Dec 2026, another wallet that added liquidity would have lost money under all 22 exit rules tested that do not know when the pull comes ([the LP fee study](docs/METHOD.md#the-lp-fee-study)).
 
 The pass bar, the rule, the costs and the source file of each figure: [studies/trading-2026-12-14.json](studies/trading-2026-12-14.json). The research data and code are not in this repo. Powered by [Coingecko API](https://www.coingecko.com/en/api/).
 
@@ -59,9 +59,9 @@ cd coingecko-liquiditypull
 npm run replay
 ```
 
-Open http://127.0.0.1:3000 (for another port: `PORT=3001 npm run replay`). The server plays the newest file in `replay/`, now `record-2026-12-12.json.gz`: 2,034 pools recorded from 6 Dec 2026 04:52 UTC to 12 Dec 2026 14:36 UTC. The pages show it with the clock stopped at 14:36 UTC and a banner that says so. The board shows the figures at the top of this page; `/record` lists the other 129 pools and why they are not counted.
+Open http://127.0.0.1:3000 (for another port: `PORT=3001 npm run replay`). The server plays the newest file in `replay/`, now `record-2026-12-12.json.gz`: 2,034 pools recorded from 6 Dec 2026 04:52 UTC to 12 Dec 2026 14:36 UTC. The pages show it with the clock stopped at 14:36 UTC; the top bar says "Replay of 6–12 Dec" and the footer gives the full span. The board shows the figures at the top of this page; `/record` lists the other 129 pools and why they are not counted.
 
-Start with a pulled pool: http://127.0.0.1:3000/check/gccDVggCUZCDF2fVaU7YbVgUz6z2KWAX4nExj7hS8aS (hosted: https://liquiditypull.darkarbs.com/check/gccDVggCUZCDF2fVaU7YbVgUz6z2KWAX4nExj7hS8aS), or any row under Pulled in the last 24 hours. Checks answer only for the pools, tokens and pool makers in the recording; any other address gets a line that says so, with that pulled pool to try. A live check of any address needs a key ([Live](#live)). A pool still trading when the recording ends shows "Trading when the recording ended"; who holds its LP tokens is not in the recording, so that fact is tagged "Not read in replay". Nothing leaves the process: fetch, sockets, DNS, child processes and workers are blocked.
+Start with a pulled pool: http://127.0.0.1:3000/check/gccDVggCUZCDF2fVaU7YbVgUz6z2KWAX4nExj7hS8aS (hosted: https://liquiditypull.darkarbs.com/check/gccDVggCUZCDF2fVaU7YbVgUz6z2KWAX4nExj7hS8aS), or any pull under "Last pulls before the recording ended" on the board. Checks answer only for the pools, tokens and pool creators in the recording; any other address gets a line that says so, with that pulled pool to try. A live check of any address needs a key ([Live](#live)). A pool still trading when the recording ends shows "Trading when the recording ended"; who holds its LP tokens is not in the recording, so that fact is tagged "Not read in replay". Nothing leaves the process: fetch, sockets, DNS, child processes and workers are blocked.
 
 ### Live
 
@@ -80,10 +80,10 @@ Not tested: the image has not been built yet. The commands, and Fly.io settings 
 
 ## Use it
 
-- **Board** (`/`): a short story you scroll. Every pool as a dot, going dark as it is pulled; how a pull works; what a typical pool looked like when spotted; how fast they were pulled; the wallets that made many of them; the trading test. Then the check, the pools still trading with the SOL in each read on Solana every 10 s, and the latest pulls with their signers.
-- **Check** (the box on the board and every page, or `/check/<address>`): a token, pool or wallet, read now. Who made the pool, how much of its LP tokens that wallet holds, the SOL in the pool, the maker's other PumpSwap pools and how many it withdrew, the API's volume and buyer counts, whether the pool would be spotted now, and for a pulled pool the pull and its signers. Each fact names its source (Solana, Coingecko API or Record) and when it was read.
-- **Record** (`/record`): Kaplan-Meier from the moment each pool was spotted, every pull with its signer and a Solscan link, the pools left out of the figures and why, gaps in watching, and the paper LP fee study.
-- **For bots**: `/api/flags` and `/api/flags.txt` (mints only, a skip list), `/api/check?address=` and `/api/record.csv`. Every JSON body starts with `attribution`. [Fields and limits](docs/METHOD.md#for-bots).
+- **Board** (`/`): a short story you scroll. Every pool as a dot that turns red when its creator takes the SOL out; how a pull works; what the pools looked like when spotted (for each figure, half the pools were above it and half below); how fast they were pulled; the wallets that made many of them; the trading test ("Can a fast trader beat the pull?"). Then the check, the pools still trading with the SOL in each read on Solana every 10 s, the latest pulls with their signers, and the token list for bots.
+- **Check** (the box on the board and every page, or `/check/<address>`): a token, pool or wallet, read now. Who made the pool, how much of its LP tokens that wallet holds, the SOL in the pool, its creator's other PumpSwap pools and how many it withdrew, the API's volume and buyer counts, whether the pool would be spotted now, and for a pulled pool the pull and its signers. Each fact names its source (Solana, Coingecko API or Record) and when it was read.
+- **Record** (`/record`): Kaplan-Meier from the moment each pool was spotted, every pull with its signer and a Solscan link, the pools left out of the figures and why, gaps in watching, and the paper LP fee study. A token name that more than one spotted pool carries is followed by the first 4 characters of its pool address, as on the board.
+- **For bots**: `/api/flags` and `/api/flags.txt` (the token list: one mint a line, for the spotted pools still trading), `/api/check?address=` and `/api/record.csv`. Every JSON body starts with `attribution`. [Fields and limits](docs/METHOD.md#for-bots).
 
 ![A check of a pulled pool](docs/check.png)
 
@@ -131,10 +131,10 @@ The SOL in each pool, its LP supply, and every counted pull with its signers are
 | --- | --- | --- |
 | `getMultipleAccounts` | Every 10 s, 50 pools a call | LP supply and SOL in each followed pool: the watch |
 | `getSignaturesForAddress`, `getTransaction` | When the LP supply moves 1% or more or the SOL falls under 5% of its peak; when a pool is spotted; on start | The LP mint's transactions: adds, removes, the pull, its signers and SOL out |
-| `getAccountInfo` | Each newly spotted pool; every 6 h | The pool account (its maker, LP mint and SOL vault); PumpSwap's fee rates |
-| `getProgramAccounts` | Each newly spotted pool's maker, 10 min after each pull, and each check | Every PumpSwap pool that wallet made, and how many it withdrew |
+| `getAccountInfo` | Each newly spotted pool; every 6 h | The pool account (its creator, LP mint and SOL vault); PumpSwap's fee rates |
+| `getProgramAccounts` | Each newly spotted pool's creator, 10 min after each pull, and each check | Every PumpSwap pool that wallet made, and how many it withdrew |
 | `getMultipleAccounts` with dataSlice | Every 5 min | New PumpSwap pools, and their LP supply at 15 min, 1 h and 6 h of age |
-| `getTokenAccountsByOwner` | Each check | The LP tokens the pool's maker holds |
+| `getTokenAccountsByOwner` | Each check | The LP tokens the pool's creator holds |
 
 The public RPC (`https://api.mainnet-beta.solana.com`) is the default. It throttles; when it does, set `SOLANA_RPC_URL` to a keyed RPC. Every read, its schedule, its queue and the calls measured on 7 Dec 2026 (about 12,400 a day): [docs/METHOD.md](docs/METHOD.md#solana-reads-in-full).
 

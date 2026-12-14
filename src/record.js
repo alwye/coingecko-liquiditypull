@@ -139,19 +139,23 @@ function outsideAdds(pools) {
   return { poolsRead: read.length, adds: adds.length };
 }
 
-// How many wallets made the pools, and the wallets that made more than one of them.
+// How many wallets made the pools, and the wallets that made more than one of them. Each top wallet carries
+// how many of its pools (of these) were pulled, so the board can say what it did with them.
 function clusters(pools) {
   const made = new Map();
+  const pulled = new Map();
   for (const p of pools) {
     const w = p.chain?.creator;
-    if (w) made.set(w, (made.get(w) || 0) + 1);
+    if (!w) continue;
+    made.set(w, (made.get(w) || 0) + 1);
+    if (p.status === 'pulled') pulled.set(w, (pulled.get(w) || 0) + 1);
   }
   const multi = [...made].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
   return {
     makers: made.size,
     pools: sum(multi.map(([, n]) => n)),
     wallets: multi.length,
-    topWallets: multi.slice(0, TOP_WALLETS).map(([wallet, n]) => ({ wallet, pools: n })),
+    topWallets: multi.slice(0, TOP_WALLETS).map(([wallet, n]) => ({ wallet, pools: n, pulled: pulled.get(wallet) || 0 })),
   };
 }
 

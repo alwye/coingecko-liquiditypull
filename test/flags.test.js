@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { flagsPayload, flagsText, lpDownPercent, updatedAt, RULE, ruleText } from '../src/flags.js';
+import { flagsPayload, flagsText, listTitle, lpDownPercent, updatedAt, RULE, ruleText } from '../src/flags.js';
 import { lpDownPct } from '../src/chain.js';
 import { turnover } from '../src/signals.js';
 
@@ -176,7 +176,7 @@ test('flags.txt is the header, then one mint per line', () => {
   const payload = flagsPayload([...ALL, dup, ...junk], { now: NOW });
   const text = flagsText(payload);
   const lines = text.split('\n');
-  assert.equal(lines[0], '# Liquidity Pull skip list. Powered by Coingecko API (https://www.coingecko.com/en/api/). Read on Solana. Not advice.');
+  assert.equal(lines[0], '# Liquidity Pull: tokens of spotted pools still trading. Powered by Coingecko API (https://www.coingecko.com/en/api/). Read on Solana. Not advice.');
   assert.equal(lines[1], '# generated 2026-12-06T14:20:00.000Z');
   assert.ok(text.endsWith('\n'));
   const mints = lines.slice(2, -1);
@@ -188,7 +188,7 @@ test('flags.txt is the header, then one mint per line', () => {
   const empty = flagsText(flagsPayload([], { now: NOW }));
   assert.equal(empty.split('\n').length, 3);
   const replay = flagsText(flagsPayload([VIDA], { now: NOW, mode: 'replay' })).split('\n');
-  assert.equal(replay[0], '# Liquidity Pull skip list. Replay of recorded data. Not live. Powered by Coingecko API (https://www.coingecko.com/en/api/). Read on Solana. Not advice.');
+  assert.equal(replay[0], '# Liquidity Pull: tokens of spotted pools still trading. Replay of recorded data. Not live. Powered by Coingecko API (https://www.coingecko.com/en/api/). Read on Solana. Not advice.');
   assert.equal(replay[2], VIDA.baseMint);
 });
 
@@ -225,9 +225,29 @@ test('a pulled pool does not count its own withdrawal as the creator withdrawing
 test('flags.txt keeps a two-line header in replay, so every later line is a mint', () => {
   const lines = flagsText(flagsPayload([VIDA, ACR], { now: NOW, mode: 'replay' })).split('\n').slice(0, -1);
   assert.equal(lines.filter((l) => l.startsWith('#')).length, 2);
-  assert.match(lines[0], /^# Liquidity Pull skip list\. .*Replay of recorded data\. Not live\./);
+  assert.match(lines[0], /^# Liquidity Pull: tokens of spotted pools still trading\. Replay of recorded data\. Not live\./);
   assert.equal(lines[1], '# generated 2026-12-06T14:20:00.000Z');
   assert.deepEqual(lines.slice(2).sort(), [ACR.baseMint, VIDA.baseMint].sort());
+});
+
+// The first line says what the list holds and never what to do with it; with status=all or since it also
+// names the pools that ended, so it does not call a pulled pool's token still trading.
+test('flags.txt names what it lists: still trading, and with status=all the pools that ended in the last 24 h', () => {
+  const first = (payload) => flagsText(payload).split('\n')[0];
+  const all = flagsPayload([VIDA, G20, WARREN], { now: NOW, statusAll: true });
+  assert.deepEqual(all.flags.map((f) => f.status).sort(), ['emptied', 'pulled', 'trading']);
+  assert.equal(first(all), '# Liquidity Pull: tokens of spotted pools still trading, or pulled or emptied by trades in the last 24 h. Powered by Coingecko API (https://www.coingecko.com/en/api/). Read on Solana. Not advice.');
+  assert.equal(listTitle(flagsPayload([G20], { now: NOW, statusAll: true }).flags), 'tokens of spotted pools still trading, or pulled in the last 24 h');
+  const stopped = { ...STOPPED, stoppedAt: NOW - H, changedAt: NOW - H };
+  assert.equal(listTitle(flagsPayload([G20, WARREN, stopped], { now: NOW, since: 0 }).flags), 'tokens of spotted pools still trading, or pulled, emptied by trades or no longer followed in the last 24 h');
+  // Without status=all the list is the pools still trading or quiet, whatever else the record holds.
+  assert.equal(listTitle(flagsPayload(ALL, { now: NOW }).flags), 'tokens of spotted pools still trading');
+  // A pool that ended with no mint to list does not change the line.
+  assert.equal(listTitle([{ status: 'pulled', mint: null }, { status: 'trading', mint: VIDA.baseMint }]), 'tokens of spotted pools still trading');
+  for (const line of [first(all), first(flagsPayload(ALL, { now: NOW, mode: 'replay' }))]) {
+    assert.doesNotMatch(line, /\b(skip|safe|buy|sell|avoid|scam|rug|profit)/i);
+    assert.match(line, /Not advice\.$/);
+  }
 });
 
 test('the rule is one plain sentence, built from the thresholds in use', () => {
@@ -236,13 +256,15 @@ test('the rule is one plain sentence, built from the thresholds in use', () => {
   assert.ok(!/\b(safe|buy|sell|avoid|scam|rug|profit)/i.test(RULE));
   assert.equal(ruleText(), RULE);
   const other = ruleText({ maxAgeHours: 48, minReserveUsd: 25000 });
-  assert.match(other, /^A PumpSwap SOL pool up to 48 h old is spotted when it has a reserve of at least \$25k and/);
+  assert.match(other, /^A PumpSwap SOL pool up to 48 h old is spotted when it holds at least \$25k, has at least \$150k of trades in 24 h/);
+  // Plain words: what the pool holds and how much was traded, not the API's field names.
+  assert.doesNotMatch(RULE, /\b(reserve|liquidity|volume|turnover|flag\w*)\b/i);
   assert.equal(flagsPayload([VIDA], { now: NOW, rule: other }).rule, other);
 });
 
 // src/signals.js turnover scales a young pool's 24 h volume to a day by its age, with a floor of 1 h.
 test('the rule says a pool under 1 h old counts as 1 h old for the daily rate, as turnover() does', () => {
-  assert.ok(RULE.includes('trades at least 20 times its liquidity a day (a pool under 1 h old counts as 1 h old for this rate)'));
+  assert.ok(RULE.includes('trades at least 20 times the money in it a day (a pool under 1 h old counts as 1 h old for this rate)'));
   const at = Date.parse('2026-12-06T12:00:00Z');
   const row = (ageMin) => ({ reserveUsd: 50_000, createdAt: at - ageMin * 60_000, vol: { h24: 100_000, h1: 100_000 } });
   assert.equal(turnover(row(20), at).day, turnover(row(60), at).day);

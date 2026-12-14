@@ -391,7 +391,7 @@ test('replay: the skip list is gzipped when asked, polls with since, and refuses
   assert.equal(gz.headers['content-type'], 'text/plain; charset=utf-8');
   assert.equal(gz.headers['access-control-allow-origin'], '*');
   const lines = gz.text.trim().split('\n');
-  assert.match(lines[0], /^# Liquidity Pull skip list\. Replay of recorded data\. Not live\. Powered by Coingecko API/);
+  assert.match(lines[0], /^# Liquidity Pull: tokens of spotted pools still trading\. Replay of recorded data\. Not live\. Powered by Coingecko API/);
   assert.equal(lines[1], `# generated ${new Date(META.to).toISOString()}`);
   assert.ok(lines.slice(2).every((l) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(l)));
   const plain = await get('/api/flags.txt');

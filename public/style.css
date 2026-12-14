@@ -131,10 +131,10 @@ button { font: inherit; color: inherit; }
 .check-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .check-btn {
   flex: 0 0 auto; height: 40px; padding: 0 20px;
-  background: var(--raise); border: 1px solid var(--control); border-radius: 10px;
+  background: var(--gold); border: 1px solid var(--gold); border-radius: 10px; color: #1A1405;
   font-weight: 600; cursor: pointer;
 }
-.check-btn:hover { background: var(--raise-2); border-color: #8C8378; }
+.check-btn:hover { background: #F6C76A; border-color: #F6C76A; }
 .check-note { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
 .check-error { margin: 6px 0 0; font-size: 13.5px; }
 
@@ -241,6 +241,7 @@ a.sym:hover { text-decoration: underline; }
 .chart-flag { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
 .chart-mark { stroke: var(--red); stroke-width: 1.2; }
 .chart-mark-head { fill: var(--red); }
+.chart-mark-lab { fill: var(--red); }
 .chart-guide { stroke: #777; stroke-width: 1; }
 .chart-dot { fill: var(--ink); stroke: var(--bg); stroke-width: 2; }
 

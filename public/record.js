@@ -1,6 +1,7 @@
 // The record page, /record (bead toll-8bg.15): how every spotted pool ended. Everything comes from
 // /api/record (the record summary, one page of 50 pulls, the pools left out, the watch gaps and the
-// recorded 6 Dec study); the spotting rule in the method comes from /api/flags. app.js calls render(root,
+// recorded 6 Dec study); the spotting rule in the method comes from /api/flags, and the names of every
+// spotted pool from /api/record.csv, to tell apart pools that share a symbol. app.js calls render(root,
 // ctx) once; the page then reads /api/record again every 30 s (in replay only when the reader asks for
 // another page) and patches what changed, keeping the scroll position, the open panels and the focus.
 //
@@ -12,7 +13,8 @@
 // written>". A path starts at the /api/record body ('record.km.medianMin'), at a table row ('row.solOut':
 // the row whose key is the tr's data-key, in the list named by the table's data-rows), at /api/flags
 // ('flags.rule') or at a counting constant in src/ ('const:EMPTY'). The page test reads these and
-// compares each figure with the JSON.
+// compares each figure with the JSON. A token's name is 'row.symbol' ('text'); the tag after a name that
+// several pools share is 'row.pool' ('start4': its first 4 characters).
 import * as ui from '/ui.js';
 import { icon } from '/icons.js';
 import { storyCurve } from '/story.js';
@@ -20,6 +22,8 @@ import { storyCurve } from '/story.js';
 const { el, DASH } = ui;
 const MIN = 60_000;
 const REFRESH_MS = 30_000;
+// The names of every spotted pool (/api/record.csv) are read again at most this often, in live.
+const NAMES_MS = 10 * 60_000;
 // All pulls shows this many rows of its page until the reader asks for the rest.
 const SHORT_ROWS = 10;
 
@@ -63,7 +67,7 @@ function usdExact(x, { signed = true, cents = true } = {}) {
 
 // 'live' or 'replay', from the last body. In replay nothing more will be read, so a blank is 'not read'.
 let mode = 'live';
-const V1_PULL = "Found in the API's liquidity events (before the 10 s watch started). Its transaction was not read on Solana.";
+const V1_PULL = "Found in the API's list of adds and removes (before the 10 s watch started). Its transaction was not read on Solana.";
 
 // A value in percent exactly as the study gives it, signed: -9.6 → '−9.6%', 0.9 → '+0.9%'.
 function pctExact(p) {
@@ -111,9 +115,75 @@ function rangeOf(rows, field, list) {
 
 // ---------------------------------------------------------------- tables: columns
 
-const symbolLink = (r) => ui.link(ui.checkHref(r.pool), r.symbol || ui.short(r.mint || r.pool), {
-  class: 'sym', title: r.mint ? `Mint ${r.mint}` : `Pool ${r.pool}`, data: { f: r.symbol ? 'row.symbol' : r.mint ? 'row.mint' : 'row.pool', fmt: r.symbol ? 'text' : 'addr' },
-});
+// The token's name, a link to its check. A symbol that more than one spotted pool carries gets the first 4
+// characters of its pool address after it, muted, as the board names pools (story.js symOf): 'BEAT CrkN'.
+// The name and the tag are figures of their own, so the name's text stays row.symbol.
+export function symbolLink(r) {
+  const name = fig(r.symbol || ui.short(r.mint || r.pool), r.symbol ? 'row.symbol' : r.mint ? 'row.mint' : 'row.pool', r.symbol ? 'text' : 'addr', 'sym-name');
+  const tag = r.symbol && r.symTag ? fig(r.symTag, 'row.pool', 'start4', 'sym-tag') : null;
+  if (tag) tag.title = `Pool ${r.pool}. More than one spotted pool is named ${r.symbol}.`;
+  return ui.link(ui.checkHref(r.pool), tag ? [name, ' ', tag] : name, { class: tag ? 'sym has-tag' : 'sym', title: r.mint ? `Mint ${r.mint}` : `Pool ${r.pool}` });
+}
+
+// ---------------------------------------------------------------- names that repeat
+
+// Every cell of a CSV text (RFC 4180: quoted cells, "" for a quote, CRLF or LF line ends).
+export function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  const s = typeof text === 'string' ? text : '';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quoted) {
+      if (c !== '"') cell += c;
+      else if (s[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (c === '\n') {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else if (c !== '\r') cell += c;
+  }
+  if (cell || row.length) rows.push([...row, cell]);
+  return rows;
+}
+
+// The pool and symbol of each row of /api/record.csv, one row per spotted pool. The CSV puts a ' before a
+// symbol that starts with = + - @ or a tab, so a spreadsheet does not run it as a formula: it comes off here.
+export function csvNames(text) {
+  const [head = [], ...rows] = parseCsv(text);
+  const p = head.indexOf('pool');
+  const s = head.indexOf('symbol');
+  if (p < 0 || s < 0) return [];
+  const plain = (x) => (x.startsWith("'") && /^[=+\-@\t\r]/.test(x.slice(1)) ? x.slice(1) : x);
+  return rows.filter((r) => r[p]).map((r) => ({ pool: r[p], symbol: r[s] ? plain(r[s]) : null }));
+}
+
+// The symbols more than one pool carries, across lists of { pool, symbol } rows.
+export function repeatedNames(...lists) {
+  const pools = new Map();
+  for (const list of lists) {
+    for (const r of Array.isArray(list) ? list : []) {
+      if (!r?.pool || typeof r.symbol !== 'string' || !r.symbol) continue;
+      if (!pools.has(r.symbol)) pools.set(r.symbol, new Set());
+      pools.get(r.symbol).add(r.pool);
+    }
+  }
+  return new Set([...pools].filter(([, set]) => set.size > 1).map(([sym]) => sym));
+}
+
+// The rows with symTag, the start of the pool address, where the symbol repeats. A row's table signature
+// is its JSON, so a row is drawn again when its tag comes or goes.
+export const tagNames = (rows, dups) => (Array.isArray(rows) ? rows : []).map((r) => (r?.symbol && r.pool && dups.has(r.symbol) ? { ...r, symTag: String(r.pool).slice(0, 4) } : r));
 
 function tokenCell(r) {
   if (!r.mint) return el('div', 'tok', symbolLink(r));
@@ -487,15 +557,15 @@ function signersLine(r) {
     s.otherWallet > 0 ? [' ', int(s.otherWallet, 'record.signers.otherWallet'), ` ${ui.plural(s.otherWallet, 'was', 'were')} signed by another wallet.`] : null];
 }
 
-const FEE_PAYER = "The API's tx_from_address can be a separate fee payer, so it is not used.";
+const FEE_PAYER = 'The API names one wallet per transaction, and it can be a wallet that only paid the fee, so the signers are read on Solana instead.';
 // gloss: no line above has said what pool shares are.
 const heldLine = (gloss) => `Pools are not picked by who holds their pool shares${gloss ? ' (LP tokens)' : ''}, so a pull by a wallet the shares were moved to would count as another wallet.`;
 
 function addsLine(r) {
   const a = r.outsideAdds || {};
   if (!(r.counted?.n > 0)) return null;
-  return ['Other wallets added liquidity ', int(a.adds, 'record.outsideAdds.adds'), ` ${ui.plural(a.adds, 'time')} in the `, int(a.poolsRead, 'record.outsideAdds.poolsRead'), ' of the ',
-    int(r.counted.n, 'record.counted.n'), ' pools whose history was read on Solana from their creation. The watch reads the others from when they were spotted, so adds before then are not seen.'];
+  return ['In the ', int(a.poolsRead, 'record.outsideAdds.poolsRead'), ' of the ', int(r.counted.n, 'record.counted.n'), ' pools whose history was read on Solana from their creation, other wallets added SOL and tokens to the pool ',
+    int(a.adds, 'record.outsideAdds.adds'), ` ${ui.plural(a.adds, 'time')}. The watch reads the others from when they were spotted, so adds before then are not seen.`];
 }
 
 // '2,026 of the 2,034 spotted pools lost their SOL: 2,002 pulled, 24 emptied by trades. 129 of them are
@@ -517,7 +587,7 @@ function pullsSub(b) {
 // count them say so).
 function apiOnlyLine(p) {
   if (!(p.apiOnly > 0)) return null;
-  return [int(p.apiOnly, 'pulls.apiOnly'), ` of the pulls ${p.apiOnly === 1 ? 'was' : 'were'} found in the API's liquidity events (before the 10 s watch started), not read on Solana.`];
+  return [int(p.apiOnly, 'pulls.apiOnly'), ` of the pulls ${p.apiOnly === 1 ? 'was' : 'were'} found in the API's list of adds and removes (before the 10 s watch started), not read on Solana.`];
 }
 
 // How the record is counted, in plain words. 'Kaplan-Meier' is named here once, and said what it is.
@@ -619,7 +689,7 @@ function recordView({ go }) {
   const walletsFold = fold('Wallets that made the most', wallets);
   const whoSec = section('who-h', 'The creators', creators,
     el('div', 'rec-group', fold('Who signed the pulls, in detail', signers, el('p', 'rec-p', FEE_PAYER), held, adds), walletsFold),
-    ui.solanaCaption('Creators, signers and liquidity adds read on Solana, from each transaction'));
+    ui.solanaCaption('Creators, signers and adds to the pools read on Solana, from each transaction'));
 
   // The pulls, 50 a page; the first 10 until the reader asks for the rest.
   const pSub = el('p', 'sec-lead');
@@ -665,7 +735,7 @@ function recordView({ go }) {
     const box = fold(title, line, range, t.el, ui.sourceCaption(cap));
     return { t, box, title, line, range };
   };
-  const empty = leftPanel('empty', 'notCounted.seenEmpty', EMPTY_COLUMNS, 'Pools already empty when first seen', 'Reserve from the API when first seen, SOL read on Solana.');
+  const empty = leftPanel('empty', 'notCounted.seenEmpty', EMPTY_COLUMNS, 'Pools already empty when first seen', 'Money in the pool as the API showed it when first seen; SOL read on Solana.');
   const burned = leftPanel('burned', 'notCounted.lpBurned', LEFT_COLUMNS, 'Pools with burned pool shares', 'Spotting times from the API, status read on Solana.');
   const lateFlags = leftPanel('late', 'notCounted.coldStart', LEFT_COLUMNS, 'Pools spotted late', 'Spotting times from the API, pulls read on Solana.');
   const unread = leftPanel('unread', 'notCounted.lpUnread', LEFT_COLUMNS, 'Pools whose pool share history is not read yet', 'Spotting times from the API, pool shares read on Solana.');
@@ -673,7 +743,7 @@ function recordView({ go }) {
   // One attribution for the whole section, outside the panels, so it shows when they are closed.
   const ncSec = section('nc-h', 'Left out of the figures', ncLead,
     el('div', 'rec-group', empty.box, burned.box, lateFlags.box, unread.box),
-    ui.caption('reserve and spotting times from the API', 'SOL and pulls read on Solana'));
+    ui.caption('money in the pools and spotting times from the API', 'SOL and pulls read on Solana'));
 
   // Method and data: how the record is counted, the gaps in watching, the 6 Dec study, the downloads.
   const method = el('div', 'method');
@@ -692,6 +762,9 @@ function recordView({ go }) {
 
   const root = el('div', 'rec', header, whoSec, pullsSec, ncSec, methodSec);
   let tollBuilt = false;
+  // Names of pools beyond this body's rows: every spotted pool (csv, from /api/record.csv) and the pools
+  // still trading (flags, from /api/flags). A symbol is tagged when any two of all these pools share it.
+  const names = { csv: [], flags: [] };
 
   function setMethod() {
     patch(method, `${rule}`, () => methodKids(rule));
@@ -752,6 +825,9 @@ function recordView({ go }) {
 
     const p = b.pulls || {};
     const rows = Array.isArray(p.rows) ? p.rows : [];
+    const lists = b.notCounted || {};
+    const dups = repeatedNames(names.csv, names.flags, rows, lists.seenEmpty, lists.lpBurned, lists.lpUnread, lists.coldStart);
+    const tagged = (list) => tagNames(list, dups);
     fill(pSub, pullsSub(b));
     fill(apiNote, apiOnlyLine(p));
     apiNote.hidden = !apiNote.childNodes.length;
@@ -761,23 +837,22 @@ function recordView({ go }) {
       fill(pg.info, 'Page ', int(p.page, 'pulls.page'), ' of ', int(p.pages, 'pulls.pages'), rows.length ? [', ended ', rangeOf(rows, 'time', 'pulls.rows')] : null, '.');
       patch(pg.links, `${p.page}/${p.pages}`, () => pagerKids(p, go));
     }
-    pulls.update(rows);
+    pulls.update(tagged(rows));
     rowCount = rows.length;
     fill(allBtn, `Show all ${rows.length} on this page`, icon('chevron-down', { size: 16 }));
     setShort();
     json.setAttribute('href', p.page > 1 ? `/api/record?page=${p.page}` : '/api/record');
 
-    const lists = b.notCounted || {};
     const n = leftTotal(r);
     fill(ncLead, n ? ['These ', fig(ui.int(n), 'record.notCounted*n', 'sum'), ` spotted ${ui.plural(n, 'pool')} are listed here, and not in the figures above.`] : 'No spotted pool is left out of the figures.');
     const se = nc.seenEmpty || {};
     const seRows = Array.isArray(lists.seenEmpty) ? lists.seenEmpty : [];
     fill(empty.title, int(se.n, 'record.notCounted.seenEmpty.n'), ' already empty when first seen');
     fill(empty.line, se.n > 0 ? ['When first seen, the API still showed ', fig(ui.usd(se.apiReserveUsd), 'record.notCounted.seenEmpty.apiReserveUsd', 'usd'), ' in ',
-      se.n === 1 ? 'it' : 'them', ', but on Solana ', se.n === 1 ? 'it was' : 'they were', ' already empty. ', int(se.vaultsRead, 'record.notCounted.seenEmpty.vaultsRead'), ' of ', int(se.n, 'record.notCounted.seenEmpty.n'), ' SOL vaults were read.'] : null);
+      se.n === 1 ? 'it' : 'them', ', but on Solana ', se.n === 1 ? 'it was' : 'they were', ' already empty. The SOL in ', int(se.vaultsRead, 'record.notCounted.seenEmpty.vaultsRead'), ' of ', int(se.n, 'record.notCounted.seenEmpty.n'), ' was read.'] : null);
     fill(empty.range, seRows.length ? ['First seen ', rangeOf(seRows, 'firstSeenAt', 'notCounted.seenEmpty'), '.'] : null);
     empty.box.hidden = !(se.n > 0) && !seRows.length;
-    empty.t.update(seRows);
+    empty.t.update(tagged(seRows));
 
     const lb = nc.lpBurned || {};
     const lbRows = Array.isArray(lists.lpBurned) ? lists.lpBurned : [];
@@ -788,7 +863,7 @@ function recordView({ go }) {
       '. Their pool shares were burned by the time they were spotted: pump.fun pools, or a wallet burned them.'] : null);
     fill(burned.range, lbRows.length ? ['Spotted ', rangeOf(lbRows, 'flaggedAt', 'notCounted.lpBurned'), '.'] : null);
     burned.box.hidden = !(lb.n > 0) && !lbRows.length;
-    burned.t.update(lbRows);
+    burned.t.update(tagged(lbRows));
 
     // Shown only while there are some: pools with no pool shares in supply when spotted whose history is not read.
     const lu = nc.lpUnread || {};
@@ -797,7 +872,7 @@ function recordView({ go }) {
     fill(unread.line, 'No pool shares were in supply when they were spotted, and some were burned. Their history shows whether the rest were taken out.');
     fill(unread.range, luRows.length ? ['Spotted ', rangeOf(luRows, 'flaggedAt', 'notCounted.lpUnread'), '.'] : null);
     unread.box.hidden = !(lu.n > 0) && !luRows.length;
-    unread.t.update(luRows);
+    unread.t.update(tagged(luRows));
 
     const cs = nc.coldStart || {};
     const csRows = Array.isArray(lists.coldStart) ? lists.coldStart : [];
@@ -805,7 +880,7 @@ function recordView({ go }) {
     fill(lateFlags.line, cs.n > 0 ? ['The scan ran more than ', int(CONST.LATE_SCAN_MIN, 'const:LATE_SCAN_MIN'), ' min after the one before, as after a server start, so the time they were spotted can be late. ', lateLine(r)] : null);
     fill(lateFlags.range, csRows.length ? ['Spotted ', rangeOf(csRows, 'flaggedAt', 'notCounted.coldStart'), '.'] : null);
     lateFlags.box.hidden = !(cs.n > 0) && !csRows.length;
-    lateFlags.t.update(csRows);
+    lateFlags.t.update(tagged(csRows));
 
     const w = b.watch || {};
     const gapRows = (Array.isArray(w.gaps) ? w.gaps : []).filter((g) => g && Number.isFinite(g.from) && Number.isFinite(g.to)).sort((x, y) => y.from - x.from);
@@ -827,6 +902,13 @@ function recordView({ go }) {
     setRule(v) {
       rule = v;
       setMethod();
+    },
+    // New names to compare ('csv' or 'flags'): true when the symbols that repeat may have changed.
+    setNames(kind, list) {
+      const next = (Array.isArray(list) ? list : []).filter((x) => x && x.pool).map((x) => ({ pool: x.pool, symbol: x.symbol ?? null }));
+      if (JSON.stringify(next) === JSON.stringify(names[kind])) return false;
+      names[kind] = next;
+      return true;
     },
     busy(on) {
       pullsSec.setAttribute('aria-busy', String(on));
@@ -914,6 +996,41 @@ export async function render(root, ctx) {
     return false;
   };
 
+  // Names from outside this body: drawn again in place, keeping what the reader looks at.
+  const setNames = (kind, list) => {
+    if (!view.setNames(kind, list) || !shown || !last) return;
+    const keep = scrollAnchors(view.el);
+    view.update(last);
+    keepScroll(keep);
+  };
+  // The names of every spotted pool come from /api/record.csv, so a symbol on two pools is tagged on every
+  // page of pulls, not only when both are on this one. Read after the first body, and in live again once
+  // more pools were spotted, at most every 10 min. Until it answers, or if it fails, this body's rows and
+  // the pools still trading are compared.
+  let namesFor = null;
+  let namesAt = -Infinity;
+  let namesBusy = false;
+  const readNames = async (b) => {
+    const spotted = (b.record?.counted?.n ?? 0) + leftTotal(b.record);
+    if (namesBusy || spotted === namesFor || Date.now() - namesAt < NAMES_MS) return;
+    namesBusy = true;
+    namesAt = Date.now();
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 30_000);
+    try {
+      const res = await fetch('/api/record.csv', { cache: 'no-store', signal: ctrl.signal });
+      if (!res.ok) return;
+      const list = csvNames(await res.text());
+      namesFor = spotted;
+      setNames('csv', list);
+    } catch {
+      // the names on this page are compared until the next try
+    } finally {
+      clearTimeout(timer);
+      namesBusy = false;
+    }
+  };
+
   const poller = ui.poll(src, {
     every: REFRESH_MS,
     until: (b) => b?.mode === 'replay',
@@ -930,6 +1047,7 @@ export async function render(root, ctx) {
       if ((!shown && location.hash === '#pulls') || moved) view.pullsTop()?.scrollIntoView({ block: 'start' });
       shown = true;
       moved = false;
+      readNames(b);
     },
     onError(e) {
       view.busy(false);
@@ -944,6 +1062,7 @@ export async function render(root, ctx) {
     (b) => {
       rule = typeof b?.rule === 'string' ? b.rule : null;
       view.setRule(rule);
+      setNames('flags', b?.flags);
     },
     () => {
       rule = null;

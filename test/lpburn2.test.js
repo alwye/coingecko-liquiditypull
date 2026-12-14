@@ -350,19 +350,19 @@ test('the check: a burn is named only when a transaction read shows one; a faile
   // lp_supply read before a plain withdraw, the LP mint after it: lp_supply alone shows LP burnt that was not.
   const race = lp([tx({ sig: 'w', at: T0 + 10 * MIN, lp: [S, 0], sol: [100, 0.00001], ixs: ['withdraw'] })], false);
   assert.equal(race.state, 'unclear');
-  assert.equal(sentence('no_lp', { lp: race, lpTx: 'read' }), 'No LP tokens are in supply. The LP transactions read do not show whether the liquidity was withdrawn or the LP tokens burned.');
+  assert.equal(sentence('no_lp', { lp: race, lpTx: 'read' }), 'No pool shares are left. The pool share transactions read do not show whether the money was withdrawn or the pool shares burned.');
   const burnSeen = lp([tx({ sig: 'b', at: T0 + 10 * MIN, lp: [S, S - 30_000], ixs: ['burn'] })], false);
-  assert.equal(sentence('no_lp', { lp: burnSeen, lpTx: 'burn' }), 'No LP tokens are in supply, and some were burned. The LP transactions read do not show whether the rest was withdrawn or burned.');
+  assert.equal(sentence('no_lp', { lp: burnSeen, lpTx: 'burn' }), 'No pool shares are left, and some were burned. The pool share transactions read do not show whether the rest was withdrawn or burned.');
   const alone = lpState({ lpSupply: 100 + S, mintSupply: 0 });
-  assert.equal(sentence('no_lp', { lp: alone, lpTx: 'failed' }), 'No LP tokens are in supply. Its LP transactions could not be read just now, so a withdrawal cannot be told from a burn of the LP tokens.');
-  assert.equal(sentence('no_lp', { lp: alone, lpTx: 'none' }), 'No LP tokens are in supply. Solana returned none of its LP transactions, so a withdrawal cannot be told from a burn of the LP tokens.');
+  assert.equal(sentence('no_lp', { lp: alone, lpTx: 'failed' }), 'No pool shares are left. Its pool share transactions could not be read just now, so a withdrawal cannot be told from a burn of the pool shares.');
+  assert.equal(sentence('no_lp', { lp: alone, lpTx: 'none' }), 'No pool shares are left. Solana returned none of its pool share transactions, so a withdrawal cannot be told from a burn of the pool shares.');
 });
 
 test('the check: "trading took its SOL out" only when no withdraw took SOL since the flag (built)', () => {
   const s = (liq) => ({ supply: 0, sol: 0.1, record: { flaggedAt: T0, liq, chain: { peakSol: 40 } }, lp: { state: 'burned', burnt: 5, withdrawnShare: 0.6, whole: true } });
   const w = { kind: 'remove', withdraw: true, at: T0 + MIN, lpDelta: -6, solOut: 30 };
-  assert.equal(sentence('emptied', s([])), 'The LP tokens are burned and only 0.10 SOL is left in the pool: trading took its SOL out. 60% of the LP tokens were withdrawn and the rest burned.');
-  assert.equal(sentence('emptied', s([w])), 'The LP tokens are burned and only 0.10 SOL is left in the pool. 60% of the LP tokens were withdrawn and the rest burned.');
+  assert.equal(sentence('emptied', s([])), 'Its pool shares are burned and only 0.10 SOL is left in the pool: trading took its SOL out. 60% of the pool shares were withdrawn and the rest burned.');
+  assert.equal(sentence('emptied', s([w])), 'Its pool shares are burned and only 0.10 SOL is left in the pool. 60% of the pool shares were withdrawn and the rest burned.');
   // A withdraw before the flag does not count.
   assert.match(sentence('emptied', s([{ ...w, at: T0 - MIN }])), /trading took its SOL out/);
 });

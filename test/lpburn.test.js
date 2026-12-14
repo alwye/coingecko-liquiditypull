@@ -214,11 +214,11 @@ test('the check: the burnt share is exact from a history from creation, other wa
   const s = { now: T0 + 4 * MIN, record: null, sol: 0.001, pull: null };
   const whole = state(txs, true);
   assert.deepEqual([whole.state, whole.whole, whole.withdrawnShare], ['withdrawn', true, 0.98]);
-  assert.equal(sentence('pulled', { ...s, lp: whole }), 'The liquidity was withdrawn: no LP tokens are left and the pool holds under 0.01 SOL. 2% of the LP tokens were burned and the rest withdrawn.');
+  assert.equal(sentence('pulled', { ...s, lp: whole }), 'The money in the pool was withdrawn: no pool shares are left and the pool holds under 0.01 SOL. 2% of the pool shares were burned and the rest withdrawn.');
   // The newest 3 only: the creation is not among them, so only the creator\'s withdraws count and the share is a bound.
   const part = state(txs.slice(1), false);
   assert.deepEqual([part.state, part.whole], ['withdrawn', false]);
-  assert.equal(sentence('pulled', { ...s, lp: part }), 'The liquidity was withdrawn: no LP tokens are left and the pool holds under 0.01 SOL. At most 4% of the LP tokens were burned and the rest withdrawn.');
+  assert.equal(sentence('pulled', { ...s, lp: part }), 'The money in the pool was withdrawn: no pool shares are left and the pool holds under 0.01 SOL. At most 4% of the pool shares were burned and the rest withdrawn.');
 });
 
 test('at the flag without an LP mint read, a wallet pool above the 100 locked units has no LP supply at the flag yet (lp_supply - 100 counts LP burnt)', () => {
@@ -245,25 +245,25 @@ const replayCheck = async (p) => {
 };
 
 test('check page: why a record pool is not counted, in words that fit a wallet pool and a pool not read yet', async () => {
-  const note = (r) => r.facts.map((f) => f.text).find((t) => t.startsWith('Listed in the record, not counted'));
+  const note = (r) => r.facts.map((f) => f.text).find((t) => t.startsWith('The board leaves this pool out'));
   // A wallet pool whose history showed the burn.
   const burnt = await replayCheck(record({ lpBurned: true, chain: { ...record().chain, historyFrom: 'creation' } }));
-  assert.equal(note(burnt), 'Listed in the record, not counted: a pool whose LP tokens are burned.');
+  assert.equal(note(burnt), 'The board leaves this pool out: its pool shares are burned.');
   assert.ok(!note(burnt).includes('pump.fun'));
   // A pump.fun pool keeps its words.
   const pump = await replayCheck(record({ walletMade: false, lpBurned: true, chain: { ...record().chain, canonical: true } }));
-  assert.equal(note(pump), 'Listed in the record, not counted: a pump.fun pool with burned LP tokens.');
+  assert.equal(note(pump), 'The board leaves this pool out: pump.fun made it and burned its pool shares.');
   // A pool whose LP history is not read yet is not called burned anywhere on the page.
   const unread = await replayCheck(record({ chain: { ...record().chain, lpUnsettled: { poolLp: 319_293, tries: 3 } } }));
-  assert.equal(note(unread), 'Listed in the record, not counted: no LP tokens were in supply when it was spotted and some were burned; its LP history is not read yet.');
+  assert.equal(note(unread), 'The board leaves this pool out: no pool shares were left when it was spotted and some were burned; their history is not read yet.');
   // One the tracker no longer reads (src/tracker.js settleGiveUp) does not say "yet".
   const given = await replayCheck(record({ chain: { ...record().chain, lpUnsettled: { poolLp: 319_293, tries: 15, gaveUpAt: T0 } } }));
-  assert.equal(note(given), 'Listed in the record, not counted: no LP tokens were in supply when it was spotted and some were burned; its LP history could not be read.');
+  assert.equal(note(given), 'The board leaves this pool out: no pool shares were left when it was spotted and some were burned; their history could not be read.');
   assert.equal(unread.status, 'no_lp');
-  assert.ok(![unread.sentence, ...unread.facts.map((f) => f.text)].some((t) => /LP tokens are burned|LP burned/.test(t)), unread.sentence);
+  assert.ok(![unread.sentence, ...unread.facts.map((f) => f.text)].some((t) => /shares are burned|LP burned/.test(t)), unread.sentence);
   // In replay nothing is read, and the sentence says so instead of "could not be read just now".
-  assert.equal(unread.sentence, 'No LP tokens are in supply. A replay reads nothing on Solana, so a withdrawal cannot be told from a burn of the LP tokens.');
-  assert.equal(sentence('no_lp', { lp: null }), 'No LP tokens are in supply. The pool account could not be read just now, so a withdrawal cannot be told from a burn of the LP tokens.');
+  assert.equal(unread.sentence, 'No pool shares are left. A replay reads nothing on Solana, so a withdrawal cannot be told from a burn of the pool shares.');
+  assert.equal(sentence('no_lp', { lp: null }), 'No pool shares are left. The pool account could not be read just now, so a withdrawal cannot be told from a burn of the pool shares.');
 });
 
 test('skip list: no lp_burned reason for a pool whose LP history is not read, even one saved with lpBurned set', () => {

@@ -1,5 +1,5 @@
 /* The check page (/check/<address>): a serif title with the status chip (ember: pulled; gold: still trading
-   when the recording ended), short addresses with Copy, the sentence, 'Spotting rule now', facts each with
+   when the recording ended), short addresses with Copy, the sentence, the rule line ('Busy now'), facts each with
    its source word (the read time in its title), the box with the record's curve, and for pools in the record
    the SOL chart (gold: SOL) and the timeline. Figures in sans with tabular numbers, no monospace. Phones
    (680 px and under): one column, the status and the sentence first. Classes start with ck- (tables: t-tl,
@@ -9,8 +9,6 @@
 .ck > .state { margin: 4px 0 0; }
 
 /* the Check button on this page: gold and filled, as on the board */
-.main:has(> .page > .ck) .check-btn { background: var(--gold); border-color: var(--gold); color: #1A1405; }
-.main:has(> .page > .ck) .check-btn:hover { background: #F6C76A; border-color: #F6C76A; }
 
 /* ---- header: title and chip, addresses and links, then the sentence, the rule and any notes */
 
@@ -96,8 +94,8 @@
 /* gold is SOL: the SOL in the pool */
 .ck-sol .chart-line { stroke: var(--gold); stroke-width: 2; }
 
-/* Copy beside a short address inside a line of text: a 44 px button whose negative margins leave the
-   line height alone and keep the icon close to the address and to a comma after it */
+/* Copy beside a short address inside a line of text, after the full stop or comma that follows the address:
+   a 44 px button whose negative margins leave the line height alone and keep the icon close to the text */
 .copy.copy-inl { width: 44px; height: 44px; margin: -14px -10px -14px -4px; vertical-align: middle; }
 
 .t-tl td.c-t { width: 9.5em; color: var(--ink-2); font-size: 13px; white-space: nowrap; }

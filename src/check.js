@@ -26,19 +26,23 @@ const ONE_WALLET = 0.9;
 // The source of a record pull v1 took from the API's liquidity events and that was never read on Solana.
 const API_PULL = 'Coingecko API';
 
+// The check's words: plain ones. A pool's LP tokens are its 'pool shares', its liquidity 'the money in the
+// pool', its SOL vault 'the pool's SOL account'. PumpSwap is named 'PumpSwap, the exchange' the first time a
+// check names it (PUMPSWAP).
 export const STATUS_TEXT = {
   pulled: 'Pulled',
   emptied: 'Emptied',
-  lp_burned: 'LP tokens burned',
-  no_lp: 'No LP tokens left',
-  one_wallet: 'One wallet holds the liquidity',
-  creator_part: 'Creator holds part',
+  lp_burned: 'Pool shares burned',
+  no_lp: 'No pool shares left',
+  one_wallet: 'Its creator holds the pool shares',
+  creator_part: 'Its creator holds some pool shares',
   no_pool: 'No PumpSwap pool',
   wallet: 'Wallet',
   not_supported: 'Not supported',
 };
-// creator_part when the creator holds none of the LP tokens.
-export const OTHER_HOLDERS = 'LP tokens held by other wallets';
+// creator_part when the creator holds none of the pool shares.
+export const OTHER_HOLDERS = 'Pool shares held by other wallets';
+export const PUMPSWAP = 'PumpSwap, the exchange';
 const NOT_AVAILABLE = 'Not available';
 // The source of a fact a replay would have to read now: nothing is read, so it has no read time.
 export const NOT_READ = 'Not read in replay';
@@ -46,8 +50,8 @@ export const NOT_READ = 'Not read in replay';
 export const LINES = {
   badAddress: 'Not a Solana address.',
   tooMany: 'Too many checks from this address. Try again in a few minutes.',
-  notSupported: 'Not a token, PumpSwap pool or wallet.',
-  noPool: 'No PumpSwap pool found for this token on Coingecko.',
+  notSupported: `Not a token, a wallet or a pool on ${PUMPSWAP}.`,
+  noPool: `The Coingecko API shows no pool for this token on ${PUMPSWAP}.`,
   budget: 'Coingecko part skipped: daily check budget used.',
   solanaDown: 'Not available: Solana could not be read just now.',
   replayChain: 'Not available: a replay reads nothing on Solana.',
@@ -75,7 +79,7 @@ export function replayLine(pools, example = null) {
 // nothing on Solana, so status stays null, but the record shows it was not pulled by then.
 export function replayOpen(recordStatus, end) {
   const when = `${date(end)} ${new Date(end).toISOString().slice(11, 16)} UTC`;
-  const holders = 'Who holds its LP tokens is not in the recording.';
+  const holders = 'Who holds its pool shares is not in the recording.';
   if (recordStatus === 'trading') return { statusText: 'Trading when the recording ended', sentence: `Still trading at ${when}, when the recording ends. ${holders}` };
   if (recordStatus === 'quiet') return { statusText: 'Quiet when the recording ended', sentence: `Still followed at ${when}, when the recording ends, with no trade for an hour. ${holders}` };
   return null;
@@ -216,19 +220,32 @@ function recordRow(p) {
 // '$1.3k is under $20k'; in whole dollars when the short forms read the same ('$19,962 is under $20,000'),
 // so a value just under a floor never reads as the floor. The value is cut to the dollar, not rounded up.
 export function under(value, floor) {
-  const [a, b] = [usd(value), usd(floor)];
-  return a !== b ? `${a} is under ${b}` : `$${int(Math.floor(value))} is under $${int(floor)}`;
+  const [a, b] = usdPair(value, floor);
+  return `${a} is under ${b}`;
 }
+
+function usdPair(value, floor) {
+  const [a, b] = [usd(value), usd(floor)];
+  return a !== b ? [a, b] : [`$${int(Math.floor(value))}`, `$${int(floor)}`];
+}
+
+// The API's and the record's reasons (src/signals.js washReasons) in the check's words: 'traded 11 times its
+// liquidity in 32 minutes' is '11 times the money in the pool traded in 32 minutes'.
+export function plainReason(s) {
+  return String(s).replace(/^traded ([\d.,]+) times its (?:liquidity|size)\b/, '$1 times the money in the pool traded');
+}
+
+const young = (r, at) => Number.isFinite(r?.createdAt) && r.createdAt > 0 && at - r.createdAt < 24 * HOUR;
 
 function floorMisses(r, at) {
   const out = [];
-  if (r.dex !== 'pumpswap') out.push('not a PumpSwap pool');
-  if (!isSolPair(r)) out.push('not quoted in SOL');
-  if (!(r.reserveUsd >= config.minReserveUsd)) out.push(`liquidity ${under(r.reserveUsd ?? 0, config.minReserveUsd)}`);
+  if (r.dex !== 'pumpswap') out.push('not a pool on PumpSwap');
+  if (!isSolPair(r)) out.push('it does not trade against SOL');
+  if (!(r.reserveUsd >= config.minReserveUsd)) out.push(`the money in the pool is ${usdPair(r.reserveUsd ?? 0, config.minReserveUsd).join(', under ')}`);
   const ageH = r.createdAt ? (at - r.createdAt) / HOUR : null;
-  if (ageH !== null && ageH > config.maxAgeHours) out.push(`made ${int(ageH)} hours ago, over ${config.maxAgeHours}`);
+  if (ageH !== null && ageH > config.maxAgeHours) out.push(`made ${int(ageH)} hours ago, over the ${config.maxAgeHours} hours the app looks at`);
   const floor = volumeFloor(r, at);
-  if (!((r.vol.h24 ?? 0) >= floor)) out.push(`24 h volume ${under(r.vol.h24 ?? 0, floor)}`);
+  if (!((r.vol.h24 ?? 0) >= floor)) out.push(`${usdPair(r.vol.h24 ?? 0, floor).join(` traded ${young(r, at) ? 'so far' : 'in 24 hours'}, under `)}`);
   return out;
 }
 
@@ -240,28 +257,31 @@ export function perWallet(tradesPerWallet) {
 
 function noWash(r, at) {
   const day = turnover(r, at).day;
-  if (day === null) return 'no liquidity figure to compare the volume with';
-  if (day < config.minTurnoverPerDay) return `traded ${times(day)} times its liquidity a day, under ${config.minTurnoverPerDay}`;
+  if (day === null) return 'no figure for the money in the pool to compare the trading with';
+  if (day < config.minTurnoverPerDay) return `${times(day)} times the money in the pool traded a day, under ${config.minTurnoverPerDay}`;
   const w = walletPattern(r);
-  if (r.noTradeCounts) return `wallet pattern not known: ${int(w.buyers)} wallets bought and ${int(w.sellers)} sold, and the record keeps no trade counts`;
+  if (r.noTradeCounts) return `${int(w.buyers)} wallets bought and ${int(w.sellers)} sold; the record keeps no trade counts to test for bots`;
   const trades = w.trades > 0 ? `, ${perWallet(w.tradesPerWallet)}` : '';
-  return `no bot-fleet wallet pattern: ${int(w.buyers)} wallets bought and ${int(w.sellers)} sold${trades}`;
+  return `no bot-like pattern: ${int(w.buyers)} wallets bought and ${int(w.sellers)} sold${trades}`;
 }
 
-// The scan's floors and wash pattern on one API row, read at `at`. Stored record values keep no trade
-// counts, so when only the wallet pattern misses, the trades-per-wallet test cannot run: met is null.
+// Whether the pool is busy as the scan spots one (its floors and bot-like pattern) on one API row, read at
+// `at`: met true is busy. Stored record values keep no trade counts, so when only the wallet pattern misses,
+// the trades-per-wallet test cannot run: met is null, not known. The text names when: now, or for stored
+// values, which can be hours older than the check, the app's last look ('Busy by the API's figures at the app's last look
+// (03:05 UTC): ...').
 export function flagRule(r, at, now, stored = false, replay = false) {
-  if (!r) return { met: null, text: 'Spotting rule now: not available.', reasons: [], at: null };
+  if (!r) return { met: null, text: stored ? "Not known at the app's last look: the record has no Coingecko API figures for it." : 'Not known now: no Coingecko API figures.', reasons: [], at: null };
+  const when = stored ? ` at the app's last look (${clock(at, now, false, replay)})` : ' now';
   const why = floorMisses(r, at);
-  const wash = washReasons(r, at);
+  const wash = washReasons(r, at)?.map(plainReason) ?? null;
   const unknown = !wash && !why.length && r.noTradeCounts && turnover(r, at).day >= config.minTurnoverPerDay;
   if (!wash) why.push(noWash(r, at));
   const met = unknown ? null : why.length === 0;
   const reasons = met ? wash : why;
-  // Stored values can be hours older than the check: the rule is then given at that read, not now.
-  const lead = stored ? `Spotting rule at the last API read (${clock(at, now, false, replay)})` : 'Spotting rule now';
-  const word = met === null ? 'not known' : met ? 'met' : 'not met';
-  return { met, text: `${lead}: ${word}. ${upper(reasons.join('; '))}.`, reasons, at };
+  // Stored figures can come from a look after the pull: name the API's figures, not the pool's state now.
+  const word = met === null ? 'Not known' : met ? (stored ? "Busy by the API's figures" : 'Busy') : (stored ? "Not busy by the API's figures" : 'Not busy');
+  return { met, text: `${word}${when}: ${reasons.join('; ')}.`, reasons, at };
 }
 
 function readLp(res, info) {
@@ -301,10 +321,10 @@ function pullSentence(pull, flaggedAt, now, replay = false) {
 // A pull v1 found in the API's liquidity events, never read on Solana: the withdrawal is what Solana shows
 // (or what the record has); only the time comes from the API, and nothing is said of its signer or SOL.
 function apiPullSentence(s) {
-  const lead = s.supply === 0 ? 'The liquidity was withdrawn: no LP tokens are left.' : 'The record has this pool as pulled.';
+  const lead = s.supply === 0 ? 'The money in the pool was withdrawn: no pool shares are left.' : 'The record has this pool as pulled.';
   const flaggedAt = s.record?.flaggedAt;
   const when = Number.isFinite(flaggedAt) ? `, ${fromFlag(s.pull.at, flaggedAt)}` : '';
-  return `${lead} The API's liquidity events show a removal at ${clock(s.pull.at, s.now, true, s.replay)}${when} (found before the 10 s watch started, not read on Solana).`;
+  return `${lead} The Coingecko API's list of money put in and taken out shows a withdrawal at ${clock(s.pull.at, s.now, true, s.replay)}${when} (found before the app's 10 s watch started, not read on Solana).`;
 }
 
 // What the LP history adds to a pulled or burned pool's sentence: the share burnt, or withdrawn, when both
@@ -317,9 +337,9 @@ function lpSplit(status, lp) {
   if (status === 'pulled') {
     const b = 1 - lp.withdrawnShare;
     const most = lp.whole ? '' : 'At most ';
-    return b < 0.01 ? ' Under 1% of the LP tokens were burned and the rest withdrawn.' : ` ${most ? `${most}${percent(b)}` : upper(percent(b))} of the LP tokens were burned and the rest withdrawn.`;
+    return b < 0.01 ? ' Under 1% of the pool shares were burned and the rest withdrawn.' : ` ${most ? `${most}${percent(b)}` : upper(percent(b))} of the pool shares were burned and the rest withdrawn.`;
   }
-  return lp.withdrawnShare >= 0.01 ? ` ${upper(percent(lp.withdrawnShare))} of the LP tokens were withdrawn and the rest burned.` : '';
+  return lp.withdrawnShare >= 0.01 ? ` ${upper(percent(lp.withdrawnShare))} of the pool shares were withdrawn and the rest burned.` : '';
 }
 
 export function sentence(status, s) {
@@ -328,64 +348,66 @@ export function sentence(status, s) {
     const split = lpSplit(status, s.lp);
     if (s.pull?.source === API_PULL) return apiPullSentence(s);
     if (s.pull) return `${pullSentence(s.pull, s.record?.flaggedAt, s.now, s.replay)}${split}`;
-    return `The liquidity was withdrawn: no LP tokens are left${Number.isFinite(s.sol) ? ` and the pool holds ${sol(s.sol)}` : ''}.${split}`;
+    return `The money in the pool was withdrawn: no pool shares are left${Number.isFinite(s.sol) ? ` and the pool holds ${sol(s.sol)}` : ''}.${split}`;
   }
   if (status === 'emptied') {
     if (!Number.isFinite(s.sol)) return `The record shows the pool emptied${s.record?.emptiedAt ? ` at ${clock(s.record.emptiedAt, s.now, false, s.replay)}` : ''}.`;
     // 'Only under 0.01 SOL' reads badly: under 0.01 SOL the sentence starts with the amount.
     const left = s.sol > 0 && s.sol < 0.01 ? `${upper(sol(s.sol))} is` : `Only ${sol(s.sol)} is`;
-    if (!burned) return `${left} left in the pool, and its LP tokens were not all withdrawn.`;
+    if (!burned) return `${left} left in the pool, and not all its pool shares were withdrawn.`;
     // Outside the record a wallet pool has no peak: its LP transactions show it held more SOL, not how the SOL
     // left (a withdraw before the burn can have taken some), so no word on how. Nor for a record pool with a
     // withdraw since its flag: that took SOL out too.
     const withdrewSince = (s.record?.liq || []).some((e) => isWithdraw(e) && e.at >= s.record.flaggedAt);
     const traded = s.canonical || (Number.isFinite(s.record?.chain?.peakSol) && !withdrewSince) ? ': trading took its SOL out' : '';
-    return `The LP tokens are burned and ${left.charAt(0).toLowerCase()}${left.slice(1)} left in the pool${traded}.${lpSplit('lp_burned', s.lp)}`;
+    return `Its pool shares are burned and ${left.charAt(0).toLowerCase()}${left.slice(1)} left in the pool${traded}.${lpSplit('lp_burned', s.lp)}`;
   }
   if (status === 'lp_burned') {
-    // Anyone can deposit into a pump.fun pool and get LP tokens that withdraw their share.
+    // Anyone can deposit into a pump.fun pool and get pool shares that withdraw their part.
     return s.supply > 0
-      ? 'pump.fun burned its LP tokens, but some LP tokens are in supply: their holders can withdraw their share. Trading can still empty the pool.'
-      : `The LP tokens are burned, so no one can withdraw the liquidity. Trading can still empty the pool.${lpSplit(status, s.lp)}`;
+      ? 'pump.fun burned its pool shares, but money was put in since and some new pool shares are held: their holders can withdraw their part. Trading can still empty the pool.'
+      : `Its pool shares are burned, so no one can withdraw the money in the pool. Trading can still empty it.${lpSplit(status, s.lp)}`;
   }
   if (status === 'no_lp') {
     // lpTx: what the LP mint's newest transactions showed (Checker.lpOf): 'failed' (not read), 'none' (the RPC
     // returned none), 'burn' (a burn among them) or 'read' (no burn among them). lp_supply alone shows LP
     // burnt only when it was read after the LP mint: a withdraw between the two reads looks the same, so a
     // burn is named only when a transaction shows one.
-    const cannot = 'so a withdrawal cannot be told from a burn of the LP tokens.';
+    const cannot = 'so a withdrawal cannot be told from a burn of the pool shares.';
     if (!Number.isFinite(s.lp?.burnt)) {
       const why = s.replay ? 'A replay reads nothing on Solana' : 'The pool account could not be read just now';
-      return `No LP tokens are in supply. ${why}, ${cannot}`;
+      return `No pool shares are left. ${why}, ${cannot}`;
     }
-    if (s.lpTx === 'burn') return 'No LP tokens are in supply, and some were burned. The LP transactions read do not show whether the rest was withdrawn or burned.';
-    if (s.lpTx === 'none') return `No LP tokens are in supply. Solana returned none of its LP transactions, ${cannot}`;
-    if (s.lpTx === 'read') return 'No LP tokens are in supply. The LP transactions read do not show whether the liquidity was withdrawn or the LP tokens burned.';
-    return `No LP tokens are in supply. Its LP transactions could not be read just now, ${cannot}`;
+    if (s.lpTx === 'burn') return 'No pool shares are left, and some were burned. The pool share transactions read do not show whether the rest was withdrawn or burned.';
+    if (s.lpTx === 'none') return `No pool shares are left. Solana returned none of its pool share transactions, ${cannot}`;
+    if (s.lpTx === 'read') return 'No pool shares are left. The pool share transactions read do not show whether the money was withdrawn or the pool shares burned.';
+    return `No pool shares are left. Its pool share transactions could not be read just now, ${cannot}`;
   }
-  if (status === 'one_wallet') return `The wallet that made this pool holds ${percent(s.share)} of its LP tokens and can withdraw ${s.share >= 1 ? 'all the liquidity' : 'that share of the liquidity'} at any time.`;
+  if (status === 'one_wallet') return `The wallet that made this pool holds ${percent(s.share)} of its pool shares and can withdraw ${s.share >= 1 ? 'all the money in it' : 'that part of the money in it'} at any time.`;
   if (status === 'creator_part') {
-    if (s.share === 0) return 'The wallet that made this pool holds none of its LP tokens. Other holders not read.';
-    return `The wallet that made this pool holds ${percent(s.share)} of its LP tokens. Other holders not read.`;
+    if (s.share === 0) return 'The wallet that made this pool holds none of its pool shares. Who holds the rest was not read.';
+    return `The wallet that made this pool holds ${percent(s.share)} of its pool shares. Who holds the rest was not read.`;
   }
   return s.why;
 }
 
-// The wallet's PumpSwap pools on Solana (src/creators.js). A pool whose LP is withdrawn (lpstate.js: lp_supply
-// back to the 100 locked units, or 95% of the LP withdrawn) is pulled, as the record counts a pull: the SOL
-// was taken out. It names no signer: the history read does not read one. self: the checked address is this
-// wallet; else it made the checked pool.
+// The wallet's PumpSwap pools on Solana (src/creators.js): PumpSwap pools only. A pool whose LP is withdrawn
+// (lpstate.js: lp_supply back to the 100 locked units, or 95% of the LP withdrawn) is pulled, as the record
+// counts a pull: the SOL was taken out. It names no signer: the history read does not read one. self: the
+// checked address is this wallet, whose check leads with its pools on the board (inRecordText), so this is the
+// wider count ('In all, it made 104 pools on PumpSwap, the exchange. All 104 were pulled.'); else it made the
+// checked pool ('Its creator made 6 ...'). The first line of a check that names PumpSwap says what it is.
 function historyText(h, self) {
-  const who = self ? 'This wallet' : 'Its creator';
+  const who = self ? 'In all, it' : 'Its creator';
   if (!h) return `Pools made by ${self ? 'this wallet' : 'its creator'}: not available.`;
-  if (!h.made) return `${who} made no PumpSwap pools.`;
+  if (!h.made) return `${who} made no pools on ${PUMPSWAP}.`;
   const [n, w] = [h.made, h.withdrawn];
   // No known pull while some are unclear: no 'none are pulled', which the unclear line would contradict.
   const pulled = n === 1 ? (w ? 'It was pulled.' : h.unclear > 0 ? '' : 'It is not pulled.')
     : w === n ? `All ${int(n)} were pulled.` : w > 0 ? `${int(w)} ${plural(w, 'was', 'were')} pulled.` : h.unclear > 0 ? '' : 'None are pulled.';
-  const out = [`${who} made ${int(n)} PumpSwap ${plural(n, 'pool', 'pools')}.${pulled ? ` ${pulled}` : ''}`];
-  if (h.burned > 0) out.push(`${int(h.burned)} ${plural(h.burned, 'has its', 'have their')} LP tokens burned.`);
-  if (h.unclear > 0) out.push(`${int(h.unclear)} ${plural(h.unclear, 'has', 'have')} no LP tokens left and some burned; whether ${plural(h.unclear, 'it was', 'they were')} pulled is not known yet.`);
+  const out = [`${who} made ${int(n)} ${plural(n, 'pool', 'pools')} on ${PUMPSWAP}.${pulled ? ` ${pulled}` : ''}`];
+  if (h.burned > 0) out.push(`${int(h.burned)} ${plural(h.burned, 'has its', 'have their')} pool shares burned.`);
+  if (h.unclear > 0) out.push(`${int(h.unclear)} ${plural(h.unclear, 'has', 'have')} no pool shares left and some were burned; whether ${plural(h.unclear, 'it was', 'they were')} pulled is not known yet.`);
   return out.join(' ');
 }
 
@@ -401,29 +423,46 @@ function withOwn(h, address, lp) {
 // for one pool and for several.
 const LEFT_OUT = {
   seenEmpty: ['was already empty when first seen', 'were already empty when first seen'],
-  lpUnread: ['waits for a read of its LP token history', 'wait for a read of their LP token history'],
-  lpBurned: ['has burned LP tokens', 'have burned LP tokens'],
+  lpUnread: ['waits for a read of its pool share history', 'wait for a read of their pool share history'],
+  lpBurned: ['has burned pool shares', 'have burned pool shares'],
   coldStart: ['was spotted late', 'were spotted late'],
 };
 
-// The wallet's pools in this record, and, when some are left out of the board's counts, how many and why,
-// so its count here (32) and the board's (31) agree. self: the checked address is this wallet; else own is
-// the checked pool, whose own 'not counted' fact already says why when it is the only one.
-export function inRecordText(mine, self = true, own = null) {
-  const from = self ? 'this wallet' : 'its creator';
-  if (!mine.length) return `In this record: no spotted pools from ${from}.`;
-  const n = mine.length;
-  const pulled = mine.filter((p) => p.status === 'pulled').length;
-  const how = pulled === n ? (n === 1 ? 'pulled' : 'all pulled') : pulled === 0 ? (n === 1 ? 'not pulled' : 'none pulled') : `${int(pulled)} pulled`;
-  const head = `In this record: ${int(n)} spotted ${plural(n, 'pool', 'pools')} from ${from}, ${how}.`;
+// 'a, b and c'
+const listed = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+
+// How many of n pools were pulled, after 'made n of ...'.
+function pulledOf(n, pulled) {
+  if (n === 1) return pulled ? 'It was pulled.' : 'It is not pulled.';
+  return pulled === n ? `All ${int(n)} were pulled.` : pulled > 0 ? `${int(pulled)} ${plural(pulled, 'was', 'were')} pulled.` : 'None are pulled.';
+}
+
+// The wallet's pools on the board (src/record.js counted), then the record's other pools from it and why the
+// board leaves them out, so this count and the board's agree: 'This wallet made 31 of the board's 1,905
+// pools. All 31 were pulled. 1 more was spotted late, so the board leaves it out.' self: the checked address
+// is this wallet; else own is the checked pool, whose own 'leaves this pool out' fact already says why when
+// it is the only one. board: how many pools the board has, when known.
+export function inRecordText(mine, self = true, own = null, board = null) {
+  const who = self ? 'This wallet' : 'Its creator';
+  const of = `the board's${Number.isFinite(board) ? ` ${int(board)}` : ''} ${plural(board, 'pool', 'pools')}`;
+  const on = mine.filter(counted);
+  const c = on.length;
+  const head = c ? `${who} made ${int(c)} of ${of}. ${pulledOf(c, on.filter((p) => p.status === 'pulled').length)}` : `${who} made none of ${of}.`;
   const out = mine.filter((p) => !counted(p));
-  if (!out.length || (!self && n === 1 && mine[0].pool === own)) return head;
+  if (!out.length || (!self && mine.length === 1 && mine[0].pool === own)) return head;
   const k = out.length;
-  const reasons = new Set(out.map(notCountedReason));
-  const one = reasons.size === 1 ? LEFT_OUT[[...reasons][0]] : null;
-  const what = one ? one[k === 1 ? 0 : 1] : `${plural(k, 'is', 'are')} not counted`;
-  if (k === n) return `${head} ${n === 1 ? `It ${what}, so the board leaves it out.` : `All ${int(n)} ${what}, so the board leaves them out.`}`;
-  return `${head} ${int(k)} ${what}, so the board counts ${int(n - k)}.`;
+  const why = new Map();
+  for (const p of out) why.set(notCountedReason(p), (why.get(notCountedReason(p)) ?? 0) + 1);
+  const them = k === 1 ? 'it' : 'them';
+  // None on the board: the pools the app spotted from it, and whether they were pulled.
+  const spotted = c ? '' : `The app spotted ${int(k)} ${plural(k, 'pool', 'pools')} from ${self ? 'it' : 'its creator'}. ${pulledOf(k, out.filter((p) => p.status === 'pulled').length)} `;
+  if (why.size === 1) {
+    const [reason] = why.keys();
+    const who2 = c ? `${int(k)} more` : k === 1 ? 'It' : `All ${int(k)}`;
+    return `${head} ${spotted}${who2} ${LEFT_OUT[reason][k === 1 ? 0 : 1]}, so the board leaves ${them} out.`;
+  }
+  const reasons = listed([...why].map(([r, m]) => `${int(m)} ${LEFT_OUT[r][m === 1 ? 0 : 1]}`));
+  return `${head} ${spotted}${c ? `${int(k)} more are left out of the board` : 'The board leaves them out'}: ${reasons}.`;
 }
 
 // The wallet's pools on the list for bots: /api/flags lists only pools still trading or quiet (src/flags.js
@@ -437,11 +476,11 @@ export function botListText(mine, replay = false) {
 
 // In src/record.js notCountedReason order.
 function notCountedText(p) {
-  if (p.seenEmpty) return 'the pool was already empty on Solana when first seen';
-  if (p.chain?.lpUnsettled) return `no LP tokens were in supply when it was spotted and some were burned; its LP history ${p.chain.lpUnsettled.gaveUpAt != null ? 'could not be read' : 'is not read yet'}`;
-  if (p.walletMade === false) return 'a pump.fun pool with burned LP tokens';
-  if (p.lpBurned) return 'a pool whose LP tokens are burned';
-  if (p.coldStart) return 'spotted in a late scan';
+  if (p.seenEmpty) return 'it was already empty on Solana when first seen';
+  if (p.chain?.lpUnsettled) return `no pool shares were left when it was spotted and some were burned; their history ${p.chain.lpUnsettled.gaveUpAt != null ? 'could not be read' : 'is not read yet'}`;
+  if (p.walletMade === false) return 'pump.fun made it and burned its pool shares';
+  if (p.lpBurned) return 'its pool shares are burned';
+  if (p.coldStart) return 'it was spotted late';
   return 'its creator was not read on Solana';
 }
 
@@ -453,9 +492,8 @@ export function volumeText(r, at) {
   // the pool as 1 h old, so its rate a day is not its volume scaled to a day: none is given, and the flag line
   // gives the turnover over its real age.
   const underHour = Number.isFinite(r.createdAt) && at - r.createdAt < HOUR;
-  const rate = Number.isFinite(day) && r.reserveUsd >= 100 && !underHour ? `, ${times(day)} times its liquidity a day` : '';
-  const young = r.createdAt && at - r.createdAt < 24 * HOUR;
-  return `${young ? 'Volume so far' : 'Volume in 24 hours'}: ${usd(v)}${rate}.`;
+  const rate = Number.isFinite(day) && r.reserveUsd >= 100 && !underHour ? `, ${times(day)} times the money in the pool a day` : '';
+  return `${young(r, at) ? 'Volume so far' : 'Volume in 24 hours'}: ${usd(v)}${rate}.`;
 }
 
 // 'Since 6 Dec 04:52 UTC, half of the 1,905 spotted pools were pulled within 40 min of being spotted.' The
@@ -711,6 +749,12 @@ export class Checker {
     }
   }
 
+  // How many pools the board has (the record's counted pools), or null when the record's figures are not read.
+  boardPools() {
+    const n = this.stats()?.counted?.n;
+    return Number.isFinite(n) ? n : null;
+  }
+
   // Kaplan-Meier over the store's counted pools, built at most once a minute.
   km(now) {
     try {
@@ -767,21 +811,22 @@ export class Checker {
     };
   }
 
+  // A wallet: its pools on the board first (the number a reader followed here), then all its PumpSwap pools.
   async wallet(out, address) {
     const h = await this.history(address);
     const at = out.checkedAt;
     const mine = this.store.all().filter((p) => p.chain?.creator === address).sort((a, b) => b.flaggedAt - a.flaggedAt);
     const made = h || this.mode !== 'replay' ? { source: 'Solana', at: h?.readAt ?? at } : { source: NOT_READ, at: null };
-    const facts = [{ text: historyText(h, true), ...made }, { text: inRecordText(mine), source: 'Record', at }];
+    const lead = inRecordText(mine, true, null, this.boardPools());
+    const facts = [{ text: lead, source: 'Record', at }, { text: historyText(h, true), ...made }];
     const listed = botListText(mine, this.mode === 'replay');
     if (listed) facts.push({ text: listed, source: 'Record', at });
     const pools = mine.map((p) => ({
       pool: p.pool, symbol: p.symbol, createdAt: p.createdAt ?? null, flaggedAt: p.flaggedAt, status: p.status,
       pulledAt: p.status === 'pulled' ? p.pull?.at ?? null : null, solOut: p.status === 'pulled' ? p.pull?.solOut ?? null : null,
     }));
-    const sentence = h ? historyText(h, true) : 'A wallet. Its PumpSwap pools: not available.';
     return {
-      ...withStatus(out, 'wallet', sentence), kind: 'wallet', facts,
+      ...withStatus(out, 'wallet', lead), kind: 'wallet', facts,
       wallet: {
         address, made: h?.made ?? null, withdrawn: h?.withdrawn ?? null, open: h?.open ?? null, burned: h?.burned ?? null, unclear: h?.unclear ?? null,
         readAt: h?.readAt ?? null, pools,
@@ -951,34 +996,36 @@ export class Checker {
     const add = (text, source, at) => facts.push({ text, source, at });
     // A Solana fact that was not read. Live: the read failed at `at`. Replay: nothing is read, so no time.
     const notRead = (text, at) => (this.mode === 'replay' ? add(text, NOT_READ, null) : add(text, 'Solana', at));
-    if (info) add(walletMade ? `Made by ${short(info.creator)}, a wallet, not pump.fun.` : 'Made by pump.fun, not by a wallet.', 'Solana', info.at);
+    // A pool pump.fun made when the token left its pump.fun launch page (src/solana.js canonical), or a wallet's.
+    if (info) add(walletMade ? `Made by the wallet ${short(info.creator)}.` : 'Made by pump.fun when the token left its launch page, not by a wallet.', 'Solana', info.at);
     else notRead('Who made the pool: not available.', now);
     if (Number.isFinite(supply)) {
-      if (supply === 0) add('Pool shares (LP tokens) left in supply: none.', lp.source, lp.at);
-      else if (share !== null) add(`The wallet that made the pool holds ${percent(share)} of the LP tokens.`, 'Solana', chain.creatorLp.at);
-      else if (walletMade) notRead('Who holds the LP tokens: not available.', lp.at ?? now);
-      else add('Some LP tokens are in supply. Holders not read.', lp.source, lp.at);
-    } else notRead('LP tokens: not available.', now);
+      if (supply === 0) add('Pool shares left: none.', lp.source, lp.at);
+      else if (share !== null) add(`The wallet that made the pool holds ${percent(share)} of the pool shares.`, 'Solana', chain.creatorLp.at);
+      else if (walletMade) notRead('Who holds the pool shares: not available.', lp.at ?? now);
+      else add('Pool shares left: some. Who holds them was not read.', lp.source, lp.at);
+    } else notRead('Pool shares left: not available.', now);
     if (Number.isFinite(solNow)) add(`SOL in the pool: ${sol(solNow)}.`, lp.source, lp.at);
     else if (info && !info.solVault) add('This pool has no SOL side.', 'Solana', info.at);
     else notRead('SOL in the pool: not available.', now);
-    if (lpTx === 'failed') add('LP transactions: not available.', 'Solana', now);
-    else if (lpTx === 'none') add('LP transactions: none returned.', 'Solana', now);
+    if (lpTx === 'failed') add('Pool share transactions: not available.', 'Solana', now);
+    else if (lpTx === 'none') add('Pool share transactions: Solana returned none.', 'Solana', now);
     if (readPull) add(`Pull transaction ${short(readPull.sig)}, signed by ${readPull.signers.map(short).join(', ')}.`, 'Solana', readPull.readAt);
-    else if (pullTried) add(readPull === false ? `No liquidity removal in the ${PULL_TXS} latest LP token transactions.` : 'Pull transaction: not available.', 'Solana', now);
+    else if (pullTried) add(readPull === false ? `No money taken out in the ${PULL_TXS} latest pool share transactions.` : 'Pull transaction: not available.', 'Solana', now);
     if (row) {
       if (row.createdAt) add(`Made ${whenAgo(row.createdAt, now, s.replay)}.`, 'Coingecko API', rowAt);
       add(volumeText(row, rowAt), 'Coingecko API', rowAt);
-      add(`${int(row.tx.h24.buyers)} wallets bought and ${int(row.tx.h24.sellers)} sold in 24 hours.`, 'Coingecko API', rowAt);
+      // A pool under a day old at the read: its 24 h counts are all its trades so far, as volumeText says.
+      add(`${int(row.tx.h24.buyers)} wallets bought and ${int(row.tx.h24.sellers)} sold ${young(row, rowAt) ? 'so far' : 'in 24 hours'}.`, 'Coingecko API', rowAt);
     } else if (apiDown) add('Coingecko API figures: not available.', 'Coingecko API', now);
     if (walletMade && info) {
       if (history) add(historyText(history, false), 'Solana', history.readAt ?? now);
       else notRead(historyText(null, false), now);
-      add(inRecordText(mine, false, address), 'Record', now);
+      add(inRecordText(mine, false, address, this.boardPools()), 'Record', now);
     }
     if (record) {
-      add(`Spotted ${whenAgo(record.flaggedAt, now, s.replay)}: ${(record.reasons || []).join('; ')}.`, 'Record', record.flaggedAt);
-      if (!counted(record)) add(`Listed in the record, not counted: ${notCountedText(record)}.`, 'Record', record.flaggedAt);
+      add(`Spotted ${whenAgo(record.flaggedAt, now, s.replay)}: ${(record.reasons || []).map(plainReason).join('; ')}.`, 'Record', record.flaggedAt);
+      if (!counted(record)) add(`The board leaves this pool out: ${notCountedText(record)}.`, 'Record', record.flaggedAt);
     }
 
     return {

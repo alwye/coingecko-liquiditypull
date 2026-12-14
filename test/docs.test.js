@@ -56,3 +56,13 @@ test('README figures match the replay file it names', () => {
   const n = s.notCounted;
   assert.ok(text.includes(`lists the other ${n.seenEmpty.n + n.lpBurned.n + n.coldStart.n + n.lpUnread.n} pools`), stale);
 });
+
+// The board's words as the docs quote them, and the token list as a description, never advice.
+test('README and docs/METHOD.md: the token list is described, not advised, and quote the board and the rule as they read now', async () => {
+  const { RULE } = await import('../src/flags.js');
+  for (const doc of DOCS) {
+    assert.doesNotMatch(read(doc), /skip list|goes dark|going dark|go dark|middle values?|paper-traded|gained on the first|first 891 pools/i, doc);
+  }
+  assert.ok(read('README.md').includes('the list of spotted tokens still trading (`/api/flags.txt`)'));
+  assert.ok(read('docs/METHOD.md').includes(`as \`/api/flags\` and \`/record\` state it: ${RULE.charAt(0).toLowerCase()}${RULE.slice(1)}`), 'METHOD quotes the rule /api/flags gives');
+});

@@ -1,4 +1,4 @@
-// The board as a story: the hook (one dot per pool, going dark as its creator pulls it), then what a pull is,
+// The board as a story: the hook (one dot per pool, turning red as its creator pulls it), then what a pull is,
 // what the app spots, how fast the pulls come, the creators who come back, whether a fast trader gets out,
 // and last what to do with it (check, the bot list, pools still trading, the last pulls, the record).
 // storyText(body) holds every word the story shows, in both modes, and is pure (tested in Node); the
@@ -12,12 +12,13 @@ const MIN = 60_000;
 
 // The trading test (README, 'Can you trade them?'): a rule fixed first, then run once on new pools it had
 // not seen. studies/trading-2026-12-14.json: test1 891 pools, 128 trades, +3.19%; test2 540, 64, -9.39%;
-// both 192 trades, -1.00%, -4.3504 SOL a day.
+// both 1,431 pools, 192 trades, -1.00%, -4.3504 SOL a day. Each bar is the average per trade, so its label
+// counts trades; the pools they came from are in the title.
 export const TRADE_TEST = Object.freeze({
   rows: Object.freeze([
-    { label: 'first 891 pools', pct: 3.19, fig: '+3.2%', title: 'New pools made 13 Dec 2026, 13:00 to 19:30 UTC: 128 paper trades' },
-    { label: 'next 540 pools', pct: -9.39, fig: '−9.4%', title: 'New pools made 13 Dec 2026, 19:30 to 23:40 UTC, the same rule: 64 paper trades' },
-    { label: 'all 1,431', pct: -1.0, fig: '−1.0%', title: '192 paper trades. About −4.35 SOL a day at 1 SOL a trade', total: true },
+    { label: 'first 128 trades', pct: 3.19, fig: '+3.2%', title: '128 trades in the first 891 new pools, made 13 Dec 2026, 13:00 to 19:30 UTC' },
+    { label: 'next 64 trades', pct: -9.39, fig: '−9.4%', title: '64 trades in the next 540 new pools, made 13 Dec 2026, 19:30 to 23:40 UTC, by the same rule' },
+    { label: 'all 192 trades', pct: -1.0, fig: '−1.0%', title: '192 trades in all 1,431 new pools. About −4.35 SOL a day at 1 SOL a trade', total: true },
   ]),
 });
 
@@ -47,16 +48,24 @@ export function storyText(b) {
   const curveAt = (t) => (Array.isArray(km.curve) ? km.curve.find((p) => p.t === t)?.pulled : undefined);
   const said = [[60, '1 h'], [120, '2 h'], [180, '3 h']].filter(([t]) => fin(curveAt(t))).map(([t, w]) => `${ui.percent(curveAt(t))} by ${w}`);
   const top = cl.topWallets?.[0];
+  // Pools and wallets of the repeat creators other than the busiest one.
+  const rest = n0(cl.pools) - n0(top?.pools);
+  const restWallets = n0(cl.wallets) - (top ? 1 : 0);
+  const buyers = fin(at.buyers) ? Math.round(at.buyers) : null;
+  const sellers = fin(at.sellers) ? Math.round(at.sellers) : null;
+  const unit = waffleUnit(buyers, sellers);
   return {
     hook: {
       h1: few ? 'We are watching busy new Solana pools. Too few spotted yet.'
         : all ? `We watched ${N} busy new Solana pools. Their creators pulled ${P}.`
           : `We watched ${N} busy new Solana pools. ${P} ${ui.plural(pulled, 'was', 'were')} pulled.`,
-      line: few ? null : 'Each dot is one pool, where a new token trades for SOL. It goes dark when its creator takes the SOL out.',
+      line: few ? null : 'Each dot is one pool, where a new token trades for SOL. It turns red when its creator takes the SOL out.',
+      // The red counter: 'pulled so far' while the time-lapse runs (the headline already gives the total).
       pulledLabel: 'pulled',
+      playPulledLabel: 'pulled so far',
       litLabel: replay ? 'still trading when the recording ended' : 'still trading',
       playLabel: 'not pulled yet',
-      aria: `${N} dots, one per pool. ${P} go dark: pulled${all ? ' by their creator' : ''}. ${ui.int(lit)} stay lit: ${replay ? 'still trading when the recording ended' : 'still trading'}.${other ? ` ${ui.int(other)} stay grey: emptied by trades or no longer followed.` : ''}`,
+      aria: `${N} dots, one per pool. ${P} turn red: pulled${all ? ' by their creator' : ''}. ${ui.int(lit)} stay gold: ${replay ? 'still trading when the recording ended' : 'still trading'}.${other ? ` ${ui.int(other)} stay grey: emptied by trades or no longer followed.` : ''}`,
       lit,
       other,
       few,
@@ -67,23 +76,30 @@ export function storyText(b) {
       frames: ['Made', 'Traded', 'Pulled'],
       proof: !(s.read > 0) ? null
         : s.read < s.pulls ? `${ui.int(s.byCreator)} of the ${ui.int(s.read)} pulls read so far were signed by the pool's creator.`
-          : `${ui.int(s.byCreator)} of ${ui.int(s.read)} pulls were signed by the pool's creator.`,
+          : s.byCreator === s.read ? `All ${ui.int(s.read)} pulls were signed by the pool's creator.`
+            : `${ui.int(s.byCreator)} of ${ui.int(s.read)} pulls were signed by the pool's creator.`,
     },
     spotted: {
       h2: 'Every 10 minutes, the app spots busy new pools.',
-      line: 'Busy means heavy, bot-like trading. We follow the pools their creator can pull.',
-      title: `Middle values for the ${N} pools, when spotted`,
-      buyers: fin(at.buyers) ? Math.round(at.buyers) : null,
-      sellers: fin(at.sellers) ? Math.round(at.sellers) : null,
+      line: 'Busy means heavy, bot-like trading.',
+      // Each figure is the middle one of its own (src/record.js typical()): no single pool had them all.
+      title: `When spotted, half the ${N} pools were above each figure, half below`,
+      buyers,
+      sellers,
       buyersLabel: 'wallets bought',
       sellersLabel: 'sold',
+      // The API's total for the pool counts both sides, the token valued at the pool's own price: about
+      // half of it is SOL (the middle SOL share at spotting in the 12 Dec replay is 0.500).
       usd: fin(at.reserveUsd) ? Math.round(at.reserveUsd / 1000) * 1000 : null,
-      usdLabel: 'in the pool',
+      usdLabel: 'in the pool, half of it SOL',
       // Volume so far over the pool's size (not the rule's rate a day, which scales a young pool to 24 h).
+      // The figure carries the ×, so the label does not say 'times'.
       turn: fin(at.tradedSoFar) ? (at.tradedSoFar < 10 ? Math.round(at.tradedSoFar * 10) / 10 : Math.round(at.tradedSoFar)) : null,
-      turnLabel: 'its size, traded so far',
+      turnLabel: 'the money in the pool, traded so far',
       age: fin(at.ageMin) ? Math.round(at.ageMin) : null,
       ageLabel: 'minutes old',
+      // The waffle's key, always shown: one dot is one wallet unless there are more than 900.
+      note: buyers === null || sellers === null ? null : unit > 1 ? `Each dot: ${ui.int(unit)} wallets.` : 'Each dot: one wallet.',
     },
     clock: {
       h2: few ? 'Too few pools spotted yet to time the pulls.'
@@ -95,8 +111,15 @@ export function storyText(b) {
     },
     again: {
       h2: fin(cl.wallets) && cl.wallets > 0 ? `${ui.int(cl.wallets)} ${ui.plural(cl.wallets, 'wallet')} made more than one of these pools.` : 'No wallet has made more than one of these pools yet.',
+      // The busiest wallet, and what it did with its pools (src/record.js clusters: pulled of pools).
+      line: !top ? null
+        : !(top.pulled > 0) ? `One wallet made ${ui.int(top.pools)} of them.`
+          : top.pulled === top.pools ? `One wallet made ${ui.int(top.pools)} of them and pulled all ${ui.int(top.pools)}.`
+            : `One wallet made ${ui.int(top.pools)} of them and pulled ${ui.int(top.pulled)}.`,
+      // The legend's three rows are the disc's three colours, so they add up to every pool: the busiest
+      // wallet's (bright red), the other repeat wallets' (dim red), one per wallet (grey).
       top: top ? `${ui.int(top.pools)} ${ui.plural(top.pools, 'pool')} from one wallet` : null,
-      ring: fin(cl.pools) && cl.pools > 0 ? `${ui.int(cl.pools)} pools from those ${ui.int(cl.wallets)}` : null,
+      ring: rest > 0 ? `${ui.int(rest)} ${ui.plural(rest, 'pool')} from the other ${restWallets > 1 ? `${ui.int(restWallets)} wallets` : 'wallet'}` : null,
       single: n - n0(cl.pools) > 0 ? `${ui.int(n - n0(cl.pools))} ${ui.plural(n - n0(cl.pools), 'pool')}, one per wallet` : null,
       topLabel: top ? `Check the wallet that made ${ui.int(top.pools)} of these pools` : null,
       topWallet: top?.wallet ?? null,
@@ -104,12 +127,13 @@ export function storyText(b) {
       pools: n0(cl.pools),
       wallets: n0(cl.wallets),
     },
+    // Not the 1,905 pools above: new pools made after the recording, so the line says so first.
     trade: {
-      h2: 'Can a fast trader get out before the pull?',
-      line: 'On 13 Dec we paper-traded new pools in their first seconds, by a rule fixed in advance.',
-      answer: 'The rule gained on the first pools, then lost more on the next.',
-      scale: 'per trade',
-      fine: '192 paper trades of 1 SOL, after fees, price impact and delay. Not advice.',
+      h2: 'Can a fast trader beat the pull?',
+      line: 'After the recording, a rule fixed in advance traded new pools made 13 Dec in their first seconds, with no real money.',
+      answer: 'Not with any rule we tested: this one lost 1% a trade overall.',
+      scale: 'average per trade',
+      fine: '1 SOL a trade, after pool fees, delay and the price moving as each trade fills. Priority fees not included. Not advice.',
       method: 'How it was tested',
     },
     use: {
@@ -123,6 +147,7 @@ export function storyText(b) {
         { kind: 'lit', label: 'a pool still trading', address: b?.trading?.[0]?.pool ?? null },
       ].filter((t) => t.address),
       botsLead: 'For bots:',
+      botsChip: 'Token list',
       botsLine: replay ? 'tokens of spotted pools still trading when the recording ended, one per line.' : 'tokens of spotted pools still trading, one per line.',
       nowTitle: replay ? 'Still trading when the recording ended' : 'Still trading now',
       nowEmpty: replay ? 'No spotted pool was trading when the recording ended.' : 'No spotted pool is trading now.',
@@ -134,13 +159,17 @@ export function storyText(b) {
 }
 
 // The caption under the hook's counters while the time-lapse runs: the minutes since each pool was
-// spotted (min), then the rest of the record (min < 0), then nothing (null).
+// spotted (min), then the rest of the record (min < 0), then nothing (null). It names who spotted them: the
+// reader meets the app's scan only two sections later.
 export function hookTick(min, replay) {
   if (!fin(min)) return '';
   if (min < 0) return replay ? 'by the end of the recording' : 'by now';
-  if (min < 1) return 'when spotted';
-  return `${ui.duration(Math.round(min) * MIN)} after being spotted`;
+  if (min < 1) return 'when the app spotted them';
+  return `${ui.duration(Math.round(min) * MIN)} after the app spotted them`;
 }
+
+// How many wallets one dot of the #spotted waffle stands for: at most 900 dots.
+export const waffleUnit = (buyers, sellers) => Math.max(1, Math.ceil((n0(buyers) + n0(sellers)) / 900));
 
 // The words of a card or a row, pure.
 export function spottedAgo(spottedAt, replay, now) {
@@ -198,10 +227,10 @@ function haloSprite(r, dpr) {
   return c;
 }
 
-// The hook's disc. play() runs the record as a time-lapse: a dot goes dark as the share pulled by that minute
+// The hook's disc. play() runs the record as a time-lapse: a dot turns red as the share pulled by that minute
 // (km.curve) passes its place in a fixed shuffle; after the curve's last minute the rest land, up to
 // `pulled`. `other` dots (emptied by trades or no longer followed) stay grey. onCount(k, min) gets the
-// number dark and the minute shown: min < 0 after the curve's last minute, null once the play is over.
+// number pulled and the minute shown: min < 0 after the curve's last minute, null once the play is over.
 // Still: the last frame at once.
 export function hookDisc({ n, pulled, other = 0, curve, label, ms = 5200, onCount = null }) {
   const box = el('div', { class: 'disc', role: 'img', 'aria-label': label });
@@ -377,6 +406,10 @@ export function hookDisc({ n, pulled, other = 0, curve, label, ms = 5200, onCoun
   return box;
 }
 
+// Which group dot i of the creators' disc is in: the busiest wallet's pools (bright red, the legend's first
+// row), the other repeat wallets' (dim red, the second), one pool per wallet (grey, the third).
+export const creatorsKind = (i, top, pools) => (i < top ? 'top' : i < pools ? 'rest' : 'single');
+
 // The creators' disc (#again): the same dots in index order, the busiest wallet's pools at the centre, then
 // the rest of the repeat creators', then everyone else's. play() lights them from the centre out.
 function creatorsDisc({ n, top, pools, label }) {
@@ -386,7 +419,7 @@ function creatorsDisc({ n, top, pools, label }) {
   box.append(canvas, rings);
   let g = null;
   let lit = 0;
-  const color = (i) => (i < top ? COL.ember : i < pools ? 'rgba(255,107,87,0.45)' : COL.dark);
+  const color = (i) => ({ top: COL.ember, rest: 'rgba(255,107,87,0.45)', single: COL.dark })[creatorsKind(i, top, pools)];
   function layout() {
     g = discGeometry(box, { desk: 200, phone: 140 });
     sizeCanvas(canvas, g);
@@ -461,8 +494,9 @@ function section(id, cls, ...kids) {
   return el('section', { class: `st ${cls}`, id, 'aria-labelledby': `${id}-h` }, el('div', 'st-in', kids));
 }
 
-// The hook. While the time-lapse runs, the counters say how many are pulled and not pulled yet, and a
-// caption says how long after being spotted; once it ends, the record's figures and labels.
+// The hook. While the time-lapse runs, the counters say how many are pulled so far and not pulled yet, and a
+// caption says how long after the app spotted them; once it ends, the record's figures and labels. The
+// labels keep two lines of room (story.css .cnt-label), so the hook does not move when they change.
 const hookSig = (b) => {
   const c = b.record?.counted || {};
   const curve = b.record?.km?.curve;
@@ -473,6 +507,7 @@ function hookSection(t, b) {
   const darkFig = el('span', 'cnt-fig ember', ui.int(c.pulled));
   const litFig = el('span', 'cnt-fig gold', ui.int(t.hook.lit));
   const litLabel = el('span', 'cnt-label', t.hook.litLabel);
+  const darkLabel = el('span', 'cnt-label', t.hook.pulledLabel);
   const tick = el('p', { class: 'cnt-tick', 'aria-hidden': 'true' }, '');
   const art = el('div', 'hook-art');
   const makeDisc = (tt, bb) => {
@@ -484,10 +519,12 @@ function hookSection(t, b) {
         darkFig.textContent = ui.int(k);
         if (min === null) {
           litFig.textContent = ui.int(tt.hook.lit);
+          darkLabel.textContent = tt.hook.pulledLabel;
           litLabel.textContent = tt.hook.litLabel;
           tick.textContent = '';
         } else {
           litFig.textContent = ui.int(Math.max(0, shown - k));
+          darkLabel.textContent = tt.hook.playPulledLabel;
           litLabel.textContent = tt.hook.playLabel;
           tick.textContent = hookTick(min, bb.mode === 'replay');
         }
@@ -502,7 +539,7 @@ function hookSection(t, b) {
   const h1 = el('h1', { class: 'hook-h', id: 'hook-h' }, t.hook.h1);
   const line = el('p', 'hook-line', t.hook.line || '');
   const counters = el('div', 'counters',
-    el('p', 'cnt', el('span', 'cnt-top', el('span', 'glyph ring-g', ''), darkFig), el('span', 'cnt-label', t.hook.pulledLabel)),
+    el('p', 'cnt', el('span', 'cnt-top', el('span', 'glyph ring-g', ''), darkFig), darkLabel),
     el('p', 'cnt', el('span', 'cnt-top', el('span', 'glyph disc-g', ''), litFig), litLabel));
   const foot = el('div', 'hook-foot', ui.attribution({ class: 'st-attr-i' }), disc && !ui.still() ? again : null);
   const down = el('a', { href: '#how', class: 'down', 'aria-label': 'Read on' }, icon('chevron-down', { size: 22 }));
@@ -529,6 +566,7 @@ function hookSection(t, b) {
       }
       if (!playing) {
         darkFig.textContent = ui.int(nb.record?.counted?.pulled);
+        darkLabel.textContent = nt.hook.pulledLabel;
         litFig.textContent = ui.int(nt.hook.lit);
         litLabel.textContent = nt.hook.litLabel;
       }
@@ -539,7 +577,7 @@ function hookSection(t, b) {
 
 // #how: three frames, made, traded, pulled.
 let frameSeq = 0;
-function frame(kind, label) {
+export function frame(kind, label) {
   const id = `pool-clip-${++frameSeq}`;
   const s = svg('svg', { viewBox: '0 0 120 130', class: `pf pf-${kind}`, 'aria-hidden': 'true', focusable: 'false' });
   const clip = svg('clipPath', { id }, svg('circle', { cx: 60, cy: 72, r: 31 }));
@@ -556,7 +594,11 @@ function frame(kind, label) {
     s.append(svg('text', { x: 44, y: 120, class: 'pf-t', 'text-anchor': 'middle' }, 'SOL'));
     s.append(svg('text', { x: 76, y: 120, class: 'pf-t', 'text-anchor': 'middle' }, 'token'));
   }
-  if (kind === 'traded') s.append(svg('text', { x: 2, y: 38, class: 'pf-t pf-t-peri' }, 'traders'));
+  // Traded: the red wallet is still the creator; 'traders' sits under the lower right blue dot.
+  if (kind === 'traded') {
+    s.append(svg('text', { x: 36, y: 22, class: 'pf-t pf-t-ember' }, 'creator'));
+    s.append(svg('text', { x: 118, y: 121, class: 'pf-t pf-t-peri', 'text-anchor': 'end' }, 'traders'));
+  }
   if (kind === 'traded' || kind === 'pulled') {
     for (const [x, y] of [[12, 52], [108, 52], [12, 104], [108, 104]]) {
       const dx = 60 - x;
@@ -593,8 +635,7 @@ function howSection(t) {
 // #spotted: the middle values when spotted: wallets that bought and sold (a waffle), and money in the pool
 // against what had traded through it so far (a dot, and a ring that many times its area).
 function waffle(buyers, sellers) {
-  const total = buyers + sellers;
-  const unit = Math.max(1, Math.ceil(total / 900));
+  const unit = waffleUnit(buyers, sellers);
   const nb = Math.round(buyers / unit);
   const ns = sellers > 0 ? Math.max(1, Math.round(sellers / unit)) : 0;
   const cols = 30;
@@ -634,7 +675,7 @@ function spottedCard(sp, played) {
       el('div', 'legend',
         el('p', 'leg', el('span', 'glyph peri-g', ''), bFig, bVh, el('span', 'leg-label', sp.buyersLabel)),
         el('p', 'leg', el('span', 'glyph white-g', ''), sFig, sVh, el('span', 'leg-label', sp.sellersLabel)),
-        w.unit > 1 ? el('p', 'leg-note', `Each dot: ${w.unit} wallets.`) : null)));
+        sp.note ? el('p', 'leg-note', sp.note) : null)));
   }
   if (fin(sp.usd) || fin(sp.turn)) {
     // The larger circle is 56 units; the other has 1/k of its area.
@@ -654,7 +695,7 @@ function spottedCard(sp, played) {
   const card = panels.length ? el('div', 'sp-card', el('p', 'sp-title', sp.title), el('div', 'sp-grid', panels)) : null;
   return { card, counts };
 }
-const spottedSig = (sp) => [sp.title, sp.buyers, sp.sellers, sp.usd, sp.turn, sp.age].join('|');
+const spottedSig = (sp) => [sp.title, sp.buyers, sp.sellers, sp.usd, sp.turn, sp.age, sp.note].join('|');
 function spottedSection(t) {
   let played = false;
   let { card, counts } = spottedCard(t.spotted, false);
@@ -760,8 +801,8 @@ function clockSection(t, b) {
   };
 }
 
-const againLabel = (a) => [a.h2, a.top && `${a.top}.`, a.ring && `${a.ring}.`, a.single && `${a.single}.`].filter(Boolean).join(' ');
-const againSig = (a, n) => [n, a.h2, a.top, a.ring, a.single, a.topWallet].join('|');
+const againLabel = (a) => [a.h2, a.line, a.top && `${a.top}.`, a.ring && `${a.ring}.`, a.single && `${a.single}.`].filter(Boolean).join(' ');
+const againSig = (a, n) => [n, a.h2, a.line, a.top, a.ring, a.single, a.topWallet].join('|');
 // The busiest wallet's legend row links to its check.
 function againLegend(a) {
   const topRow = !a.top ? null
@@ -781,9 +822,11 @@ function againSection(t, b) {
   let sig = againSig(t.again, n);
   let played = false;
   const h2 = el('h2', { class: 'st-h', id: 'again-h' }, t.again.h2);
+  const line = el('p', 'st-line', t.again.line || '');
+  line.hidden = !t.again.line;
   const legend = el('div', 'again-leg', againLegend(t.again));
   const art = el('div', 'again-art', disc);
-  const sec = section('again', 'again', h2, el('div', 'again-grid', art, legend));
+  const sec = section('again', 'again', h2, line, el('div', 'again-grid', art, legend));
   return {
     el: sec,
     art: disc ? art : null,
@@ -798,6 +841,8 @@ function againSection(t, b) {
       sig = s2;
       n = n2;
       h2.textContent = nt.again.h2;
+      line.textContent = nt.again.line || '';
+      line.hidden = !nt.again.line;
       legend.replaceChildren(...againLegend(nt.again).filter(Boolean));
       const d2 = makeDisc(nt.again, n);
       art.replaceChildren(...(d2 ? [d2] : []));
@@ -895,6 +940,14 @@ function pullRow(row, dups) {
       ui.geckoLink(row.pool, null, { title: `${sym} on GeckoTerminal` })));
 }
 
+// For bots: the token list (plain text, one per line), a button that copies its link, and the JSON.
+export function botsLinks(u) {
+  return el('span', 'bots-links',
+    ui.link('/api/flags.txt', [icon('list', { size: 15 }), el('span', null, u.botsChip)], { class: 'chip' }),
+    copyLink('/api/flags.txt'),
+    ui.link('/api/flags', 'JSON', { class: 'chip' }));
+}
+
 function useSection(t) {
   const check = ui.checkRow({ board: true });
   const tries = el('p', 'tries');
@@ -911,7 +964,7 @@ function useSection(t) {
       check, tries),
     el('div', { class: 'bots', id: 'bots' },
       icon('bot', { size: 20 }), el('strong', null, t.use.botsLead), botsLine,
-      el('span', 'bots-links', ui.link('/api/flags.txt', '/api/flags.txt', { class: 'chip chip-url' }), copyLink('/api/flags.txt'), ui.link('/api/flags', 'JSON', { class: 'chip' }))),
+      botsLinks(t.use)),
     el('div', 'now',
       el('h3', { class: 'use-h', id: 'now-h' }, el('span', 'glyph disc-g', ''), nowTitle, nowCount),
       nowGrid),

@@ -10,15 +10,16 @@ const PUB = new URL('../public/', import.meta.url).href;
 const PAGE = /^\/[a-z]+\.js$/;
 if (module.registerHooks) module.registerHooks({ resolve: (spec, ctx, next) => next(PAGE.test(spec) ? PUB + spec.slice(1) : spec, ctx) });
 else module.register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, n) => n(/^\\/[a-z]+\\.js$/.test(s) ? ${JSON.stringify(PUB)} + s.slice(1) : s, c);`)}`);
-const { timelineRows, replayParts, when, checkedText, walletSplit } = await import('../public/check.js');
+const { timelineRows, replayParts, when, checkedText, walletSplit, feeText, markers, ruleParts, namesPumpSwap } = await import('../public/check.js');
 const { isReplay } = await import('../public/app.js');
-const { storyText, TRADE_TEST, spottedAgo, afterSpotting, signerWords, hookTick } = await import('../public/story.js');
+const { storyText, TRADE_TEST, spottedAgo, afterSpotting, signerWords, hookTick, waffleUnit, creatorsKind } = await import('../public/story.js');
 
 // The page puts a no-break space between a number and its unit (ui.js NBSP).
 const flat = (x) => (Array.isArray(x) ? x.map(flat).join('') : x == null ? '' : String(x)).replace(/\u00a0/g, ' ');
 const T0 = Date.parse('2026-12-11T06:00:00Z');
+const HOUR_MS = 3_600_000;
 
-test('timeline: an LP burn says no SOL left the pool only when none left the vault in that transaction (built)', () => {
+test('timeline: a burn of pool shares says no SOL left the pool only when none left it in that transaction (built)', () => {
   const burn = { kind: 'remove', byCreator: true, lpShare: 0.03, lpDelta: -3, withdraw: false };
   const rec = {
     pool: { status: 'trading', walletMade: true, flaggedAt: T0 + 60_000 },
@@ -30,9 +31,9 @@ test('timeline: an LP burn says no SOL left the pool only when none left the vau
   };
   const text = Object.fromEntries(timelineRows(rec).filter((r) => r.key.startsWith('tx:')).map((r) => [r.key.slice(3), flat(r.text)]));
   assert.deepEqual(text, {
-    burnOnly: 'LP tokens burned, signed by the creator: 3% of them. No SOL left the pool.',
-    burnBuy: 'LP tokens burned, signed by the creator: 3% of them. No SOL left the pool.',
-    burnSell: 'LP tokens burned, signed by the creator: 3% of them. 2.50 SOL left the pool in the same transaction.',
+    burnOnly: 'Pool shares burned by its creator: 3% of them. No SOL left the pool.',
+    burnBuy: 'Pool shares burned by its creator: 3% of them. No SOL left the pool.',
+    burnSell: 'Pool shares burned by its creator: 3% of them. 2.50 SOL left the pool in the same transaction.',
   });
 });
 
@@ -48,14 +49,14 @@ test('timeline: an entry stored without `withdraw` is a burn when no SOL left th
   };
   const text = Object.fromEntries(timelineRows(rec).filter((r) => r.key.startsWith('tx:')).map((r) => [r.key.slice(3), flat(r.text)]));
   assert.deepEqual(text, {
-    oldBurn: 'LP tokens burned, signed by the creator: 3% of them. No SOL left the pool.',
-    oldZero: 'LP tokens burned, signed by the creator: 3% of them. No SOL left the pool.',
-    oldWithdraw: 'Liquidity removed, signed by the creator: 3% of the LP tokens, 3.00 SOL out.',
+    oldBurn: 'Pool shares burned by its creator: 3% of them. No SOL left the pool.',
+    oldZero: 'Pool shares burned by its creator: 3% of them. No SOL left the pool.',
+    oldWithdraw: 'Money taken out by its creator: 3% of its pool shares, 3.00 SOL out.',
   });
 });
 
-// The pull's row says how the SOL left in the sentence's words ('In one transaction.'), not a bare 'Withdraw.'.
-test('timeline: the pull row names the share in LP tokens and the shape in words (built: Adamtoshi\'s pull of 7 Dec)', () => {
+// The pull's row says how the SOL left in the sentence's words ('in one transaction'), not a bare 'Withdraw.'.
+test('timeline: the pull row names the share in pool shares and the shape in words (built: Adamtoshi\'s pull of 7 Dec)', () => {
   const sig = '2iHZur57ayndRJTLxtsfEBNcwFs9eev8pNrv55Wp3W5ynYJtAUtZL7CDMZ1fw42SPYSJoZbztoSoTNSTh8pAqDzx';
   const at = Date.parse('2026-12-07T03:09:50Z');
   const pull = { at, seenAt: at + 7302, sig, byCreator: true, solOut: 1278.43, shape: 'withdraw', followUps: [] };
@@ -64,8 +65,58 @@ test('timeline: the pull row names the share in LP tokens and the shape in words
     liq: [{ kind: 'remove', sig, at, byCreator: true, lpShare: 1, lpDelta: -100, withdraw: true, solBefore: 1278.43, solAfter: 0, solOut: 1278.43 }],
   };
   const row = timelineRows(rec).find((r) => r.key === `tx:${sig}`);
-  assert.equal(flat(row.text), 'Pull, signed by the creator: 100% of the LP tokens, 1,278 SOL out. In one transaction. Seen 7 s after the block.');
-  assert.doesNotMatch(flat(row.text), /\bLP\b(?! tokens)/);
+  assert.equal(flat(row.text), 'Pulled by its creator: all its pool shares, 1,278 SOL out, in one transaction. The app saw it 7 s later.');
+  const locked = { ...rec, pool: { ...rec.pool, chain: { lpSupplyNow: 0 } } };
+  assert.equal(timelineRows(locked).find((r) => r.key === 'locked').text, 'No pool shares left.');
+  // Part of the shares, and a signer not read yet (built). Another wallet's pull is in public-dom.test.js.
+  const part = { ...rec.liq[0], lpShare: 0.97 };
+  assert.equal(flat(timelineRows({ ...rec, liq: [part] }).find((r) => r.key === `tx:${sig}`).text),
+    'Pulled by its creator: 97% of its pool shares, 1,278 SOL out, in one transaction. The app saw it 7 s later.');
+  const unread = { ...rec.liq[0], byCreator: null };
+  assert.equal(flat(timelineRows({ ...rec, liq: [unread] }).find((r) => r.key === `tx:${sig}`).text),
+    'Pulled: all its pool shares, 1,278 SOL out, in one transaction. Who signed it is not read yet. The app saw it 7 s later.');
+  // A pull with no transaction in the list: the same words.
+  const bare = timelineRows({ pool: rec.pool, liq: [] }).find((r) => r.key === 'pull');
+  assert.equal(flat(bare.text), 'Pulled by its creator: 1,278 SOL out, in one transaction.');
+  for (const r of timelineRows(rec)) assert.doesNotMatch(flat(r.text), /\bLP\b|liquidity|vault|block/i);
+});
+
+// The chart's red markers carry their label ('Pulled'); the fee line says where the fees went, in plain words.
+test('check: the chart\'s pull marker reads "Pulled", and the fee line names the pool and PumpSwap (built: Adamtoshi\'s pool)', () => {
+  const at = Date.parse('2026-12-07T03:09:50Z');
+  const pull = { at, seenAt: at + 7302, sig: 'S1', byCreator: true, solOut: 1278.43, shape: 'withdraw', followUps: [{ sig: 'S2' }] };
+  const liq = [
+    { kind: 'add', sig: 'S0', at: at - 60_000, byCreator: true },
+    { kind: 'remove', sig: 'S1', at, withdraw: true, solOut: 1278.43 },
+    { kind: 'remove', sig: 'S2', at: at + 5000, withdraw: true, solOut: 1 },
+    { kind: 'remove', sig: 'S3', at: at + 6000, withdraw: false, solOut: 0 },
+  ];
+  const rec = { pool: { status: 'pulled', walletMade: true, flaggedAt: at - 25 * 60_000, pull }, liq };
+  // The pull first: the chart labels markers in this order where there is room.
+  assert.deepEqual(markers(rec, at - HOUR_MS, at + HOUR_MS).map((m) => m.label), ['Pulled', 'Money put in', 'More taken out', 'Pool shares burned']);
+  assert.deepEqual(markers({ ...rec, liq: [] }, at - HOUR_MS, at + HOUR_MS).map((m) => m.label), ['Pulled']);
+  assert.deepEqual(markers({ ...rec, pool: { ...rec.pool, pull: { ...pull, at: null } }, liq: [] }, at - HOUR_MS, at + HOUR_MS).map((m) => m.label), ['Pulled (seen)']);
+  const fees = { lpUsd: 4512, protocolUsd: 904 };
+  const pool = { ...rec.pool, fees };
+  assert.equal(feeText({ pool, liq: [] }), 'Trading paid about $4.5k in fees to the pool and $904 to PumpSwap (an estimate).');
+  assert.equal(feeText({ pool, liq: [] }, false), 'Trading paid about $4.5k in fees to the pool and $904 to PumpSwap, the exchange (an estimate).');
+  assert.equal(feeText({ pool: { ...pool, chain: { historyFrom: 'creation' } }, liq: [] }), 'Trading paid about $4.5k in fees to the pool, whose pool shares its creator held, and $904 to PumpSwap (an estimate).');
+  assert.equal(feeText({ pool: { ...pool, fees: { ...fees, creatorUsd: 50 } }, liq: [] }, false), "Trading paid about $4.5k in fees to the pool, $904 to PumpSwap, the exchange, and $50 to the token's creator (an estimate).");
+  // The check's own lines name PumpSwap first ('Its creator made 6 pools on PumpSwap, the exchange.').
+  assert.equal(namesPumpSwap({ facts: [{ text: 'Its creator made 6 pools on PumpSwap, the exchange. All 6 were pulled.' }] }), true);
+  assert.equal(namesPumpSwap({ facts: [{ text: 'Pools made by its creator: not available.' }] }), false);
+});
+
+// The rule line: its first words set apart, and whether it is read now (with a source tag) or stored.
+test('check: the rule line names the pool\'s state and when, live and stored (built)', () => {
+  assert.deepEqual(ruleParts("Busy by the API's figures at the app's last look (7 Dec 03:05 UTC): 11 times the money in the pool traded in 32 minutes; 1,883 wallets bought, 37 sold."),
+    { key: "Busy by the API's figures at the app's last look (7 Dec 03:05 UTC):", rest: ' 11 times the money in the pool traded in 32 minutes; 1,883 wallets bought, 37 sold.', stored: true });
+  assert.deepEqual(ruleParts('Not busy now: the money in the pool is $0, under $20k.'), { key: 'Not busy now:', rest: ' the money in the pool is $0, under $20k.', stored: false });
+  assert.equal(ruleParts("Not busy by the API's figures at the app's last look (06:10 UTC): x.").key, "Not busy by the API's figures at the app's last look (06:10 UTC):");
+  assert.equal(ruleParts("Not known at the app's last look: the record has no Coingecko API figures for it.").key, "Not known at the app's last look:");
+  assert.deepEqual([ruleParts('Busy now: y.').key, ruleParts('Not known now: no Coingecko API figures.').key], ['Busy now:', 'Not known now:']);
+  // An older server's words still split.
+  assert.equal(ruleParts('Spotting rule at the last API read (14:14 UTC): met. Traded 15 times.').stored, true);
 });
 
 // Replay: the clock stopped at the end of the recording, so a time on its last day still gets its day, and
@@ -168,11 +219,11 @@ async function replayBody() {
 // Every word the story shows, hook to the trading test (the end section is outside the budget).
 function storyWords(t) {
   return [
-    t.hook.h1, t.hook.line, t.hook.pulledLabel, t.hook.litLabel, t.hook.playLabel,
+    t.hook.h1, t.hook.line, t.hook.pulledLabel, t.hook.playPulledLabel, t.hook.litLabel, t.hook.playLabel,
     t.how.h2, t.how.line, ...t.how.frames, t.how.proof,
-    t.spotted.h2, t.spotted.line, t.spotted.title, t.spotted.buyersLabel, t.spotted.sellersLabel, t.spotted.usdLabel, t.spotted.turnLabel, t.spotted.ageLabel,
+    t.spotted.h2, t.spotted.line, t.spotted.title, t.spotted.buyersLabel, t.spotted.sellersLabel, t.spotted.usdLabel, t.spotted.turnLabel, t.spotted.ageLabel, t.spotted.note,
     t.clock.h2,
-    t.again.h2, t.again.top, t.again.ring, t.again.single,
+    t.again.h2, t.again.line, t.again.top, t.again.ring, t.again.single,
     t.trade.h2, t.trade.line, t.trade.answer, t.trade.scale, t.trade.fine, ...TRADE_TEST.rows.map((r) => r.label),
   ].filter(Boolean);
 }
@@ -180,35 +231,55 @@ function storyWords(t) {
 test('story: on the 12 Dec replay every sentence names its subject and its figure (built)', async () => {
   const t = storyText(await replayBody());
   assert.equal(t.hook.h1, 'We watched 1,905 busy new Solana pools. Their creators pulled 1,897.');
-  assert.equal(t.hook.line, 'Each dot is one pool, where a new token trades for SOL. It goes dark when its creator takes the SOL out.');
+  // The disc draws a pulled pool red (a red ring once its flash ends) and a pool still trading gold: the words name those colours.
+  assert.equal(t.hook.line, 'Each dot is one pool, where a new token trades for SOL. It turns red when its creator takes the SOL out.');
   assert.equal(t.hook.lit, 8);
   assert.equal(t.hook.litLabel, 'still trading when the recording ended');
-  assert.equal(t.hook.aria, '1,905 dots, one per pool. 1,897 go dark: pulled by their creator. 8 stay lit: still trading when the recording ended.');
-  assert.equal(t.hook.playLabel, 'not pulled yet');
+  assert.equal(t.hook.aria, '1,905 dots, one per pool. 1,897 turn red: pulled by their creator. 8 stay gold: still trading when the recording ended.');
+  // While the time-lapse runs, the red counter is a running count, not the headline's total.
+  assert.deepEqual([t.hook.pulledLabel, t.hook.playPulledLabel, t.hook.playLabel], ['pulled', 'pulled so far', 'not pulled yet']);
   assert.equal(t.hook.other, 0);
-  assert.equal(t.how.proof, "1,897 of 1,897 pulls were signed by the pool's creator.");
+  assert.equal(t.how.proof, "All 1,897 pulls were signed by the pool's creator.");
   // 6.8 times its size had traded through the middle pool by the time it was spotted, 16 minutes old: not
-  // the rule's 162 a day, which scales a pool under an hour old to 24 hours.
+  // the rule's 162 a day, which scales a pool under an hour old to 24 hours. The figure carries the ×.
   assert.deepEqual([t.spotted.buyers, t.spotted.sellers, t.spotted.usd, t.spotted.turn, t.spotted.age], [865, 25, 75000, 6.8, 16]);
-  assert.equal(t.spotted.turnLabel, 'its size, traded so far');
-  assert.doesNotMatch(t.spotted.turnLabel, /\bday\b/);
-  assert.equal(t.spotted.title, 'Middle values for the 1,905 pools, when spotted');
+  assert.equal(t.spotted.turnLabel, 'the money in the pool, traded so far');
+  assert.doesNotMatch(t.spotted.turnLabel, /\bday\b|\btimes\b/);
+  // The API's total counts both sides of the pool; about half is SOL (the middle SOL share at spotting is 0.500).
+  assert.equal(t.spotted.usdLabel, 'in the pool, half of it SOL');
+  // Each figure is the middle one of its own, so the title speaks of each figure, not of one middle pool.
+  assert.equal(t.spotted.title, 'When spotted, half the 1,905 pools were above each figure, half below');
+  assert.doesNotMatch(t.spotted.title, /\bmiddle\b/i);
+  // 890 wallets: one dot each, and the key says so.
+  assert.equal(t.spotted.note, 'Each dot: one wallet.');
+  assert.deepEqual([waffleUnit(865, 25), waffleUnit(900, 0), waffleUnit(1500, 300)], [1, 1, 2]);
+  assert.equal(storyText({ record: { atPick: { buyers: 1500, sellers: 300 } } }).spotted.note, 'Each dot: 2 wallets.');
   assert.equal(t.clock.h2, 'Half the 1,905 pools were pulled within 40 minutes of being spotted.');
   assert.equal(t.clock.aria, 'Share of the 1,905 pools pulled, by time after being spotted: half by 40 min, 71% by 1 h, 90% by 2 h, 94% by 3 h.');
   assert.equal(t.again.h2, '130 wallets made more than one of these pools.');
-  assert.deepEqual([t.again.top, t.again.ring, t.again.single, t.again.topPools, t.again.pools], ['31 pools from one wallet', '793 pools from those 130', '1,112 pools, one per wallet', 31, 793]);
+  assert.equal(t.again.line, 'One wallet made 31 of them and pulled all 31.');
+  // The legend's rows are the disc's three colours and add up to every pool: 31 + 762 + 1,112 = 1,905.
+  assert.deepEqual([t.again.top, t.again.ring, t.again.single, t.again.topPools, t.again.pools], ['31 pools from one wallet', '762 pools from the other 129 wallets', '1,112 pools, one per wallet', 31, 793]);
+  const kinds = { top: 0, rest: 0, single: 0 };
+  for (let i = 0; i < 1905; i++) kinds[creatorsKind(i, t.again.topPools, t.again.pools)]++;
+  assert.deepEqual(kinds, { top: 31, rest: 762, single: 1112 });
+  assert.deepEqual([t.again.top, t.again.ring, t.again.single].map((x) => Number(x.split(' ')[0].replace(',', ''))), [kinds.top, kinds.rest, kinds.single]);
   assert.equal(t.again.topLabel, 'Check the wallet that made 31 of these pools');
   assert.equal(t.use.checkLine, 'The check shows who made a pool, and what its creator did with other pools.');
   assert.deepEqual(t.use.tries.map((x) => [x.kind, x.address]), [['pulled', 'P2'], ['wallet', t.again.topWallet], ['lit', 'P1']]);
   assert.equal(t.use.nowTitle, 'Still trading when the recording ended');
   assert.equal(t.use.latestTitle, 'Last pulls before the recording ended');
+  assert.equal(t.use.botsChip, 'Token list');
 });
 
-test('story: under 220 words, no jargon, no dots between parts, no em dashes (built)', async () => {
+// The budget was 220. The 14 Dec review's fixed copy (the trading test's units, dates and costs, the spotted
+// card's figures, the busiest wallet's line, the hook's running count) adds about 45 words; 253 after cuts
+// elsewhere. Not raised further: any new word must replace one.
+test('story: under 255 words, no jargon, no dots between parts, no em dashes (built)', async () => {
   const t = storyText(await replayBody());
   const words = storyWords(t);
   const count = words.join(' ').split(/\s+/).filter(Boolean).length;
-  assert.ok(count < 220, `${count} words`);
+  assert.ok(count < 255, `${count} words`);
   const all = [...words, ...Object.values(t.use).filter((x) => typeof x === 'string'), ...t.use.tries.map((x) => x.label)];
   for (const w of all) {
     assert.doesNotMatch(w, /\b(flag\w*|counted|kaplan|meier|LP|at risk|censored|median|liquidity)\b/i, w);
@@ -227,7 +298,12 @@ test('story: live words, and the fallbacks when the record cannot back a sentenc
   // Live, counted pools emptied by trades or no longer followed are neither dark nor lit: grey.
   const mixed = storyText({ mode: 'live', record: { counted: { n: 40, pulled: 30, trading: 5, quiet: 1, emptied: 3, stopped: 1 } } });
   assert.deepEqual([mixed.hook.lit, mixed.hook.other], [6, 4]);
-  assert.equal(mixed.hook.aria, '40 dots, one per pool. 30 go dark: pulled. 6 stay lit: still trading. 4 stay grey: emptied by trades or no longer followed.');
+  assert.equal(mixed.hook.aria, '40 dots, one per pool. 30 turn red: pulled. 6 stay gold: still trading. 4 stay grey: emptied by trades or no longer followed.');
+  // The busiest wallet's line says 'all' only when it pulled every one of its pools; with no pulled count, no claim.
+  const cl = (top, wallets, pools) => storyText({ mode: 'live', record: { counted: { n: 40, pulled: 30 }, clusters: { wallets, pools, topWallets: [top] } } }).again;
+  assert.deepEqual([cl({ wallet: 'W', pools: 5, pulled: 3 }, 3, 11).line, cl({ wallet: 'W', pools: 5 }, 3, 11).line, cl({ wallet: 'W', pools: 5, pulled: 0 }, 3, 11).line],
+    ['One wallet made 5 of them and pulled 3.', 'One wallet made 5 of them.', 'One wallet made 5 of them.']);
+  assert.deepEqual([cl({ wallet: 'W', pools: 5, pulled: 5 }, 2, 8).ring, cl({ wallet: 'W', pools: 5, pulled: 5 }, 1, 5).ring], ['3 pools from the other wallet', null]);
   // A pull whose signer is not read yet: the hook does not credit the creators.
   const partial = storyText({ ...b, mode: 'live', record: { ...b.record, signers: { pulls: 1897, read: 1890, byCreator: 1890 } } });
   assert.equal(partial.hook.h1, 'We watched 1,905 busy new Solana pools. 1,897 were pulled.');
@@ -239,7 +315,7 @@ test('story: live words, and the fallbacks when the record cannot back a sentenc
   assert.equal(storyText({ mode: 'live', record: { counted: { n: 40, pulled: 30 }, km: { medianMin: 0.3 } } }).clock.h2, 'Half the 40 pools were pulled within a minute of being spotted.');
   assert.equal(storyText({ mode: 'live', record: { counted: { n: 40, pulled: 30 }, km: { medianMin: 1.2 } } }).clock.h2, 'Half the 40 pools were pulled within 2 minutes of being spotted.');
   const bare = storyText({ mode: 'live', record: { counted: { n: 40, pulled: 30 } } });
-  assert.deepEqual([bare.spotted.buyers, bare.spotted.usd, bare.again.top, bare.how.proof], [null, null, null, null]);
+  assert.deepEqual([bare.spotted.buyers, bare.spotted.usd, bare.spotted.note, bare.again.top, bare.again.line, bare.again.ring, bare.how.proof], [null, null, null, null, null, null, null]);
   assert.equal(bare.again.h2, 'No wallet has made more than one of these pools yet.');
 });
 
@@ -250,16 +326,25 @@ test('story: the trading test shows the study\'s figures (built)', async () => {
   const t = Object.fromEntries(study.tests.map((x) => [x.id, x]));
   assert.deepEqual(TRADE_TEST.rows.map((r) => r.fig), [one(t.test1.meanPct), one(t.test2.meanPct), one(t.both.meanPct)]);
   assert.deepEqual(TRADE_TEST.rows.map((r) => r.pct), [t.test1.meanPct, t.test2.meanPct, t.both.meanPct].map((x) => Math.round(x * 100) / 100));
-  assert.equal(TRADE_TEST.rows[0].label, `first ${t.test1.pools} pools`);
-  assert.equal(TRADE_TEST.rows[1].label, `next ${t.test2.pools} pools`);
+  // Each bar is an average per trade, so its label counts trades (128, 64, 192); the pools they came from
+  // (891, 540, 1,431) are in the titles.
+  assert.equal(storyText({}).trade.scale, 'average per trade');
+  assert.equal(t.both.trades, t.test1.trades + t.test2.trades);
+  assert.deepEqual(TRADE_TEST.rows.map((r) => r.label), [`first ${t.test1.trades} trades`, `next ${t.test2.trades} trades`, `all ${t.both.trades} trades`]);
   assert.equal(t.both.pools, t.test1.pools + t.test2.pools);
-  assert.equal(TRADE_TEST.rows[2].label, `all ${t.both.pools.toLocaleString('en')}`);
-  // The trades ran on new pools made on 13 Dec, after the recording: the line says when, and that they were paper trades.
-  assert.match(storyText({}).trade.line, /^On 13 Dec we paper-traded new pools/);
-  assert.match(TRADE_TEST.rows[0].title, new RegExp(`${t.test1.trades} paper trades`));
-  assert.match(TRADE_TEST.rows[1].title, new RegExp(`${t.test2.trades} paper trades`));
-  assert.match(storyText({}).trade.fine, new RegExp(`^${t.both.trades} paper trades of 1 SOL`));
+  assert.match(TRADE_TEST.rows[0].title, new RegExp(`^${t.test1.trades} trades in the first ${t.test1.pools} new pools, made 13 Dec`));
+  assert.match(TRADE_TEST.rows[1].title, new RegExp(`^${t.test2.trades} trades in the next ${t.test2.pools} new pools, made 13 Dec`));
+  assert.match(TRADE_TEST.rows[2].title, new RegExp(`^${t.both.trades} trades in all ${t.both.pools.toLocaleString('en')} new pools`));
   assert.match(TRADE_TEST.rows[2].title, new RegExp(`${Math.abs(Math.round(t.both.solPerDay * 100) / 100)} SOL a day`));
+  // The trades ran on new pools made on 13 Dec, after the recording, with no real money; the answer answers the
+  // heading, with the overall figure; the fine print names the cost the study left out.
+  const tr = storyText({}).trade;
+  assert.equal(tr.h2, 'Can a fast trader beat the pull?');
+  assert.match(tr.line, /^After the recording, .*new pools made 13 Dec.*with no real money\.$/);
+  assert.equal(tr.answer, `Not with any rule we tested: this one lost ${Math.abs(t.both.meanPct)}% a trade overall.`);
+  assert.match(study.costs, /Not counted: priority fees/);
+  assert.equal(tr.fine, '1 SOL a trade, after pool fees, delay and the price moving as each trade fills. Priority fees not included. Not advice.');
+  assert.doesNotMatch([tr.line, tr.fine, ...TRADE_TEST.rows.map((r) => r.title)].join(' '), /\bpaper\b|price impact/);
 });
 
 test('story: cards and rows say when, in the mode\'s words (built)', () => {
@@ -273,9 +358,10 @@ test('story: cards and rows say when, in the mode\'s words (built)', () => {
 });
 
 test('story: the caption under the hook\'s counters while the time-lapse runs (built)', () => {
-  assert.equal(hookTick(0, true), 'when spotted');
-  assert.equal(flat(hookTick(39.4, true)), '39 min after being spotted');
-  assert.equal(flat(hookTick(150, false)), '2.5 h after being spotted');
+  // It names who spotted them: the app's scan comes two sections later.
+  assert.equal(hookTick(0, true), 'when the app spotted them');
+  assert.equal(flat(hookTick(39.4, true)), '39 min after the app spotted them');
+  assert.equal(flat(hookTick(150, false)), '2.5 h after the app spotted them');
   assert.equal(hookTick(-1, true), 'by the end of the recording');
   assert.equal(hookTick(-1, false), 'by now');
   assert.equal(hookTick(null, true), '');
@@ -307,6 +393,8 @@ test('record: no jargon in the strings of record.js, figures in sans, and every 
   const strings = (code.match(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`/g) || []).filter((s) => !/^['"`][\w.\-+*[\]=${}]*['"`]$/.test(s));
   for (const s of strings) {
     assert.doesNotMatch(s, /\b(flags?|flagged|censored|median|makers?|withdrawn)\b|\bn=|\bat risk\b|on-time scan|\bLP\b(?! tokens?\))/i, s.slice(0, 80));
+    // The API's words for what is in a pool: the page says SOL, or the money in the pool.
+    assert.doesNotMatch(s, /\b(liquidity|reserves?|vaults?|tx_from_address)\b/i, s.slice(0, 80));
     assert.doesNotMatch(s, /[·—]/, s.slice(0, 80));
   }
   assert.equal(strings.filter((s) => /Kaplan-Meier/.test(s)).length, 1);

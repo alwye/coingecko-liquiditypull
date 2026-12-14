@@ -1,4 +1,4 @@
-// The skip list for bots: /api/flags (JSON) and /api/flags.txt (mints only). Pure: built from the store.
+// The token list for bots: /api/flags (JSON) and /api/flags.txt (mints only). Pure: built from the store.
 import { ATTRIBUTION, attributionLine, toNum } from './util.js';
 import { lpDownPct } from './chain.js';
 import { creatorWithdrewBefore } from './creators.js';
@@ -8,10 +8,11 @@ export { ATTRIBUTION };
 const RULE_DEFAULTS = { maxAgeHours: 72, minReserveUsd: 20000, minVolume24hUsd: 150000, minTurnoverPerDay: 20, minBuyerSellerRatio: 20, minTradesPerWallet: 25 };
 const k = (usd) => `$${(usd / 1000).toLocaleString('en')}k`;
 
-// The spotting rule as one sentence, from the thresholds in use (config.js), or the defaults.
+// The spotting rule as one sentence in plain words, from the thresholds in use (config.js), or the
+// defaults. 'Holds' is the API's reserve in USD; 'the money in it' is the same reserve, for the rate a day.
 export function ruleText(c = RULE_DEFAULTS) {
   const t = { ...RULE_DEFAULTS, ...c };
-  return `A PumpSwap SOL pool up to ${t.maxAgeHours} h old is spotted when it has a reserve of at least ${k(t.minReserveUsd)} and 24 h volume of at least ${k(t.minVolume24hUsd)} ($30k if under 2 h old), trades at least ${t.minTurnoverPerDay} times its liquidity a day (a pool under 1 h old counts as 1 h old for this rate), and in 24 h either at least 200 wallets bought with ${t.minBuyerSellerRatio} or more for each wallet that sold, or it had at least 1,000 trades at ${t.minTradesPerWallet} or more per wallet.`;
+  return `A PumpSwap SOL pool up to ${t.maxAgeHours} h old is spotted when it holds at least ${k(t.minReserveUsd)}, has at least ${k(t.minVolume24hUsd)} of trades in 24 h ($30k if under 2 h old), trades at least ${t.minTurnoverPerDay} times the money in it a day (a pool under 1 h old counts as 1 h old for this rate), and in 24 h either at least 200 wallets bought with ${t.minBuyerSellerRatio} or more for each wallet that sold, or it had at least 1,000 trades at ${t.minTradesPerWallet} or more per wallet.`;
 }
 
 export const RULE = ruleText();
@@ -128,16 +129,30 @@ export function flagsPayload(pools, { creators = {}, now = Date.now(), since = n
   return { attribution: { ...ATTRIBUTION }, mode, generatedAt: now, rule, flags };
 }
 
+// A mint flags.txt lists: an address, and not wrapped SOL.
+const listedMint = (f) => typeof f?.mint === 'string' && MINT.test(f.mint) && f.mint !== WSOL;
+
+// How the first line names the pools that ended, in this order: a list polled with since or status=all
+// also has pools that ended in the last 24 h.
+const ENDED = { pulled: 'pulled', emptied: 'emptied by trades', stopped: 'no longer followed' };
+
+// What the list holds, never what to do with it: 'tokens of spotted pools still trading', plus
+// ', or pulled or emptied by trades in the last 24 h' when some listed mints are of pools that ended.
+export function listTitle(flags) {
+  const ended = new Set((flags || []).filter((f) => listedMint(f) && Object.hasOwn(ENDED, f?.status)).map((f) => f.status));
+  const words = Object.keys(ENDED).filter((s) => ended.has(s)).map((s) => ENDED[s]);
+  const or = words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} or ${words.at(-1)}`;
+  return `tokens of spotted pools still trading${or ? `, or ${or} in the last 24 h` : ''}`;
+}
+
 // Two header lines in every mode, so a reader can take every later line as a mint.
 export function flagsText(payload) {
-  const title = payload.mode === 'replay' ? '# Liquidity Pull skip list. Replay of recorded data. Not live.' : '# Liquidity Pull skip list.';
+  const flags = payload.flags || [];
+  const replay = payload.mode === 'replay' ? ' Replay of recorded data. Not live.' : '';
   const lines = [
-    `${title} ${attributionLine()}. Read on Solana. Not advice.`,
+    `# Liquidity Pull: ${listTitle(flags)}.${replay} ${attributionLine()}. Read on Solana. Not advice.`,
     `# generated ${new Date(payload.generatedAt).toISOString()}`,
   ];
-  const mints = new Set();
-  for (const f of payload.flags || []) {
-    if (typeof f.mint === 'string' && MINT.test(f.mint) && f.mint !== WSOL) mints.add(f.mint);
-  }
+  const mints = new Set(flags.filter(listedMint).map((f) => f.mint));
   return [...lines, ...mints].map((l) => `${l}\n`).join('');
 }

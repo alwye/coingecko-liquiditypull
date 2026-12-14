@@ -152,7 +152,8 @@ test('summary on hand-made pools', () => {
   assert.deepEqual(s.signers, { pulls: 5, read: 3, byCreator: 2, otherWallet: 1 });
   // D and H were read from their creation; E only from its flag, so its outside add is left out.
   assert.deepEqual(s.outsideAdds, { poolsRead: 2, adds: 1 });
-  assert.deepEqual(s.clusters, { makers: 3, pools: 6, wallets: 2, topWallets: [{ wallet: 'W1', pools: 3 }, { wallet: 'W2', pools: 3 }] });
+  // W1 made A, B and C, all pulled; W2 made D (trading), E (pulled) and H (emptied).
+  assert.deepEqual(s.clusters, { makers: 3, pools: 6, wallets: 2, topWallets: [{ wallet: 'W1', pools: 3, pulled: 3 }, { wallet: 'W2', pools: 3, pulled: 1 }] });
   const empty = summary([], NOW);
   assert.deepEqual([empty.from, empty.counted.n, empty.km.medianMin, empty.withLate.n], [null, 0, null, 0]);
 });
@@ -225,7 +226,8 @@ for (const label of ['1055', '1146']) {
     assert.deepEqual(s.notCounted.lpBurned, { n: c.canonicalNotSeenDrained.n, emptied: c.canonicalNotSeenDrained.drained, trading: c.canonicalNotSeenDrained.trading });
     assert.deepEqual(s.notCounted.coldStart, { n: 11 });
     assert.equal(s.counted.n + s.notCounted.seenEmpty.n + s.notCounted.lpBurned.n + s.notCounted.coldStart.n, pools.length);
-    assert.deepEqual(s.clusters, { makers: a.makers, pools: c.clusters.pools, wallets: c.clusters.wallets, topWallets: c.clusters.top });
+    assert.deepEqual({ ...s.clusters, topWallets: s.clusters.topWallets.map(({ wallet, pools: n }) => ({ wallet, pools: n })) }, { makers: a.makers, pools: c.clusters.pools, wallets: c.clusters.wallets, topWallets: c.clusters.top });
+    for (const w of s.clusters.topWallets) assert.equal(w.pulled, pools.filter((p) => counted(p) && p.chain?.creator === w.wallet && p.status === 'pulled').length);
     assert.deepEqual(s.signers, { pulls: a.events, read: 0, byCreator: 0, otherWallet: 0 });
     assert.deepEqual(s.outsideAdds, { poolsRead: 0, adds: 0 });
     assert.deepEqual([s.from, s.to], [ctx.firstScanAt, now]);
@@ -287,4 +289,19 @@ test('summary: medians at the pick, pool lifetime and makers on the 12 Dec repla
   assert.equal(s.life.n, 1897);
   assert.equal(Math.round(s.life.medianMin), 58);
   assert.deepEqual([s.clusters.makers, s.clusters.wallets, s.clusters.pools, s.clusters.topWallets[0].pools], [1242, 130, 793, 31]);
+  // The busiest wallet pulled every one of its 31 pools here (the board says so under its heading).
+  assert.equal(s.clusters.topWallets[0].pulled, 31);
+  for (const w of s.clusters.topWallets) assert.ok(w.pulled <= w.pools, w.wallet);
+});
+
+test('clusters: a top wallet counts only its own pulled pools among the counted ones (built)', () => {
+  const mine = [
+    pool('M1', 50, { ...pulled(50, 5), chain: { creator: 'WA' } }),
+    pool('M2', 50, { ...pulled(50, 6), chain: { creator: 'WA' } }),
+    pool('M3', 50, { chain: { creator: 'WA' } }), // still trading
+    pool('M4', 50, { ...pulled(50, 7), chain: { creator: 'WA' }, seenEmpty: true }), // not counted
+    pool('M5', 50, { ...pulled(50, 8), chain: { creator: 'WB' } }),
+    pool('M6', 50, { status: 'emptied', emptiedAt: NOW - 10 * MIN, chain: { creator: 'WB' } }),
+  ];
+  assert.deepEqual(summary(mine, NOW).clusters.topWallets, [{ wallet: 'WA', pools: 3, pulled: 2 }, { wallet: 'WB', pools: 2, pulled: 1 }]);
 });

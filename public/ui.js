@@ -679,6 +679,26 @@ function timeTicks(t0, t1, px) {
   return { ticks: out, seconds: step < MIN };
 }
 
+// The labels along the top of a chart: each item { x, text } goes right of its line, or left of it when the
+// right side is taken or off the chart; with no room on either side it is not drawn (the readout still
+// names it on hover). Items are placed in order, so the first ones win. taken: [from, to] spans already
+// used on that line (the unit's label). Widths are estimated at charW px a character. Pure.
+export function placeLabels(items, { width, taken = [], charW = 6.7, pad = 4, gap = 6 } = {}) {
+  const used = taken.map(([a, b]) => [a, b]);
+  const free = (a, b) => a >= 0 && b <= width && used.every(([x0, x1]) => b + gap <= x0 || a >= x1 + gap);
+  const out = [];
+  for (const it of items) {
+    const w = charW * String(it.text).length;
+    const right = [it.x + pad, it.x + pad + w];
+    const left = [it.x - pad - w, it.x - pad];
+    const at = free(...right) ? 'start' : free(...left) ? 'end' : null;
+    if (!at) continue;
+    used.push(at === 'start' ? right : left);
+    out.push({ ...it, x: at === 'start' ? it.x + pad : it.x - pad, anchor: at });
+  }
+  return out;
+}
+
 // chart(points, opts) → a <div class="chart"> that draws [time, value] points as a line on a UTC axis and
 // redraws itself to its width. Hover, tap or the arrow keys show a point's time and value in the line
 // above the chart. opts:
@@ -686,7 +706,7 @@ function timeTicks(t0, t1, px) {
 //   (default axisNum); unit: a word under the y labels ('SOL'); zero: y from 0 (default true); minTop: the
 //   lowest top of the y axis (0.01 for SOL, the smallest amount the pages print);
 //   flagAt: ms the pool was spotted, drawn as a dashed tick labelled 'Spotted'; markers: [{ at, label }] drawn in red
-//   (pulls, LP changes); from/to: the time range (default the points'); label: the chart's accessible name;
+//   (pulls, LP changes), each labelled at the top of its line where there is room (placeLabels); from/to: the time range (default the points'); label: the chart's accessible name;
 //   restLabel: the words before the last point when nothing is hovered ('Last read').
 export function chart(points, opts = {}) {
   const o = {
@@ -743,14 +763,21 @@ export function chart(points, opts = {}) {
     }
     s.append(svg('text', { x: 4, y: H - 6, class: 'chart-lab', 'text-anchor': 'start' }, 'UTC'));
     s.append(svg('line', { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, class: 'chart-axis' }));
+    const tops = [];
     if (finite(o.flagAt) && o.flagAt >= t0 && o.flagAt <= t1) {
       s.append(svg('line', { x1: X(o.flagAt), x2: X(o.flagAt), y1: m.t - 6, y2: H - m.b, class: 'chart-flag' }));
-      s.append(svg('text', { x: X(o.flagAt) + 4, y: m.t - 8, class: 'chart-lab' }, 'Spotted'));
+      tops.push({ x: X(o.flagAt), text: 'Spotted', cls: 'chart-lab' });
     }
     for (const mk of markers) {
       if (mk.at < t0 || mk.at > t1) continue;
       s.append(svg('line', { x1: X(mk.at), x2: X(mk.at), y1: m.t, y2: H - m.b, class: 'chart-mark' }));
       s.append(svg('path', { d: `M${X(mk.at) - 4} ${m.t - 6}h8l-4 6z`, class: 'chart-mark-head' }));
+      if (mk.label) tops.push({ x: X(mk.at), text: String(mk.label), cls: 'chart-lab chart-mark-lab' });
+    }
+    // 'Spotted' first, then the markers, on the unit's line; one that would cover another is left out.
+    const unitSpan = o.unit ? [[m.l - 8 - 6.7 * o.unit.length, m.l - 8]] : [];
+    for (const l of placeLabels(tops, { width: W, taken: unitSpan })) {
+      s.append(svg('text', { x: l.x, y: m.t - 8, class: l.cls, 'text-anchor': l.anchor }, l.text));
     }
     const d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(' ');
     s.append(svg('path', { d, class: 'chart-line', fill: 'none' }));

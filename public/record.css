@@ -64,6 +64,11 @@
 .tbl.r-km { width: 100%; }
 .tbl.r-gaps { width: auto; min-width: 520px; }
 .left-tag { display: inline-block; margin-left: 2px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 999px; color: var(--muted); font: 12px/18px var(--sans); white-space: nowrap; }
+/* a name more than one pool carries: the start of its pool address after it, muted; a long name is cut, the tag never */
+.rec a.sym.has-tag { display: inline-flex; align-items: baseline; gap: 0.35em; }
+.rec a.sym.has-tag .sym-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
+.rec .sym-tag { flex: none; color: var(--muted); font-weight: 400; }
+.rec .tok > a.sym.has-tag { margin-right: 8px; } /* apart from the short mint address after it */
 
 /* which pools are left out */
 .left-list { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }

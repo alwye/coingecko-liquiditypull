@@ -94,6 +94,32 @@ test('check: a fact\'s source is one plain word, its read time in the title', ()
   assert.deepEqual([none.textContent, none.getAttribute('title')], ['Not read in replay', null]);
 });
 
+// A short wallet in the check's text links to its check, and its Copy button comes after the full stop or
+// comma that follows it, so no comma floats after the button. The stand-in gets classList for this test only.
+test('check: "Made by the wallet FRYD…KK36." puts Copy after the full stop; a pull by another wallet reads the same way', () => {
+  const proto = Object.getPrototypeOf(document.createElement('p'));
+  Object.defineProperty(proto, 'classList', { configurable: true, get() { return { add: (c) => { this.className = `${this.className} ${c}`.trim(); }, remove() {} }; } });
+  try {
+    const W = 'FRYDD9uBzTAUudjtPMtBhv3jjrYsZAFvJ55EQzE1KK36';
+    const kids = check.factParts('Made by the wallet FRYD…KK36.', { pool: { creator: W } });
+    const kinds = kids.flat().map((x) => (typeof x === 'string' ? x : x.tagName === 'A' ? `<a ${x.attributes.href}>${x.textContent}</a>` : `<${x.tagName.toLowerCase()} ${x.className}>`));
+    assert.deepEqual(kinds, ['Made by the wallet ', `<a /check/${W}>FRYD…KK36</a>`, '.', '<button copy copy-inl>']);
+    // Mid-sentence, the comma goes before Copy too.
+    const mid = check.factParts('Pull transaction 2iHZ…qDzx, signed by FRYD…KK36, ABCD.', { pool: { creator: W } }).flat();
+    assert.deepEqual(mid.filter((x) => typeof x === 'string'), ['Pull transaction 2iHZ…qDzx, signed by ', ',', ' ABCD.']);
+    // The timeline row of a pull by another wallet: the wallet, its comma, then Copy.
+    const at = Date.parse('2026-12-07T03:09:50Z');
+    const pull = { at, seenAt: at + 7302, sig: 'S1', byCreator: false, signers: [W], solOut: 1278.43, shape: 'withdraw', followUps: [] };
+    const rec = { pool: { status: 'pulled', walletMade: true, flaggedAt: at - 25 * 60_000, pull }, liq: [{ kind: 'remove', sig: 'S1', at, byCreator: false, signers: [W], lpShare: 0.97, withdraw: true, solOut: 1278.43 }] };
+    const row = check.timelineRows(rec).find((r) => r.key === 'tx:S1');
+    const p = document.createElement('p');
+    p.append(...row.text.flat(3).filter((x) => x !== '' && x != null));
+    assert.equal(p.textContent.replace(/ /g, ' ').replace('Copied', ''), 'Pulled by the wallet FRYD…KK36, not its creator: 97% of its pool shares, 1,278 SOL out, in one transaction. The app saw it 7 s later.');
+  } finally {
+    delete proto.classList;
+  }
+});
+
 test('404 page: "the board" links to /', () => {
   const line = app.notFoundLine();
   assert.equal(line.textContent, 'No page here. Go to the board.');
@@ -191,4 +217,101 @@ test('record: the first screen\'s words when there is little to say, and with ot
   assert.equal(said(rec.leftOutLine({ notCounted: { coldStart: { n: 1 }, lpUnread: { n: 2 }, lpBurned: { n: 0 } } })),
     'The figures leave out 3 other spotted pools: spotted late or whose pool share (LP token) history is not read yet.');
   assert.equal(said(rec.leftOutLine({ notCounted: { seenEmpty: { n: 1 } } })), 'The figures leave out 1 other spotted pool: already empty when first seen.');
+});
+
+// A name more than one spotted pool carries gets the start of its pool address, as on the board (story.js
+// symOf), counted over every pool in /api/record.csv: the Miami G20 still trading at the end and the one
+// pulled 35 s after it was spotted no longer read as the same pool.
+test('record: a symbol on more than one spotted pool gets the first 4 characters of its pool address (built)', async () => {
+  const rec = await import('../public/record.js');
+  const { csv } = await import('../src/record.js');
+  const { pools } = await recordReplay();
+  const names = rec.csvNames(csv(pools, { replay: true }));
+  assert.equal(names.length, pools.length);
+  const dups = rec.repeatedNames(names);
+  const miami = pools.filter((p) => p.symbol === 'Miami G20');
+  assert.ok(miami.length > 1 && dups.has('Miami G20'));
+  const trading = miami.find((p) => p.status === 'trading');
+  const pulled = miami.find((p) => p.status === 'pulled');
+  const [a, b] = rec.tagNames([{ pool: trading.pool, symbol: 'Miami G20' }, { pool: pulled.pool, symbol: 'Miami G20' }], dups);
+  assert.equal(a.symTag, trading.pool.slice(0, 4));
+  assert.equal(b.symTag, pulled.pool.slice(0, 4));
+  assert.notEqual(a.symTag, b.symTag);
+  // A symbol only one pool carries, or a row with no symbol, keeps its plain name.
+  const once = names.find((x) => x.symbol && !dups.has(x.symbol));
+  assert.deepEqual(rec.tagNames([once, { pool: 'P', symbol: null }], dups), [once, { pool: 'P', symbol: null }]);
+  // Only a symbol shared by two pools repeats: the same pool in two lists is one pool.
+  assert.deepEqual([...rec.repeatedNames([{ pool: 'P1', symbol: 'X' }], [{ pool: 'P1', symbol: 'X' }, { pool: 'P2', symbol: 'Y' }])], []);
+  assert.deepEqual([...rec.repeatedNames([{ pool: 'P1', symbol: 'X' }], null, [{ pool: 'P2', symbol: 'X' }])], ['X']);
+
+  // The link: the name keeps its own text (row.symbol), the tag is muted beside it and says why.
+  const link = rec.symbolLink({ pool: trading.pool, mint: trading.baseMint, symbol: 'Miami G20', symTag: a.symTag });
+  assert.equal(link.textContent, `Miami G20 ${a.symTag}`);
+  assert.equal(link.className, 'sym has-tag');
+  const [name, , tag] = link.childNodes;
+  assert.deepEqual([name.textContent, name.dataset.f, name.dataset.fmt], ['Miami G20', 'row.symbol', 'text']);
+  assert.deepEqual([tag.textContent, tag.className, tag.dataset.f, tag.dataset.fmt], [a.symTag, 'sym-tag', 'row.pool', 'start4']);
+  assert.equal(tag.title, `Pool ${trading.pool}. More than one spotted pool is named Miami G20.`);
+  const plain = rec.symbolLink({ pool: trading.pool, mint: trading.baseMint, symbol: 'Miami G20' });
+  assert.deepEqual([plain.textContent, plain.className, plain.childNodes.length], ['Miami G20', 'sym', 1]);
+  // With no symbol, the short mint and no tag.
+  assert.equal(rec.symbolLink({ pool: trading.pool, mint: trading.baseMint, symbol: null, symTag: 'x' }).textContent, ui.short(trading.baseMint));
+});
+
+test('record: the CSV is read cell by cell, quotes and the formula guard included', async () => {
+  const rec = await import('../public/record.js');
+  assert.deepEqual(rec.parseCsv('a,b\r\n"x, ""y""","line\nbreak"\n,\n'), [['a', 'b'], ['x, "y"', 'line\nbreak'], ['', '']]);
+  assert.deepEqual(rec.parseCsv('a,b'), [['a', 'b']]);
+  assert.deepEqual(rec.parseCsv(''), []);
+  // src/record.js puts a ' before a symbol that starts with = + - or @: the name compared is the symbol itself.
+  const text = 'pool,mint,symbol,attribution\nP1,M1,\'=SUM,"Powered by Coingecko API, replay"\nP2,M2,\'Q,x\nP3,M3,,x\n';
+  assert.deepEqual(rec.csvNames(text), [{ pool: 'P1', symbol: '=SUM' }, { pool: 'P2', symbol: "'Q" }, { pool: 'P3', symbol: null }]);
+  assert.deepEqual(rec.csvNames('not,a,record\n1,2,3\n'), []);
+  assert.deepEqual(rec.csvNames(null), []);
+});
+
+// The board's #how frames (public/story.js): in Traded the red wallet is labelled 'creator', as in Made, and
+// 'traders' sits by a blue trader dot, not under the wallet.
+test('story: the Traded frame names the creator\'s wallet and puts "traders" by the trader dots', () => {
+  const texts = (fig) => {
+    const out = [];
+    const walk = (n) => {
+      if (!n || typeof n !== 'object') return;
+      if (n.tagName === 'TEXT') out.push({ text: n.textContent, x: Number(n.attributes.x), y: Number(n.attributes.y) });
+      (n.childNodes || []).forEach(walk);
+    };
+    walk(fig);
+    return out;
+  };
+  const made = texts(story.frame('made', 'Made'));
+  const traded = texts(story.frame('traded', 'Traded'));
+  const creator = made.find((x) => x.text === 'creator');
+  assert.deepEqual(traded.find((x) => x.text === 'creator'), creator);
+  // The wallet sits at the top left (x 8 to 28, y 8 to 26); the trader dots at (12|108, 52|104).
+  const tr = traded.find((x) => x.text === 'traders');
+  assert.ok(tr.y > 104 && tr.x > 60, JSON.stringify(tr));
+  assert.equal(texts(story.frame('pulled', 'Pulled')).length, 0);
+});
+
+// The For bots strip shows the token list's name, not its path; the link and the copied link stay the same.
+test('story: the For bots chip reads "Token list" and links the plain-text list', () => {
+  const span = story.botsLinks({ botsChip: 'Token list' });
+  assert.deepEqual(span.links().map((a) => [a.textContent, a.attributes.href]), [['Token list', '/api/flags.txt'], ['JSON', '/api/flags']]);
+  assert.doesNotMatch(span.textContent, /flag/i);
+});
+
+// The chart's top line (public/ui.js placeLabels): 'Spotted' and each marker's label right of its line, or
+// left when the right side is taken; one with no room either side is left out.
+test('chart: marker labels go beside their line without covering Spotted or each other', () => {
+  const at = (items, opts) => ui.placeLabels(items, { width: 600, charW: 6, ...opts }).map((l) => [l.text, l.x, l.anchor]);
+  // Far apart: both to the right of their lines.
+  assert.deepEqual(at([{ x: 100, text: 'Spotted' }, { x: 400, text: 'Pulled' }]), [['Spotted', 104, 'start'], ['Pulled', 404, 'start']]);
+  // The pull 20 px after the spot: its label goes left of its line instead... unless that covers Spotted too.
+  assert.deepEqual(at([{ x: 300, text: 'Spotted' }, { x: 320, text: 'Pulled' }]), [['Spotted', 304, 'start']]);
+  assert.deepEqual(at([{ x: 300, text: 'Spotted' }, { x: 260, text: 'Pulled' }]), [['Spotted', 304, 'start'], ['Pulled', 256, 'end']]);
+  // At the right edge a label flips to the left of its line.
+  assert.deepEqual(at([{ x: 590, text: 'Pulled' }]), [['Pulled', 586, 'end']]);
+  // The unit's label on the same line is kept clear, with a 6 px gap.
+  assert.deepEqual(at([{ x: 60, text: 'Pulled' }], { taken: [[0, 54]] }), [['Pulled', 64, 'start']]);
+  assert.deepEqual(at([{ x: 60, text: 'Pulled' }], { taken: [[0, 60]] }), []);
 });
