@@ -30,7 +30,7 @@ test('the study file parses and opens as a labelled paper test', () => {
   assert.equal(study.label, 'Recorded study');
   assert.match(study.paperLine, /^Paper test on recorded data\. /);
   assert.match(study.paperLine, /No real money\.$/);
-  assert.ok(study.paperLine.includes('58 pools flagged on 6 Dec 2026, 04:52 to 09:17 UTC'));
+  assert.ok(study.paperLine.includes('58 pools spotted on 6 Dec 2026, 04:52 to 09:17 UTC'));
   assert.equal(study.sample.pools, 58);
   assert.equal(study.sample.pulled + study.sample.emptied + study.sample.stillTrading, study.sample.pools);
   assert.equal(study.sources.root, 'files from the 6 Dec 2026 research run, not in this repo');
@@ -201,9 +201,11 @@ test('the study notes on /record print no research file pointer and no reviewer 
   }
   globalThis.Node = FakeNode;
   globalThis.document = { createElement: (t) => new FakeNode(t), createElementNS: (_, t) => new FakeNode(t) };
-  const UI = new URL('../public/ui.js', import.meta.url).href;
-  if (module.registerHooks) module.registerHooks({ resolve: (spec, ctx, next) => next(spec === '/ui.js' ? UI : spec, ctx) });
-  else module.register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, n) => n(s === '/ui.js' ? ${JSON.stringify(UI)} : s, c);`)}`);
+  const PUB = new URL('../public/', import.meta.url).href;
+  // The pages import each other as '/ui.js', '/icons.js', '/story.js': served from public/.
+  const PAGE = /^\/[a-z]+\.js$/;
+  if (module.registerHooks) module.registerHooks({ resolve: (spec, ctx, next) => next(PAGE.test(spec) ? PUB + spec.slice(1) : spec, ctx) });
+  else module.register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, n) => n(/^\\/[a-z]+\\.js$/.test(s) ? ${JSON.stringify(PUB)} + s.slice(1) : s, c);`)}`);
   const { studyNotes } = await import('../public/record.js');
 
   const rules = [...study.exitRules.filter((r) => r.onRecord), { ...study.foresight, id: 'foresight' }];

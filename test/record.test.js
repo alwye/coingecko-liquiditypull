@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { counted, notCountedReason, rowsFor, kaplanMeier, atRisk, survivalAt, pulledBy, medianMin, nextRisk, rowRisk, pulledCurve, summary, csv } from '../src/record.js';
+import { counted, notCountedReason, rowsFor, kaplanMeier, atRisk, survivalAt, pulledBy, medianMin, nextRisk, rowRisk, pulledCurve, median, summary, csv } from '../src/record.js';
 import { migrateV1, firstScanAt } from '../src/migrate.js';
 
 const MIN = 60_000;
@@ -152,7 +152,7 @@ test('summary on hand-made pools', () => {
   assert.deepEqual(s.signers, { pulls: 5, read: 3, byCreator: 2, otherWallet: 1 });
   // D and H were read from their creation; E only from its flag, so its outside add is left out.
   assert.deepEqual(s.outsideAdds, { poolsRead: 2, adds: 1 });
-  assert.deepEqual(s.clusters, { pools: 6, wallets: 2, topWallets: [{ wallet: 'W1', pools: 3 }, { wallet: 'W2', pools: 3 }] });
+  assert.deepEqual(s.clusters, { makers: 3, pools: 6, wallets: 2, topWallets: [{ wallet: 'W1', pools: 3 }, { wallet: 'W2', pools: 3 }] });
   const empty = summary([], NOW);
   assert.deepEqual([empty.from, empty.counted.n, empty.km.medianMin, empty.withLate.n], [null, 0, null, 0]);
 });
@@ -182,8 +182,8 @@ test('csv: one row per pool, UTC times, quoted fields', () => {
 });
 
 const ACCEPT = {
-  1055: { n: 58, events: 49, pct: [14, 28, 43, 62, 84], risk: [50, 41, 28, 18, 7], median: 47.2, next: [43, 29, 33, 28], nextRisk: [58, 41, 28, 18], late: [69, 43.9] },
-  1146: { n: 64, events: 60, pct: [12, 27, 46, 67, 88], risk: [56, 46, 34, 20, 7], median: 35.8, next: [46, 39, 39, 31], nextRisk: [64, 46, 34, 20], late: [75, 38.7] },
+  1055: { n: 58, makers: 42, events: 49, pct: [14, 28, 43, 62, 84], risk: [50, 41, 28, 18, 7], median: 47.2, next: [43, 29, 33, 28], nextRisk: [58, 41, 28, 18], late: [69, 43.9] },
+  1146: { n: 64, makers: 47, events: 60, pct: [12, 27, 46, 67, 88], risk: [56, 46, 34, 20, 7], median: 35.8, next: [46, 39, 39, 31], nextRisk: [64, 46, 34, 20], late: [75, 38.7] },
 };
 
 for (const label of ['1055', '1146']) {
@@ -225,7 +225,7 @@ for (const label of ['1055', '1146']) {
     assert.deepEqual(s.notCounted.lpBurned, { n: c.canonicalNotSeenDrained.n, emptied: c.canonicalNotSeenDrained.drained, trading: c.canonicalNotSeenDrained.trading });
     assert.deepEqual(s.notCounted.coldStart, { n: 11 });
     assert.equal(s.counted.n + s.notCounted.seenEmpty.n + s.notCounted.lpBurned.n + s.notCounted.coldStart.n, pools.length);
-    assert.deepEqual(s.clusters, { pools: c.clusters.pools, wallets: c.clusters.wallets, topWallets: c.clusters.top });
+    assert.deepEqual(s.clusters, { makers: a.makers, pools: c.clusters.pools, wallets: c.clusters.wallets, topWallets: c.clusters.top });
     assert.deepEqual(s.signers, { pulls: a.events, read: 0, byCreator: 0, otherWallet: 0 });
     assert.deepEqual(s.outsideAdds, { poolsRead: 0, adds: 0 });
     assert.deepEqual([s.from, s.to], [ctx.firstScanAt, now]);
@@ -261,4 +261,30 @@ test('pulledCurve: on the 12 Dec replay it agrees with the record table and stop
   assert.equal(s.km.curve.length, 181);
   for (const r of s.km.table) near(at(r.t), r.pulled, 5e-5);
   assert.ok(at(Math.ceil(s.km.medianMin)) >= 0.5 && at(Math.floor(s.km.medianMin)) < 0.5);
+});
+
+test('median: the middle value, the mean of the two middle ones for an even count, null with none', () => {
+  assert.equal(median([3, 1, 2]), 2);
+  assert.equal(median([4, 1, 3, 2]), 2.5);
+  assert.equal(median([null, 5, undefined, NaN]), 5);
+  assert.equal(median([]), null);
+});
+
+// The board's story: a typical pool when it was picked, how long a pulled one lived, and how many wallets made them.
+test('summary: medians at the pick, pool lifetime and makers on the 12 Dec replay (built)', async () => {
+  const { loadSnapshot, ReplayStore } = await import('../src/replay.js');
+  const dir = new URL('../replay/', import.meta.url);
+  const file = fs.readdirSync(dir).find((f) => /^record-.*\.json\.gz$/.test(f));
+  const snap = loadSnapshot(new URL(file, dir).pathname);
+  const s = summary(new ReplayStore(snap).all(), snap.meta.to);
+  assert.equal(s.atPick.n, 1905);
+  assert.equal(Math.round(s.atPick.ageMin), 16);
+  assert.equal(Math.round(s.atPick.reserveUsd / 1000), 75);
+  assert.deepEqual([s.atPick.buyers, s.atPick.sellers], [865, 25]);
+  assert.equal(Math.round(s.atPick.turnoverDay), 162);
+  // What had traded through the middle pool by the time it was spotted (volume over its size), not the rule's rate a day.
+  assert.equal(Math.round(s.atPick.tradedSoFar * 10) / 10, 6.8);
+  assert.equal(s.life.n, 1897);
+  assert.equal(Math.round(s.life.medianMin), 58);
+  assert.deepEqual([s.clusters.makers, s.clusters.wallets, s.clusters.pools, s.clusters.topWallets[0].pools], [1242, 130, 793, 31]);
 });

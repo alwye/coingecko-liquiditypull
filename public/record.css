@@ -1,41 +1,99 @@
-/* The record page (/record). Built on style.css: its tables fold into blocks at 1000 px and under. The
-   record's small tables (r-keep: Kaplan-Meier, the toll study, watch gaps) stay tables down to 681 px,
-   and on phones every table becomes label-value rows, numbers right-aligned in mono. */
+/* The record page (/record). Built on style.css (the palette; tables fold into blocks at 1000 px and
+   under) and story.css (the board's curve and glyphs). The first screen is one sentence, four figures and
+   the curve; everything else sits in closed panels (details.rec-more), one click away. Figures are sans
+   with tabular numbers, no mono: gold is SOL, ember the pull and the creator. The small tables (r-keep:
+   the numbers by minute, the 6 Dec study, the watch gaps) stay tables down to 681 px. */
 
-.rec h1 { margin: 18px 0 2px; font-size: 24px; font-weight: 600; line-height: 1.25; }
-.rec-sub-wrap { margin: 0; color: var(--muted); font-size: 14px; }
-.rec-err { display: block; color: var(--ink); } /* amber is for figures only */
-.rec-summary { margin: 10px 0 0; font-size: 16px; max-width: 980px; }
-.rec .sec { margin-top: 32px; }
-.rec .sec h2 .h-sub { color: var(--muted); font-size: 14px; font-weight: 400; }
-.rec .sub { max-width: 980px; }
-.rec-half { margin: 10px 0 0; font-size: 16px; }
-.rec-line { margin: 8px 0 0; max-width: 980px; font-size: 14px; }
-.rec .footnote { max-width: 980px; }
-.rec .caption { margin-top: 8px; }
-.wallets { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; max-width: 980px; margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
-.wallets .addr-link { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
-.wallets .addr-link:hover { color: var(--ink); }
+.rec { padding-bottom: 8px; }
+.rec h1 { margin: 34px 0 6px; font: 700 clamp(32px, 4.2vw, 48px)/1.08 var(--serif); letter-spacing: -0.015em; }
+.rec-sub-wrap { margin: 0; color: var(--muted); font-size: 13.5px; }
+.rec-err { display: block; color: var(--ink); }
+/* a time under the title wraps whole ('12 Dec 14:36 UTC'), and no line ends on one word */
+.rec-sub [data-fmt="time"] { white-space: nowrap; }
+.rec-sub-wrap, .rec-summary, .rec-left, .rec-curve-t, .rf-label, .sec-lead, .rec-p, .left-list li { text-wrap: pretty; }
 
-/* tables: narrow ones keep to their content */
-.tbl.r-km { width: auto; min-width: 460px; }
-.tbl.r-gaps { width: auto; min-width: 520px; }
+/* ---- the first screen: the sentence and four figures beside the curve */
+.rec-hero { display: grid; grid-template-columns: minmax(0, 30rem) minmax(0, 1fr); gap: 28px 64px; align-items: center; margin-top: 28px; }
+.rec-summary { margin: 0; max-width: 36ch; color: var(--ink); font-size: clamp(18px, 1.5vw, 21px); line-height: 1.42; }
+.rec-left { max-width: 64ch; margin: 30px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.45; }
+.rec-left + .rec-group { margin-top: 12px; }
+.rec-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 28px; margin-top: 30px; }
+.rf { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 0; }
+.rf-top { display: flex; align-items: center; gap: 10px; }
+.rf-top .ico { flex: none; color: var(--muted); }
+.rf-fig { font: 700 clamp(30px, 3.2vw, 42px)/1 var(--sans); letter-spacing: -0.02em; font-variant-numeric: tabular-nums lining-nums; color: var(--ink); white-space: nowrap; }
+.rf-unit { font-size: 0.5em; font-weight: 600; letter-spacing: 0; color: var(--ink-2); }
+.rf-ember { color: var(--ember); }
+.rf-gold { color: var(--gold); }
+.rf-label { max-width: 20ch; color: var(--ink-2); font-size: 14.5px; line-height: 1.35; }
+.rec-curve { min-width: 0; margin: 0; }
+.rec-curve-t { margin: 0 0 10px; color: var(--ink-2); font-size: 15px; }
+.rec-curve-box { min-height: 220px; }
 
-/* the recorded toll study */
-.toll {
-  margin-top: 10px; max-width: 1000px;
-  padding: 14px 16px 12px; border: 1px solid var(--line-2); border-radius: 6px;
+/* ---- closed panels: a plain summary and a chevron; the content fades in when opened */
+.rec-group { max-width: 980px; margin-top: 26px; border-bottom: 1px solid var(--line); }
+.rec-more { border-top: 1px solid var(--line); }
+.rec-more > summary {
+  display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 12px 2px;
+  list-style: none; cursor: pointer; color: var(--ink); font-size: 16px;
 }
-.toll-paper { margin: 0; font-size: 14px; color: var(--ink); }
-.toll-answer { margin: 10px 0 0; font-size: 16px; line-height: 1.4; }
-.tbl.r-toll { width: auto; min-width: 640px; margin-top: 12px; }
+.rec-more > summary::-webkit-details-marker { display: none; }
+.rec-more > summary > .ico { flex: none; margin-left: auto; color: var(--muted); transition: transform 200ms ease; }
+.rec-more > summary:hover > .ico { color: var(--ink); }
+.rec-more[open] > summary > .ico { transform: rotate(180deg); }
+.rec-more-t { min-width: 0; }
+.rec-more-in { padding: 2px 0 24px; }
+.rec-more[open] > .rec-more-in { animation: rec-open 260ms ease both; }
+@keyframes rec-open { from { opacity: 0; transform: translateY(-4px); } }
+.rec-p { max-width: 72ch; margin: 0 0 10px; color: var(--ink-2); font-size: 14.5px; line-height: 1.55; }
+.rec-p.muted { color: var(--muted); }
+.rec-more .footnote { margin-top: 12px; }
+
+/* ---- sections */
+.rec .sec { margin-top: 76px; }
+.rec .sec > h2 { margin: 0 0 10px; font: 700 clamp(24px, 2.6vw, 32px)/1.15 var(--serif); letter-spacing: -0.01em; }
+.sec-lead { max-width: 64ch; margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.5; }
+.rec .caption { margin-top: 14px; }
+
+/* ---- tables: sans figures with tabular numbers */
+.rec .tbl { font-size: 13.5px; }
+.rec .tbl .num { font-family: var(--sans); font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.rec .tbl th.num { font-size: 12px; }
+.rec .addr { font-family: var(--sans); font-size: 12.5px; }
+.km-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 48px; align-items: start; }
+.tbl.r-km { width: 100%; }
+.tbl.r-gaps { width: auto; min-width: 520px; }
+.left-tag { display: inline-block; margin-left: 2px; padding: 0 8px; border: 1px solid var(--line-2); border-radius: 999px; color: var(--muted); font: 12px/18px var(--sans); white-space: nowrap; }
+
+/* which pools are left out */
+.left-list { display: grid; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+.left-list li { position: relative; padding-left: 20px; color: var(--ink-2); font-size: 14.5px; line-height: 1.45; }
+.left-list li::before { content: ''; position: absolute; left: 2px; top: 0.5em; width: 8px; height: 8px; border: 1.5px solid var(--muted); border-radius: 50%; }
+
+/* the wallets that made the most pools */
+.wallets { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 0 28px; margin: 0; padding: 0; list-style: none; }
+.wl { display: flex; align-items: center; gap: 8px; min-height: 44px; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+.wl > .ico { flex: none; color: var(--ember); }
+.wl-a { color: var(--ink); text-decoration: none; white-space: nowrap; }
+.wl-a:hover { text-decoration: underline; }
+.wl .copy { margin: 0 -6px; }
+.wl-n { margin-left: auto; color: var(--ink-2); white-space: nowrap; }
+
+/* ---- the 6 Dec study */
+.toll { max-width: 1000px; }
+.toll-label { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
+.toll-paper { margin: 0; color: var(--ink-2); font-size: 14.5px; }
+.toll-answer { margin: 12px 0 0; font-size: 17px; line-height: 1.45; }
+.tbl.r-toll { width: auto; min-width: 640px; margin-top: 14px; }
 .tbl.r-toll td.c-rule { min-width: 15em; }
 .tbl.r-toll tr.is-foresight td { color: var(--muted); }
 .toll-sub { display: block; color: var(--muted); font-family: var(--sans); font-size: 12.5px; }
 .tbl.r-toll td.c-total .toll-sub { white-space: nowrap; }
-.toll-line { margin: 10px 0 0; font-size: 14px; }
-.sources { margin-top: 12px; }
-.sources summary { cursor: pointer; color: var(--muted); font-size: 13.5px; padding: 4px 0; width: max-content; max-width: 100%; }
+.toll-line { margin: 16px 0 0; color: var(--ink-2); font-size: 14.5px; }
+.toll-list { margin: 6px 0 0; padding-left: 20px; color: var(--ink-2); font-size: 14.5px; }
+.toll-list li { margin: 4px 0; }
+.sources { margin-top: 14px; }
+.sources summary { width: max-content; max-width: 100%; padding: 4px 0; cursor: pointer; color: var(--muted); font-size: 13.5px; }
 .sources summary:hover { color: var(--ink); }
 .sources p { margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
 .src-list { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; }
@@ -43,33 +101,40 @@
 .src-what { color: var(--ink); }
 .src { font-size: 12px; overflow-wrap: anywhere; }
 
-/* the pulls */
+/* ---- all pulls: the first 10 rows (SHORT_ROWS in record.js) until the reader asks for the rest */
+.pulls-box.is-short .tbl tbody tr:nth-child(n+11) { display: none !important; }
+.all-btn {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 14px; padding: 0 18px;
+  border: 1px solid var(--line-2); border-radius: 999px; background: transparent; color: var(--ink); font-size: 14.5px; cursor: pointer;
+}
+.all-btn:hover { border-color: var(--control); background: var(--raise-2); }
+.all-btn .ico { color: var(--muted); }
 .r-pulls td { white-space: nowrap; }
 .r-pulls td.c-tok { max-width: 12em; }
 .r-pulls a.sym { max-width: 9em; display: inline-block; vertical-align: bottom; }
-.pager { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 18px; margin: 6px 0; font-size: 13.5px; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 18px; margin: 10px 0 6px; font-size: 13.5px; }
 .pg-info { color: var(--muted); }
 .pg-links { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; }
 .pg-nums { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
-.pg-num { display: inline-block; min-width: 26px; padding: 1px 6px; text-align: center; font-family: var(--mono); font-size: 12.5px; }
-.pg-at { border: 1px solid var(--line-2); border-radius: 4px; }
+.pg-num { display: inline-block; min-width: 26px; padding: 1px 6px; text-align: center; font-size: 13px; }
+.pg-at { border: 1px solid var(--line-2); border-radius: 6px; }
 .pg-off { color: var(--muted); }
 .pg-gap { color: var(--muted); padding: 0 2px; }
 .sec.is-busy .tbl-wrap { opacity: 0.55; }
 
-/* not counted */
-.left-line { margin: 16px 0 0; font-size: 14px; max-width: 980px; }
-.left-sub { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
-.left-sub .show-btn { margin-left: 4px; }
-.left-panel { margin-top: 8px; max-width: 940px; }
-.left-panel.no-rows { display: none; }
-
-.method { margin: 6px 0 0; max-width: 860px; font-size: 14px; line-height: 1.55; }
-.dl .more { font-size: 14px; }
+/* ---- method and data */
+.method .rec-p:last-child { margin-bottom: 0; }
+.dl { display: flex; flex-wrap: wrap; gap: 10px 12px; margin: 24px 0 0; }
+.dl-a {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px;
+  border: 1px solid var(--line-2); border-radius: 999px; color: var(--ink); text-decoration: none; font-size: 14.5px;
+}
+.dl-a:hover { border-color: var(--control); background: var(--raise-2); }
+.dl-a .ico { color: var(--ink-2); }
 
 /* wider screens: room between the columns of the small tables */
 @media (min-width: 681px) {
-  .tbl.r-km th, .tbl.r-km td { padding-right: 28px; }
+  .tbl.r-km th, .tbl.r-km td { padding-right: 24px; }
   .tbl.r-toll th, .tbl.r-toll td, .tbl.r-gaps th, .tbl.r-gaps td { padding-right: 24px; }
   .tbl.r-km th:last-child, .tbl.r-km td:last-child, .tbl.r-toll th:last-child, .tbl.r-toll td:last-child, .tbl.r-gaps th:last-child, .tbl.r-gaps td:last-child { padding-right: 0; }
 }
@@ -94,6 +159,23 @@
   .tbl.r-keep.fold-labels td.c-rule { display: table-cell; font-weight: 400; }
 }
 
+/* the numbers by minute stay tables on phones too: three short columns */
+@media (max-width: 1000px) {
+  .tbl.r-km { display: table; }
+  .tbl.r-km thead { position: static; width: auto; height: auto; overflow: visible; clip: auto; clip-path: none; white-space: normal; display: table-header-group; }
+  .tbl.r-km tbody { display: table-row-group; }
+  .tbl.r-km th { white-space: normal; }
+  .tbl.r-km.fold-labels tr { display: table-row; padding: 0; border: 0; }
+  .tbl.r-km.fold-labels td { display: table-cell; padding: 7px 14px 7px 0; border-bottom: 1px solid var(--line); text-align: left; }
+  .tbl.r-km.fold-labels td.num { text-align: right; }
+  .tbl.r-km.fold-labels td:last-child { padding-right: 0; }
+  .tbl.r-km.fold-labels td::before { content: none; }
+}
+
+@media (max-width: 960px) {
+  .rec-hero { grid-template-columns: minmax(0, 1fr); align-items: start; }
+}
+
 /* folded tables: label-value rows; the token or rule heads its block */
 @media (max-width: 1000px) {
   .rec .tbl.fold-labels td.is-empty { display: none; }
@@ -115,22 +197,34 @@
 }
 
 @media (max-width: 680px) {
-  .rec h1 { font-size: 21px; margin-top: 16px; }
-  .rec-summary, .rec-half, .toll-answer { font-size: 15px; }
-  .rec .sec { margin-top: 28px; }
-  .toll { padding: 12px 12px 10px; }
+  .rec h1 { margin-top: 22px; font-size: 32px; }
+  .rec-hero { margin-top: 16px; gap: 26px; }
+  .rec-summary { font-size: 18px; }
+  .rec-figs { gap: 20px 16px; margin-top: 22px; }
+  .rf-fig { font-size: 30px; }
+  .rf-label { font-size: 13.5px; }
+  .rec .sec { margin-top: 60px; }
+  .rec-group { margin-top: 20px; }
+  .rec-more > summary { font-size: 15.5px; }
+  .toll-answer { font-size: 15.5px; }
   .tbl.r-km, .tbl.r-toll, .tbl.r-gaps { width: 100%; min-width: 0; }
   .tbl.r-toll td.c-total .toll-sub { white-space: normal; }
   .rec .tbl.fold-labels td.c-total .cv { max-width: 70%; }
-  /* captions keep style.css's inline links (a 44 px tap area from padding, lines stay even); the pager, the
-     wallets and the one-line download links are 44 px boxes */
-  .pager a, .wallets a { display: inline-flex; align-items: center; min-height: 44px; }
-  .dl .more a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0; margin: 0; }
-  .dl .more a:focus-visible { outline-offset: 2px; }
-  .wallets .copy { margin: 0 -6px 0 -4px; }
+  .wallets { grid-template-columns: minmax(0, 1fr); }
+  /* the pager is 44 px boxes */
+  .pager a { display: inline-flex; align-items: center; min-height: 44px; }
   .rec .tbl a.sym { min-width: 44px; }
-  .pg-num { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  /* 40 px wide, so seven numbers and two gaps fit one 342 px line and the last page is not left alone */
+  .pg-nums { gap: 2px; }
+  .pg-num { min-width: 40px; min-height: 44px; padding: 0 2px; display: inline-flex; align-items: center; justify-content: center; }
+  .pg-gap { padding: 0; }
   .pg-step { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; padding: 0 4px; }
+  .dl-a { min-height: 44px; }
   .sources summary { padding: 12px 0; min-height: 44px; box-sizing: border-box; }
   .src-list { padding-left: 14px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rec-more > summary > .ico { transition: none; }
+  .rec-more[open] > .rec-more-in { animation: none; }
 }

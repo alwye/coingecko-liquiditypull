@@ -1,58 +1,73 @@
-/* The check page (/check/<address>): the header with full addresses and Copy, the status chip (outlined
-   text, no fill), the bold sentence, 'Flag rule now', facts with grey source tags, the box, and for pools
-   in the record the SOL chart and the timeline. Phones (680 px and under): one column, the status and the
-   sentence first, each source tag on its own line. Classes start with ck- (tables: t-tl, t-wpools). */
+/* The check page (/check/<address>): a serif title with the status chip (ember: pulled; gold: still trading
+   when the recording ended), short addresses with Copy, the sentence, 'Spotting rule now', facts each with
+   its source word (the read time in its title), the box with the record's curve, and for pools in the record
+   the SOL chart (gold: SOL) and the timeline. Figures in sans with tabular numbers, no monospace. Phones
+   (680 px and under): one column, the status and the sentence first. Classes start with ck- (tables: t-tl,
+   t-wpools). Loaded on every page: rules for shared parts are scoped to .ck. */
 
-.ck { margin-top: 18px; }
+.ck { margin-top: 30px; }
 .ck > .state { margin: 4px 0 0; }
 
-/* ---- header: title and chip, addresses, links, then the sentence, the rule and any notes */
+/* the Check button on this page: gold and filled, as on the board */
+.main:has(> .page > .ck) .check-btn { background: var(--gold); border-color: var(--gold); color: #1A1405; }
+.main:has(> .page > .ck) .check-btn:hover { background: #F6C76A; border-color: #F6C76A; }
 
-.ck-top { display: flex; flex-direction: column; gap: 6px; }
-.ck-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; }
-.ck-h1 { margin: 0; min-width: 0; font-size: 26px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+/* ---- header: title and chip, addresses and links, then the sentence, the rule and any notes */
+
+.ck-top { display: flex; flex-direction: column; gap: 8px; }
+.ck-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; }
+.ck-h1 { margin: 0; min-width: 0; font: 700 34px/1.15 var(--serif); letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .ck-sym { unicode-bidi: isolate; }
-.ck-sym.mono { font-size: 0.85em; }
-.ck-name { margin-left: 10px; color: var(--muted); font-size: 17px; font-weight: 400; unicode-bidi: isolate; }
+.ck-name { margin-left: 12px; color: var(--muted); font: 400 18px/1.3 var(--sans); unicode-bidi: isolate; }
 .ck-chip {
-  display: inline-block; padding: 2px 10px;
-  border: 1px solid currentColor; border-radius: 5px;
-  color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.45; white-space: nowrap;
+  display: inline-block; padding: 3px 12px;
+  border: 1.5px solid currentColor; border-radius: 999px;
+  color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.4; white-space: nowrap;
 }
-.ck-chip.is-pulled { color: var(--red); }
+.ck-chip.is-pulled { color: var(--ember); background: rgba(255, 107, 87, 0.1); }
+.ck-chip.is-open { color: var(--gold); background: rgba(242, 184, 75, 0.1); }
 .ck-chip.is-na { color: var(--muted); font-weight: 500; }
 
-.ck-ids { display: flex; flex-wrap: wrap; gap: 0 28px; }
+.ck-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 28px; }
+.ck-ids { display: flex; flex-wrap: wrap; gap: 0 22px; }
 .ck-id { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; }
-.ck-id-k { flex: 0 0 auto; min-width: 3.7em; color: var(--muted); font-size: 13px; white-space: nowrap; }
-.ck-id-v { min-width: 0; color: var(--ink); font: 13.5px/1.35 var(--mono); overflow-wrap: anywhere; user-select: all; }
-.ck-links { margin: 0; color: var(--muted); font-size: 14px; }
-.ck-links a { color: var(--ink); }
+.ck-id-k { flex: 0 0 auto; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.ck-id-v { color: var(--ink-2); font-size: 14.5px; white-space: nowrap; }
+.ck-links { display: flex; align-items: center; gap: 4px; margin: 0; }
+.ck-json { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 8px; border-radius: 8px; color: var(--ink-2); font-size: 13.5px; text-decoration: none; }
+.ck-json:hover { background: var(--hover); color: var(--ink); }
 
-.ck-sentence { margin: 10px 0 0; max-width: 960px; font-size: 18px; font-weight: 600; line-height: 1.4; }
-.ck-rule { margin: 2px 0 0; max-width: 960px; }
-.ck-rule-k { font-weight: 600; }
-.ck-note { margin: 2px 0 0; max-width: 960px; color: var(--muted); }
+.ck-sentence { margin: 16px 0 0; max-width: 44em; font-size: 20px; font-weight: 500; line-height: 1.45; }
+.ck-rule { margin: 0; max-width: 64em; color: var(--ink-2); font-size: 14.5px; }
+.ck-rule-k { color: var(--ink); font-weight: 600; }
+.ck-note { margin: 0; max-width: 64em; color: var(--muted); }
+.ck-sentence .ck-src, .ck-rule .ck-src { margin-left: 6px; }
 
 /* ---- facts and the box */
 
-.ck-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 18px 32px; align-items: start; margin-top: 18px; }
-.ck-body.is-one { grid-template-columns: minmax(0, 1fr); }
+.ck-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px); gap: 28px 56px; align-items: start; margin-top: 36px; }
+.ck-body.is-one { grid-template-columns: minmax(0, 860px); }
 .ck-facts { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .ck-fact {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 4px 20px;
-  padding: 7px 0; border-bottom: 1px solid var(--line);
+  display: flex; align-items: baseline; justify-content: space-between; gap: 4px 24px;
+  padding: 11px 0; border-bottom: 1px solid var(--line);
 }
 .ck-fact-t { min-width: 0; }
 .ck-src { flex: 0 0 auto; color: var(--muted); font-size: 12.5px; font-weight: 400; white-space: nowrap; }
-.ck-src-t { font-family: var(--mono); font-size: 12px; }
-.ck-sentence .ck-src, .ck-rule .ck-src { margin-left: 4px; }
+.ck-src[title] { cursor: help; }
 
-.ck-box { padding: 12px 16px 14px; border: 1px solid var(--line-2); border-radius: 6px; }
-.ck-box h2 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3; }
-.ck-box p { margin: 8px 0 0; font-size: 14px; line-height: 1.45; }
+.ck-box { padding: 20px 22px 22px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--raise); }
+.ck-box h2 { margin: 0; font: 700 20px/1.25 var(--serif); }
+.ck-box p { margin: 10px 0 0; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
+.ck-box p.ck-box-lead { color: var(--ink); font-size: 15px; }
+/* the board's curve (story.js storyCurve, story.css), drawn faster here */
+.ck-curve { margin: 14px 0 2px; }
+.ck-curve .scurve { min-height: 0; }
+.ck-curve .sc-line, .ck-curve .sc-area { transition-duration: 1.6s; }
+.ck-curve .sc-end { transition-delay: 1.6s; }
+.ck-curve .sc-note { font-size: 13.5px; }
 
-.ck-result > .caption { margin-top: 12px; }
+.ck-result > .caption { margin-top: 14px; }
 
 /* ---- a check that failed */
 
@@ -60,32 +75,66 @@
 .ck-fail .state { margin: 0; }
 .ck-again {
   min-height: 36px; padding: 0 14px;
-  background: var(--raise); border: 1px solid var(--control); border-radius: 6px;
+  background: var(--raise); border: 1px solid var(--control); border-radius: 8px;
   font-weight: 600; cursor: pointer;
 }
-.ck-again:hover { border-color: #8a8a8a; }
+.ck-again:hover { border-color: #8C8378; }
 .ck-again:disabled { color: var(--muted); border-color: var(--line-2); cursor: default; }
 
 /* ---- pools in the record: the chart, the timeline (UTC | Event | Source) and the fee line */
 
-.ck-sec { margin-top: 28px; }
-.ck-sec .chart { margin-top: 6px; }
-.ck-fee { max-width: 980px; margin: 10px 0 0; color: var(--muted); font-size: 13.5px; }
+.ck-sec { margin-top: 56px; }
+.ck-sec h2 { margin: 0 0 6px; font: 700 22px/1.2 var(--serif); }
+.ck-sec .chart { margin-top: 8px; }
+.ck-fee { max-width: 980px; margin: 12px 0 0; color: var(--muted); font-size: 13.5px; }
+
+/* figures in sans, digits in columns */
+.ck .chart-lab { font: 11.5px var(--sans); }
+.ck .chart-readout { font: 13px var(--sans); color: var(--ink-2); }
+.ck .tbl .num { font-family: var(--sans); font-size: 13.5px; }
+.ck .tbl th.num { font-size: 12px; }
+/* gold is SOL: the SOL in the pool */
+.ck-sol .chart-line { stroke: var(--gold); stroke-width: 2; }
 
 /* Copy beside a short address inside a line of text: a 44 px button whose negative margins leave the
    line height alone and keep the icon close to the address and to a comma after it */
 .copy.copy-inl { width: 44px; height: 44px; margin: -14px -10px -14px -4px; vertical-align: middle; }
 
-.t-tl td.c-t { width: 10em; font-family: var(--mono); font-size: 12.5px; white-space: nowrap; }
+.t-tl td.c-t { width: 9.5em; color: var(--ink-2); font-size: 13px; white-space: nowrap; }
 .t-tl .c-src { width: 10.5em; white-space: nowrap; }
 .t-tl a.tx { white-space: nowrap; }
 
-.t-wpools a.sym { display: inline-block; max-width: 14em; vertical-align: bottom; }
+/* a wallet's pools: two tables (the first 8, the rest under 'All N pools') with the same columns */
+.t-wpools { table-layout: fixed; }
+.t-wpools .c-tok { width: 24%; }
+.t-wpools .c-made, .t-wpools .c-spot, .t-wpools .c-pull { width: 16%; }
+.t-wpools .c-sol { width: 28%; }
+.t-wpools a.sym { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.ck-solout { display: inline-flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.ck-bar {
+  display: inline-block; width: 84px; height: 6px; border-radius: 3px;
+  background: linear-gradient(to right, var(--gold) var(--w, 0%), rgba(242, 184, 75, 0.14) var(--w, 0%));
+}
+.ck-solv { min-width: 5.6em; text-align: right; }
+.ck-more > summary {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; margin: 14px 0 6px; padding: 0 16px;
+  border: 1px solid var(--line-2); border-radius: 999px; color: var(--ink-2); font-size: 14px; font-weight: 600;
+  list-style: none; cursor: pointer;
+}
+.ck-more > summary::-webkit-details-marker { display: none; }
+.ck-more > summary:hover { color: var(--ink); border-color: var(--control); }
+.ck-more-ico { transition: transform 200ms ease; }
+.ck-more[open] .ck-more-ico { transform: rotate(180deg); }
+/* the second table continues the first: its header row takes no room and shows nothing, for screen
+   readers only, but stays in the table, where table-layout: fixed takes the column widths from it (out of
+   the table, as position: absolute takes it, the columns come out equal and miss the first table's) */
+.ck-more thead th { height: 0; padding-top: 0; padding-bottom: 0; border: 0; color: transparent; font-size: 0; line-height: 0; }
 
 /* ---- tables fold and the box goes under the facts at 1000 px and under */
 
 @media (max-width: 1000px) {
   .ck-body { grid-template-columns: minmax(0, 1fr); }
+  .ck-box { max-width: 560px; }
   .t-tl tr { column-gap: 12px; }
   .t-tl td.c-t { width: auto; }
   .t-tl td.c-src { width: auto; font-size: 12.5px; }
@@ -94,33 +143,40 @@
   .t-tl td.c-ev a { display: inline; min-height: 0; padding: 15px 6px; margin: 0 -6px; }
   .t-tl td.c-ev a:focus-visible { outline-offset: -13px; }
   .tbl .copy.copy-inl { margin: -14px -10px -14px -4px; }
+  .t-wpools .c-tok, .t-wpools .c-made, .t-wpools .c-spot, .t-wpools .c-pull, .t-wpools .c-sol { width: auto; }
+  .t-wpools tr { column-gap: 14px; }
 }
 
 /* ---- phones */
 
 @media (max-width: 680px) {
-  .ck { margin-top: 14px; }
-  .ck-h1 { font-size: 22px; }
-  .ck-name { font-size: 15px; }
+  .ck { margin-top: 20px; }
+  .ck-h1 { font-size: 27px; }
+  .ck-name { display: block; margin: 2px 0 0; font-size: 15px; }
   .ck-chip { font-size: 13.5px; }
   /* the status and the sentence first, the addresses after them */
-  .ck-sentence { order: 1; margin-top: 4px; font-size: 17px; }
-  .ck-rule { order: 2; }
+  .ck-sentence { order: 1; margin-top: 6px; font-size: 18px; }
+  .ck-rule { order: 2; font-size: 14px; }
   .ck-note { order: 3; }
-  .ck-ids { order: 4; flex-direction: column; margin-top: 6px; }
-  .ck-links { order: 5; }
-  .ck-id-v { font-size: 12.5px; }
-  .ck-links a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
-  /* a source tag on its own line */
-  .ck-fact { display: block; }
+  .ck-meta { order: 4; flex-direction: column; align-items: flex-start; margin-top: 8px; }
+  .ck-ids { gap: 0 18px; }
+  .ck-links a { min-width: 44px; min-height: 44px; }
+  .ck-body { margin-top: 26px; }
+  /* a source word on its own line */
+  .ck-fact { display: block; padding: 10px 0; }
   .ck-src { display: block; margin-top: 2px; white-space: normal; }
   .ck-sentence .ck-src, .ck-rule .ck-src { margin: 2px 0 0; }
+  .ck-box { padding: 16px 16px 18px; }
   /* links inside a line of text: a 44 px tap area without taller lines */
   .ck-inl { padding: 14px 0; }
   .copy.copy-inl { margin: -14px -10px -14px -4px; }
   .ck-fail { display: block; }
   .ck-again { width: 100%; min-height: 48px; margin-top: 10px; }
-  .ck-sec { margin-top: 24px; }
+  .ck-sec { margin-top: 44px; }
+  .ck-bar { width: 56px; }
+  /* the same width for every amount, so the bars line up from row to row ('427 SOL', '617.6 SOL') */
+  .ck-solv { min-width: 5.2em; }
+  .ck-more > summary { min-height: 44px; }
 }
 
 /* 'Copied' is wider than the icon: the button takes back some room while it shows */

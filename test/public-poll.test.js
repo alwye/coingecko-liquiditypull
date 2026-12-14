@@ -5,6 +5,12 @@ import assert from 'node:assert/strict';
 
 const doc = { hidden: false, addEventListener() {} };
 globalThis.document = doc;
+import module from 'node:module';
+const PUB = new URL('../public/', import.meta.url).href;
+// The pages import each other as '/ui.js', '/icons.js', '/story.js': served from public/.
+const PAGE = /^\/[a-z]+\.js$/;
+if (module.registerHooks) module.registerHooks({ resolve: (spec, ctx, next) => next(PAGE.test(spec) ? PUB + spec.slice(1) : spec, ctx) });
+else module.register(`data:text/javascript,${encodeURIComponent(`export const resolve = (s, c, n) => n(/^\\/[a-z]+\\.js$/.test(s) ? ${JSON.stringify(PUB)} + s.slice(1) : s, c);`)}`);
 const ui = await import('../public/ui.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

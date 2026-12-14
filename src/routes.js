@@ -45,9 +45,9 @@ const SLASHED = /^\/(record|check\/[^/]+)\/+$/;
 // index.html carries this line; page() puts the share tags in its place.
 export const SHARE_MARK = '<!-- share tags -->';
 const SITE = 'Liquidity Pull';
-const SHARE_TEXT = 'Busy new Solana pools where the wallet that made the pool holds all the liquidity. Of 1,905 counted pools flagged from 6 to 12 Dec 2026, 1,897 were pulled, half within 39 minutes of the flag. Paste a token to check it. Powered by Coingecko API.';
+const SHARE_TEXT = 'We watched 1,905 busy new Solana pools from 6 to 12 Dec 2026. Their creators pulled the SOL out of 1,897, half within 40 minutes of being spotted. Paste a token to check it. Powered by Coingecko API.';
 // public/og.png: the board in replay at 1200x630.
-export const SHARE_IMAGE = Object.freeze({ path: '/og.png', type: 'image/png', width: 1200, height: 630, alt: 'Liquidity Pull: half of the counted PumpSwap pools were pulled within 39 minutes of the flag, with the curve of how fast their liquidity was pulled.' });
+export const SHARE_IMAGE = Object.freeze({ path: '/og.png', type: 'image/png', width: 1200, height: 630, alt: 'Liquidity Pull: 1,905 busy new Solana pools drawn as dots. Their creators pulled the SOL out of 1,897.' });
 // A plain host name or IPv4 address, and an optional port: nothing else from a Host header gets into a page.
 const PLAIN_HOST = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*(?::(\d{1,5}))?$/i;
 // A path that goes into og:url as it is: the pages' own paths are made of these characters.

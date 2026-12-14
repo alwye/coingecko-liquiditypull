@@ -236,7 +236,7 @@ test('the rule is one plain sentence, built from the thresholds in use', () => {
   assert.ok(!/\b(safe|buy|sell|avoid|scam|rug|profit)/i.test(RULE));
   assert.equal(ruleText(), RULE);
   const other = ruleText({ maxAgeHours: 48, minReserveUsd: 25000 });
-  assert.match(other, /^A PumpSwap SOL pool up to 48 h old is flagged when it has a reserve of at least \$25k and/);
+  assert.match(other, /^A PumpSwap SOL pool up to 48 h old is spotted when it has a reserve of at least \$25k and/);
   assert.equal(flagsPayload([VIDA], { now: NOW, rule: other }).rule, other);
 });
 

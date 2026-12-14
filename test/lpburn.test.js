@@ -255,10 +255,10 @@ test('check page: why a record pool is not counted, in words that fit a wallet p
   assert.equal(note(pump), 'Listed in the record, not counted: a pump.fun pool with burned LP tokens.');
   // A pool whose LP history is not read yet is not called burned anywhere on the page.
   const unread = await replayCheck(record({ chain: { ...record().chain, lpUnsettled: { poolLp: 319_293, tries: 3 } } }));
-  assert.equal(note(unread), 'Listed in the record, not counted: no LP tokens were in supply at the flag and some were burned; its LP history is not read yet.');
+  assert.equal(note(unread), 'Listed in the record, not counted: no LP tokens were in supply when it was spotted and some were burned; its LP history is not read yet.');
   // One the tracker no longer reads (src/tracker.js settleGiveUp) does not say "yet".
   const given = await replayCheck(record({ chain: { ...record().chain, lpUnsettled: { poolLp: 319_293, tries: 15, gaveUpAt: T0 } } }));
-  assert.equal(note(given), 'Listed in the record, not counted: no LP tokens were in supply at the flag and some were burned; its LP history could not be read.');
+  assert.equal(note(given), 'Listed in the record, not counted: no LP tokens were in supply when it was spotted and some were burned; its LP history could not be read.');
   assert.equal(unread.status, 'no_lp');
   assert.ok(![unread.sentence, ...unread.facts.map((f) => f.text)].some((t) => /LP tokens are burned|LP burned/.test(t)), unread.sentence);
   // In replay nothing is read, and the sentence says so instead of "could not be read just now".

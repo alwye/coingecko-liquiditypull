@@ -2,6 +2,8 @@
 
 The detail behind the [README](../README.md): how the record is counted, the record's figures, every Solana read, the JSON API, what we learned about the data, settings, deploy and the code.
 
+A word used below: a pool is **flagged** when a scan picks it. The site says *spotted*; the code, the API and this page say flag (`/api/flags`, `flaggedAt`).
+
 - [How it works](#how-it-works)
 - [The pages and the replay](#the-pages-and-the-replay)
 - [The record in figures](#the-record-in-figures)
@@ -24,7 +26,7 @@ The detail behind the [README](../README.md): how the record is counted, the rec
 4. **Pull**. The withdraw that empties the pool is the pull, timed at its block, with its signers and SOL out. The record keeps when the server saw it, so the pages show how many seconds after the block that was.
 5. **Record**. `/record`, `/api/record` and `/api/record.csv` hold every flag and how it ended, with the counting rules below.
 
-The flag rule, as `/api/flags` states it: a PumpSwap SOL pool up to 72 h old is flagged when it has a reserve of at least $20k and 24 h volume of at least $150k ($30k if under 2 h old), trades at least 20 times its liquidity a day (a pool under 1 h old counts as 1 h old for this rate), and in 24 h either at least 200 wallets bought with 20 or more for each wallet that sold, or it had at least 1,000 trades at 25 or more per wallet.
+The flag rule, as `/api/flags` states it: a PumpSwap SOL pool up to 72 h old is spotted when it has a reserve of at least $20k and 24 h volume of at least $150k ($30k if under 2 h old), trades at least 20 times its liquidity a day (a pool under 1 h old counts as 1 h old for this rate), and in 24 h either at least 200 wallets bought with 20 or more for each wallet that sold, or it had at least 1,000 trades at 25 or more per wallet.
 
 - Counted (`counted` in `src/record.js`): pools made by a wallet, flagged in an on-time scan, and holding SOL when first seen. Listed, not counted: pools with burned LP (pump.fun pools, and wallet pools whose LP history shows the LP burned by the flag), wallet pools with no LP tokens in supply at the flag and some LP burned whose LP history is not read yet, flags from a scan more than 15 min after the previous one (late: the first scan of a new data folder, or after a stop of more than 15 min), and pools already empty on Solana when first seen. A pool whose maker is not read yet counts until it is.
 - Pulled: a withdraw of LP after the flag that leaves the SOL vault under 5% of its reference (the larger of its peak since the flag and the SOL before the first withdraw after the flag), or withdraws all the LP left and takes SOL, when it took 95% or more of the LP it and earlier burns held. A withdraw from a vault already under 5% is not a pull. An SPL burn of LP tokens is never a pull: it takes no SOL, which stays in the pool. When a burn and a withdraw share a transaction, only the LP the withdraw instruction names counts as withdrawn. The pull is timed at that transaction's block. A pull found by the vault read that stands in while the watch fails is timed when it was seen, until its transaction is read. Removes in the next 10 min are follow-ups.
@@ -44,7 +46,7 @@ In replay, click any row to open its check. Checks answer only for the pools, to
 
 As read on 12 Dec 2026 at 14:36 UTC, from a copy of the live record taken at 14:37 UTC. `replay/record-2026-12-12.json.gz` was made from that copy (`npm run snapshot`), so `npm run replay` and the hosted replay (https://liquiditypull.darkarbs.com) show the same figures. A live server shows the current ones.
 
-- 1,905 counted pools flagged while trading since 6 Dec 2026 04:52 UTC: 1,897 pulled, 8 still trading. Pulled by 30 min after the flag: 40%; by 60 min: 71%; by 2 h: 90%; half by 39 min (Kaplan-Meier, n=1,905).
+- 1,905 counted pools flagged while trading since 6 Dec 2026 04:52 UTC: 1,897 pulled, 8 still trading. Pulled by 30 min after the flag: 40%; by 60 min: 71%; by 2 h: 90%; half by 40 min (Kaplan-Meier, n=1,905).
 - 1,897 of 1,897 pull transactions were signed by the wallet that made the pool. 1,672 were one withdraw, 108 a withdraw and a swap in the same transaction, and 117 came in steps. Counted pools are not picked by who holds their LP tokens, so a pull by a wallet they were moved to would count as another wallet, and the signers come from the transaction, not from the API's `tx_from_address`, which can be a separate fee payer.
 - Liquidity added by other wallets: 0, in the 201 counted pools whose LP-mint history was read from their creation: the 195 flagged before the 10 s watch started, and 6 later ones. At each flag the watch notes the pool's newest LP-mint transaction and reads on from it; it reads from creation only when it has no such note, as for the pools flagged before it started. So the others were read from their flag on, and adds before the flag are not seen.
 - Since the 10 s watch started (6 Dec 2026 23:35 UTC) it saw 1,715 counted pulls, 1,711 of them within 15 s of their block (median 6.1 s). The other 4 had their blocks in the watch's first 3 minutes.

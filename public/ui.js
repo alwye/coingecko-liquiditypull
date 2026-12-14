@@ -4,6 +4,8 @@
 // textContent only. Every string from the API (token symbols above all) is anyone's text.
 
 // As the attribution guide writes it: 'Powered by Coingecko API', with 'Coingecko API' linked.
+import { icon } from '/icons.js';
+
 export const ATTRIBUTION = Object.freeze({ text: 'Powered by Coingecko API', url: 'https://www.coingecko.com/en/api/' });
 // The source code, and the README's 'Run it' section (how to run a replay or a live server with a key).
 export const SOURCE = Object.freeze({ url: 'https://github.com/alwye/coingecko-liquiditypull', runIt: 'https://github.com/alwye/coingecko-liquiditypull#run-it', tradeTest: 'https://github.com/alwye/coingecko-liquiditypull#can-you-trade-them' });
@@ -19,9 +21,10 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const DELAYED_MS = 60_000; // the status line turns amber when the last Solana read is older than this
 const COPIED_MS = 2000;
-const CHECK_NOTE = "Reads who holds the pool's liquidity on Solana, what that wallet did with its other pools, and whether the pool meets the flag rule now. Not advice.";
+const CHECK_NOTE = "Reads who holds the pool's liquidity on Solana, what that wallet did with its other pools, and whether the pool would be spotted now. Not advice.";
 // In replay nothing is read now: the check answers from the recording only.
-const REPLAY_CHECK_NOTE = 'Replay: only the pools in the recording, their tokens and their makers can be checked. Not advice.';
+const BOARD_REPLAY_NOTE = 'This replay can check only pools from the recording.';
+const REPLAY_CHECK_NOTE = 'Replay: only the pools in the recording, their tokens and their creators can be checked. Not advice.';
 
 const finite = (x) => typeof x === 'number' && Number.isFinite(x);
 
@@ -319,7 +322,7 @@ export function outAllowed(url) {
   } catch {
     return false;
   }
-  return u.protocol === 'https:' && (u.hostname === 'solscan.io' || u.hostname === 'www.geckoterminal.com' || [ATTRIBUTION.url, SOURCE.url, SOURCE.runIt, SOURCE.tradeTest].includes(u.href));
+  return u.protocol === 'https:' && (u.hostname === 'solscan.io' || u.hostname === 'www.geckoterminal.com' || [ATTRIBUTION.url, SOURCE.url, SOURCE.runIt, SOURCE.tradeTest, `${SOURCE.url}/blob/main/docs/METHOD.md`].includes(u.href));
 }
 
 // A link out (outAllowed only). Opens a new tab without a referrer.
@@ -329,8 +332,25 @@ export function outLink(url, text, opts = {}) {
   return el('a', { ...opts, href: u.href, target: '_blank', rel: 'noopener noreferrer' }, text);
 }
 
-export const solscanLink = (kind, id, text = 'Solscan', opts = {}) => outLink(solscanUrl(kind, id), text, opts);
-export const geckoLink = (pool, text = 'GeckoTerminal', opts = {}) => outLink(geckoUrl(pool), text, opts);
+// A link out shown as the site's own icon (public/<site>.png). The label is what a screen reader says and
+// the tooltip shows.
+const SITE_NAMES = Object.freeze({ solscan: 'Solscan', geckoterminal: 'GeckoTerminal' });
+export function siteIcon(site, { size = 18 } = {}) {
+  if (!SITE_NAMES[site]) throw new Error(`siteIcon: unknown site ${site}`);
+  return el('img', { src: `/${site}.png`, alt: '', width: size, height: size, class: 'site-ico', decoding: 'async' });
+}
+export function iconLink(url, site, label, opts = {}) {
+  const { class: cls, ...rest } = opts;
+  return outLink(url, siteIcon(site), { ...rest, class: `ico-link${cls ? ` ${cls}` : ''}`, 'aria-label': label, title: rest.title ?? label });
+}
+
+// With no text: the site's icon. With text (a short address): the text.
+export const solscanLink = (kind, id, text = null, opts = {}) => (text === null
+  ? iconLink(solscanUrl(kind, id), 'solscan', opts.title || 'On Solscan', opts)
+  : outLink(solscanUrl(kind, id), text, opts));
+export const geckoLink = (pool, text = null, opts = {}) => (text === null
+  ? iconLink(geckoUrl(pool), 'geckoterminal', opts.title || 'On GeckoTerminal', opts)
+  : outLink(geckoUrl(pool), text, opts));
 
 // 'Powered by Coingecko API', with 'Coingecko API' linked to the API page.
 export function attribution(opts = {}) {
@@ -340,7 +360,8 @@ export function attribution(opts = {}) {
 
 // The line under a data section: caption('SOL and LP read on Solana') → 'Powered by Coingecko API · SOL and LP read on Solana'.
 export function caption(...rest) {
-  return el('p', 'caption', attribution(), rest.length ? ' · ' : null, join(rest));
+  const items = rest.filter((p) => !(p === null || p === undefined || p === false || p === '' || (Array.isArray(p) && !p.length)));
+  return el('p', 'caption', el('span', 'cap-i', attribution()), ...items.map((p) => el('span', 'cap-i', p)));
 }
 
 // For a section whose data comes only from Solana.
@@ -368,7 +389,7 @@ export function announce(text) {
   setTimeout(() => (live.textContent = text), 50);
 }
 
-async function writeClipboard(text) {
+export async function writeClipboard(text) {
   try {
     if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(text);
@@ -611,7 +632,7 @@ function restoreFocus(scope, f) {
 // An inline SVG line of [time, value] points, 120x28 by default, from zero (zero: true) to the top value,
 // so a drop to half reads as half. max raises the top (the SOL at the flag, say), so a series that was
 // near zero all along sits at the bottom. Fewer than 2 points draw a dashed grey line.
-export function sparkline(points, { width = 120, height = 28, zero = true, max = null, label = '' } = {}) {
+export function sparkline(points, { width = 120, height = 28, zero = true, max = null, label = '', area = false } = {}) {
   const pts = cleanPoints(points);
   const s = svg('svg', { class: 'spark', width, height, viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'none', role: 'img', 'aria-label': label || 'No reads yet', focusable: 'false' });
   if (label) s.append(svg('title', null, label));
@@ -628,6 +649,8 @@ export function sparkline(points, { width = 120, height = 28, zero = true, max =
   const x = (t) => (t1 === t0 ? width / 2 : pad + ((t - t0) / (t1 - t0)) * (width - 2 * pad));
   const y = (v) => (hi === lo ? height / 2 : height - pad - ((v - lo) / (hi - lo)) * (height - 2 * pad));
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p[0]).toFixed(1)} ${y(p[1]).toFixed(1)}`).join(' ');
+  // area: the space under the line filled down to the scale's floor, so a level reads as a level.
+  if (area) s.append(svg('path', { d: `${d} L${x(t1).toFixed(1)} ${height - pad} L${x(t0).toFixed(1)} ${height - pad} Z`, class: 'spark-area' }));
   s.append(svg('path', { d, class: 'spark-line', fill: 'none', 'vector-effect': 'non-scaling-stroke' }));
   return s;
 }
@@ -662,7 +685,7 @@ function timeTicks(t0, t1, px) {
 //   height 220 (phoneHeight 160 under 680 px); value(v) → readout text (default sol); axis(v) → y tick text
 //   (default axisNum); unit: a word under the y labels ('SOL'); zero: y from 0 (default true); minTop: the
 //   lowest top of the y axis (0.01 for SOL, the smallest amount the pages print);
-//   flagAt: ms of the flag, drawn as a dashed tick labelled 'Flag'; markers: [{ at, label }] drawn in red
+//   flagAt: ms the pool was spotted, drawn as a dashed tick labelled 'Spotted'; markers: [{ at, label }] drawn in red
 //   (pulls, LP changes); from/to: the time range (default the points'); label: the chart's accessible name;
 //   restLabel: the words before the last point when nothing is hovered ('Last read').
 export function chart(points, opts = {}) {
@@ -687,7 +710,8 @@ export function chart(points, opts = {}) {
   const pointText = (i) => {
     const [t, v] = pts[i];
     const near = markers.filter((m) => g && Math.abs(g.X(m.at) - g.X(t)) <= 6).map((m) => m.label).filter(Boolean);
-    return join([utcTime(t, { seconds: true }), o.value(v), ...near]).join('');
+    // In replay the clock is stopped, so 'today' means nothing: always name the day.
+    return join([utcTime(t, { seconds: true, day: clock.frozen !== null ? 'always' : 'auto' }), o.value(v), ...near]).join('');
   };
   const rest = () => {
     readout.textContent = `${o.restLabel} ${pointText(pts.length - 1)}`;
@@ -721,7 +745,7 @@ export function chart(points, opts = {}) {
     s.append(svg('line', { x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b, class: 'chart-axis' }));
     if (finite(o.flagAt) && o.flagAt >= t0 && o.flagAt <= t1) {
       s.append(svg('line', { x1: X(o.flagAt), x2: X(o.flagAt), y1: m.t - 6, y2: H - m.b, class: 'chart-flag' }));
-      s.append(svg('text', { x: X(o.flagAt) + 4, y: m.t - 8, class: 'chart-lab' }, 'Flag'));
+      s.append(svg('text', { x: X(o.flagAt) + 4, y: m.t - 8, class: 'chart-lab' }, 'Spotted'));
     }
     for (const mk of markers) {
       if (mk.at < t0 || mk.at > t1) continue;
@@ -798,71 +822,52 @@ export function chart(points, opts = {}) {
   return wrap;
 }
 
-// ---------------------------------------------------------------- the pull curve
+// ---------------------------------------------------------------- motion
 
-const CURVE_TICKS = [[0, '0'], [30, '30 min'], [60, '1 h'], [90, '1.5 h'], [120, '2 h'], [150, '2.5 h'], [180, '3 h']];
+// Motion is off with the system's reduced-motion setting, and with ?still in the address (for screenshots):
+// every section then shows its last frame at once.
+export const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+export function still() {
+  if (typeof window === 'undefined') return true;
+  return window.matchMedia(REDUCED_MOTION).matches || new URLSearchParams(location.search).has('still') || typeof IntersectionObserver === 'undefined';
+}
 
-// The share of flagged pools pulled by each minute after the flag (record.km.curve, [{t, pulled}]), as a
-// filled line from 0 to 100%, with the median marked. Redraws to its width. The aria-label says the curve
-// in words.
-export function pullCurve(curve, medianMin) {
-  const pts = (Array.isArray(curve) ? curve : []).filter((p) => finite(p?.t) && finite(p?.pulled));
-  const at = (t) => pts.find((p) => p.t === t)?.pulled;
-  const said = [[30, '30 min'], [60, '1 h'], [120, '2 h']].filter(([t]) => finite(at(t))).map(([t, w]) => `${percent(at(t))} by ${w}`);
-  const half = finite(medianMin) ? (medianMin < 0.5 ? 'Half within a minute' : `Half by ${Math.round(medianMin)} min`) : null;
-  const label = pts.length < 2 ? 'Too few pools to draw yet.' : `Share of counted pools pulled, by time after the flag: ${[...said, half].filter(Boolean).join(', ')}.`;
-  const box = el('div', { class: 'curve', role: 'img', 'aria-label': label });
-  if (pts.length < 2) {
-    box.append(el('p', 'state', 'Too few pools to draw yet.'));
-    return box;
-  }
-  const tMax = pts.at(-1).t;
-  function draw() {
-    const W = Math.max(280, Math.round(box.clientWidth || 640));
-    const phone = window.matchMedia(PHONE).matches;
-    const H = phone ? 210 : 290;
-    const m = { l: 40, r: phone ? 14 : 22, t: 14, b: 28 };
-    const x = (t) => m.l + (t / 180) * (W - m.l - m.r);
-    const y = (v) => H - m.b - v * (H - m.t - m.b);
-    const s = svg('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true', focusable: 'false' });
-    for (const v of [0, 0.25, 0.5, 0.75, 1]) {
-      s.append(svg('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), class: v === 0 ? 'cv-base' : 'cv-grid' }));
-      s.append(svg('text', { x: m.l - 8, y: y(v) + 4, class: 'cv-tick', 'text-anchor': 'end' }, `${Math.round(v * 100)}%`));
-    }
-    for (const [t, w] of CURVE_TICKS) {
-      if (phone && (t === 30 || t === 90 || t === 150)) continue;
-      s.append(svg('text', { x: x(t), y: H - 8, class: 'cv-tick', 'text-anchor': t === 0 ? 'start' : t === 180 ? 'end' : 'middle' }, w));
-    }
-    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.pulled).toFixed(1)}`).join(' ');
-    s.append(svg('path', { d: `${line} L${x(tMax).toFixed(1)} ${y(0)} L${x(0)} ${y(0)} Z`, class: 'cv-area' }));
-    s.append(svg('path', { d: line, class: 'cv-line', fill: 'none' }));
-    if (finite(medianMin) && medianMin <= tMax) {
-      const mx = x(medianMin);
-      s.append(svg('path', { d: `M${m.l} ${y(0.5)} L${mx.toFixed(1)} ${y(0.5)} L${mx.toFixed(1)} ${y(0)}`, class: 'cv-mark', fill: 'none' }));
-      s.append(svg('circle', { cx: mx, cy: y(0.5), r: 4.5, class: 'cv-dot' }));
-      s.append(svg('text', { x: mx + 10, y: y(0.5) + 18, class: 'cv-note' }, half));
-    }
-    const last = pts.at(-1);
-    s.append(svg('text', { x: x(last.t), y: y(last.pulled) - 10, class: 'cv-note', 'text-anchor': 'end' }, `${percent(last.pulled)} by ${tMax === 180 ? '3 h' : `${tMax} min`}`));
-    box.replaceChildren(s);
-  }
-  let lastW = 0;
-  const ro = new ResizeObserver(() => {
-    const w = Math.round(box.clientWidth);
-    if (w && w !== lastW) {
-      lastW = w;
-      draw();
-    }
-  });
-  ro.observe(box);
-  const mql = window.matchMedia(PHONE);
-  mql.addEventListener('change', draw);
-  // A board that draws a new curve calls this on the old one first.
-  box.destroy = () => {
-    ro.disconnect();
-    mql.removeEventListener('change', draw);
+// Adds cls to node once it scrolls into view, then calls onShow once. 'shown' fades a section in as its top
+// enters the lower part of the screen (threshold 0, so a section taller than the screen still shows);
+// 'in' starts a graphic's motion once enough of the graphic itself is on screen.
+export function reveal(node, onShow = null, { threshold = 0, cls = 'shown', margin = '0px 0px -12% 0px' } = {}) {
+  if (cls === 'shown') node.classList.add('rv');
+  const show = () => {
+    node.classList.add(cls);
+    onShow?.();
   };
-  return box;
+  if (still()) {
+    show();
+    return node;
+  }
+  const io = new IntersectionObserver((entries) => {
+    if (!entries.some((e) => e.isIntersecting)) return;
+    io.disconnect();
+    show();
+  }, { threshold, rootMargin: margin });
+  io.observe(node);
+  return node;
+}
+
+// Counts node's text up to its value over ms, with fmt for each frame; the last frame is fmt(to).
+export function countUp(node, to, fmt, ms = 1200) {
+  if (!finite(to) || still()) {
+    node.textContent = fmt(to);
+    return;
+  }
+  const t0 = performance.now();
+  const ease = (x) => 1 - (1 - x) ** 3;
+  const frame = (now) => {
+    const k = Math.min(1, (now - t0) / ms);
+    node.textContent = fmt(k < 1 ? to * ease(k) : to);
+    if (k < 1) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
 }
 
 // ---------------------------------------------------------------- the page shell
@@ -876,18 +881,29 @@ export const firstBoard = new Promise((resolve) => {
   firstBoardDone = resolve;
 });
 
-// The top bar: 'Liquidity Pull', nav 'Board · Record', the status line and the attribution link.
+// The top bar: the mark and 'Liquidity Pull', the mode pill (replay, live or delayed), 'Record', 'For bots'
+// and a Check button that takes the reader to the page's check box (on the board, the one in its last
+// section).
 export function topBar(path = location.pathname) {
-  const nav = (href, text) => el('a', { href, class: 'nav-link', 'aria-current': path === href ? 'page' : null }, text);
+  const nav = (href, text, cls = '') => el('a', { href, class: `nav-link${cls ? ` ${cls}` : ''}`, 'aria-current': path === href ? 'page' : null }, text);
+  const go = el('button', { type: 'button', class: 'top-check', 'aria-label': 'Check a token', title: 'Check a token' }, icon('search', { size: 16 }), el('span', 'top-check-t', 'Check'));
+  go.addEventListener('click', () => {
+    const input = document.getElementById('check-address');
+    if (!input) {
+      location.assign('/#check');
+      return;
+    }
+    input.scrollIntoView({ behavior: still() ? 'auto' : 'smooth', block: 'center' });
+    input.focus({ preventScroll: true });
+  });
   return el('div', 'top-in',
-    el('a', { href: '/', class: 'brand' }, 'Liquidity Pull'),
-    el('nav', { class: 'nav', 'aria-label': 'Pages' }, nav('/', 'Board'), el('span', { class: 'nav-sep', 'aria-hidden': 'true' }, '·'), nav('/record', 'Record')),
-    el('p', { class: 'status', id: 'status' }, 'Reading the server…'),
-    attribution({ class: 'top-attr' }));
+    el('a', { href: '/', class: 'brand', 'aria-label': 'Liquidity Pull, home' }, icon('mark', { size: 24 }), el('span', 'brand-t', 'Liquidity Pull')),
+    el('p', { class: 'status', id: 'status' }, 'Reading…'),
+    el('nav', { class: 'nav', 'aria-label': 'Pages' }, nav('/record', 'Record'), nav('/#bots', 'For bots', 'nav-bots'), go));
 }
 
 // The check row: an input and a button; submitting opens /check/<address>. value fills the input.
-export function checkRow({ value = '' } = {}) {
+export function checkRow({ value = '', board = false } = {}) {
   const input = el('input', {
     id: 'check-address', name: 'address', type: 'text', class: 'check-input', placeholder: 'Paste a token, pool or wallet address',
     autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go', 'aria-describedby': 'check-note',
@@ -896,7 +912,7 @@ export function checkRow({ value = '' } = {}) {
   const err = el('p', { class: 'check-error', id: 'check-error', role: 'alert', hidden: true });
   const form = el('form', { class: 'check', role: 'search', 'aria-label': 'Check an address', novalidate: true },
     el('label', { for: 'check-address', class: 'vh' }, 'Token, pool or wallet address'),
-    input,
+    el('span', 'check-field', icon('search', { size: 18, cls: 'check-ico' }), input),
     el('button', { type: 'submit', class: 'check-btn' }, 'Check'));
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -913,13 +929,28 @@ export function checkRow({ value = '' } = {}) {
   input.addEventListener('input', () => {
     err.hidden = true;
   });
-  return el('section', { class: 'check-row', 'aria-label': 'Check an address' }, form, err, el('p', { class: 'check-note', id: 'check-note' }, CHECK_NOTE));
+  const note = el('p', { class: 'check-note', id: 'check-note', data: { board: board ? '1' : null } }, board ? '' : CHECK_NOTE);
+  return el('section', { class: `check-row${board ? ' check-board' : ''}`, 'aria-label': 'Check an address' }, form, err, note);
 }
 
-// The footer line.
-export function footer() {
+// The footer: the mark, the sources, the links (record, CSV, the bot list, method, source) and, once the
+// board is read, the replay span or the last scan (setStatus fills #foot-status).
+const METHOD_URL = `${SOURCE.url}/blob/main/docs/METHOD.md`;
+// board: the board's trade section carries 'Not advice.' itself, so its footer leaves the line out.
+export function footer({ board = false } = {}) {
+  const item = (name, node) => el('span', 'foot-item', icon(name, { size: 16 }), node);
   return el('div', 'foot-in',
-    el('p', null, attribution(), ' · Pool, vault, LP mint and transaction reads from Solana · For bots: ', link('/api/flags', '/api/flags'), ' · ', outLink(SOURCE.url, 'Source'), ' · Not advice.'));
+    el('p', 'foot-brand', icon('mark', { size: 22 }), el('span', null, 'Liquidity Pull')),
+    el('p', 'foot-row', attribution(), item('solana', 'PumpSwap pools, read on Solana every 10 seconds')),
+    el('p', 'foot-row foot-links',
+      item('list', link('/record', 'Record')),
+      item('download', link('/api/record.csv', 'CSV', { download: 'liquiditypull-record.csv' })),
+      item('bot', link('/api/flags.txt', 'Token list')),
+      item('braces', link('/api/flags', 'JSON')),
+      item('document', outLink(METHOD_URL, 'Method')),
+      item('github', outLink(SOURCE.url, 'Source'))),
+    el('p', { class: 'foot-row foot-status', id: 'foot-status' }),
+    board ? null : el('p', 'foot-row foot-note', 'Not advice.'));
 }
 
 // The fixed replay banner, from a body's replay {from, to}; hidden when replay is null.
@@ -934,7 +965,7 @@ export function setReplay(replay) {
 // The line under the check box: what a check reads live, and what it can answer in replay.
 export function setCheckNote(replay) {
   const n = document.getElementById('check-note');
-  const text = replay ? REPLAY_CHECK_NOTE : CHECK_NOTE;
+  const text = n?.dataset?.board ? (replay ? BOARD_REPLAY_NOTE : '') : replay ? REPLAY_CHECK_NOTE : CHECK_NOTE;
   if (n && n.textContent !== text) n.textContent = text;
 }
 
@@ -944,7 +975,7 @@ export function shell({ path = location.pathname, address = null, check = true }
   document.getElementById('top')?.replaceChildren(topBar(path));
   const page = el('div', { class: 'page', id: 'page' }, stateLine('Loading…'));
   document.getElementById('main')?.replaceChildren(...(check ? [checkRow({ value: address ?? '' })] : []), page);
-  document.getElementById('foot')?.replaceChildren(footer());
+  document.getElementById('foot')?.replaceChildren(footer({ board: path === '/' }));
   startClock();
   return page;
 }
@@ -969,32 +1000,56 @@ export function setStatusError(error) {
   renderStatus();
 }
 
-// Amber only for 'Solana reads delayed', as the page spec says; a failed read of the status itself stays grey.
+// The mode pill in the top bar: 'Replay of 6–12 Dec' (the span in its title), 'Live', or 'Delayed' when the
+// last Solana read is older than a minute; the read times are in its title. Also fills the footer's status.
+export function replayLabel(replay) {
+  if (!replay || !finite(replay.from) || !finite(replay.to)) return 'Replay';
+  const [d1, m1] = utcDay(replay.from).split(' ');
+  const [d2, m2] = utcDay(replay.to).split(' ');
+  return m1 === m2 ? `Replay of ${d1}–${d2} ${m2}` : `Replay of ${d1} ${m1}–${d2} ${m2}`;
+}
 function renderStatus() {
   const node = document.getElementById('status');
+  const foot = document.getElementById('foot-status');
   if (!node) return;
   const b = status.body;
   let text;
-  let late = false;
+  let title = null;
+  let kind = 'wait';
+  let footText = '';
   if (!b) {
     const e = status.error;
-    text = !e ? 'Reading the server…' : e.kind === 'http' || e.kind === 'parse' ? `Status not read: ${e.message}` : `Server not reached: ${e.message}`;
+    text = !e ? 'Reading…' : 'Not reached';
+    title = !e ? null : e.kind === 'http' || e.kind === 'parse' ? `Status not read: ${e.message}` : `Server not reached: ${e.message}`;
+    kind = e ? 'late' : 'wait';
   } else if (b.mode === 'replay') {
-    text = 'Replay: no live reads';
+    text = replayLabel(b.replay);
+    kind = 'replay';
+    title = finite(b.replay?.from) && finite(b.replay?.to) ? `Recorded ${utcSpan(b.replay.from, b.replay.to)}. Not live.` : 'Recorded data. Not live.';
+    footText = finite(b.replay?.from) && finite(b.replay?.to) ? `Replay of data recorded ${utcSpan(b.replay.from, b.replay.to)}.` : 'Replay of recorded data.';
   } else {
     const s = b.status || {};
     const now = clock.now();
     const watchAge = finite(s.lastWatchAt) ? now - s.lastWatchAt : null;
-    late = !!s.solanaDelayed || watchAge === null || watchAge > DELAYED_MS;
+    const late = !!s.solanaDelayed || watchAge === null || watchAge > DELAYED_MS;
+    text = late ? 'Delayed' : 'Live';
+    kind = late ? 'late' : 'live';
     const solana = watchAge === null ? 'Solana not read yet' : late ? `Solana reads delayed: last ${duration(watchAge)} ago` : `Solana read ${duration(watchAge)} ago`;
     const api = finite(s.lastApiOkAt) ? `API ${duration(Math.max(0, now - s.lastApiOkAt))} ago` : 'API not read yet';
-    text = `${solana} · ${api}`;
-    if (status.error) text += ` · Not updated since ${utcTime(status.okAt, { seconds: true })}`;
+    title = `${solana}. ${api}.${status.error ? ` Not updated since ${utcTime(status.okAt, { seconds: true })}.` : ''}`;
+    footText = finite(s.lastScanAt) ? `Last scan ${duration(Math.max(0, now - s.lastScanAt))} ago.` : '';
   }
-  if (node.textContent !== text) node.textContent = text;
-  node.classList.toggle('is-late', late);
-  // In replay the banner already says there are no live reads.
-  node.hidden = b?.mode === 'replay';
+  const key = `${kind}|${text}`;
+  if (node.dataset.key !== key) {
+    node.dataset.key = key;
+    const words = kind === 'replay' && text.startsWith('Replay ') ? ['Replay', el('span', 'pill-more', text.slice('Replay'.length))] : [text];
+    node.replaceChildren(kind === 'replay' ? icon('clock', { size: 14 }) : el('span', `pill-dot pill-${kind}`), el('span', 'pill-t', words));
+    node.className = `status pill is-${kind}`;
+  }
+  if (title) node.title = title;
+  else node.removeAttribute?.('title');
+  node.setAttribute('aria-label', title ? `${text}. ${title}` : text);
+  if (foot && foot.textContent !== footText) foot.textContent = footText;
 }
 
 function startClock() {

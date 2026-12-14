@@ -1,8 +1,12 @@
-// The record page, /record (bead toll-8bg.15): how every flag ended. Everything comes from /api/record
-// (the record summary, one page of 50 pulls, the pools left out, the watch gaps and the recorded toll
-// study); the flag rule in the method comes from /api/flags. app.js calls render(root, ctx) once; the
-// page then reads /api/record again every 30 s (in replay only when the reader asks for another page) and
-// patches what changed, keeping the scroll position, the open panels and the focus.
+// The record page, /record (bead toll-8bg.15): how every spotted pool ended. Everything comes from
+// /api/record (the record summary, one page of 50 pulls, the pools left out, the watch gaps and the
+// recorded 6 Dec study); the spotting rule in the method comes from /api/flags. app.js calls render(root,
+// ctx) once; the page then reads /api/record again every 30 s (in replay only when the reader asks for
+// another page) and patches what changed, keeping the scroll position, the open panels and the focus.
+//
+// The first screen is one sentence, four figures and the board's curve; every other part sits in a closed
+// <details> with a plain summary, one click away. The words at the top (summaryLine, leftOutLine,
+// kmSubLine, curveAria) are exported for the tests.
 //
 // Every figure sits in an element tagged data-f="<where it is in the JSON>" and data-fmt="<how it is
 // written>". A path starts at the /api/record body ('record.km.medianMin'), at a table row ('row.solOut':
@@ -10,10 +14,14 @@
 // ('flags.rule') or at a counting constant in src/ ('const:EMPTY'). The page test reads these and
 // compares each figure with the JSON.
 import * as ui from '/ui.js';
+import { icon } from '/icons.js';
+import { storyCurve } from '/story.js';
 
 const { el, DASH } = ui;
 const MIN = 60_000;
 const REFRESH_MS = 30_000;
+// All pulls shows this many rows of its page until the reader asks for the rest.
+const SHORT_ROWS = 10;
 
 // Counting constants the API does not send, as in src/ (the page test checks them there).
 const CONST = {
@@ -64,21 +72,8 @@ function pctExact(p) {
 }
 
 // Half pulled by: whole minutes, one decimal under a minute.
-const medianText = (m) => (m < 1 ? m.toFixed(1) : String(Math.round(m)));
-
-// A Show/Hide button for a panel; the panel keeps its state through refreshes.
-function toggle(panel, what) {
-  const btn = el('button', { type: 'button', class: 'show-btn', 'aria-controls': panel.id });
-  const set = (open) => {
-    panel.hidden = !open;
-    btn.textContent = open ? 'Hide' : 'Show';
-    btn.setAttribute('aria-expanded', String(open));
-    btn.setAttribute('aria-label', `${open ? 'Hide' : 'Show'} ${what}`);
-  };
-  btn.addEventListener('click', () => set(panel.hidden));
-  set(!panel.hidden);
-  return btn;
-}
+// The half-pulled time rounds up: it is read as 'by N min', a bound.
+const medianText = (m) => (m < 1 ? (Math.ceil(m * 10) / 10).toFixed(1) : String(Math.ceil(m)));
 
 // A node's children from nested arrays of strings and nodes; empty parts are skipped.
 const fill = (node, ...kids) => node.replaceChildren(...kids.flat(Infinity).filter((x) => x !== null && x !== undefined && x !== false && x !== ''));
@@ -91,6 +86,16 @@ function patch(node, sig, build) {
 }
 
 const section = (id, title, ...kids) => el('section', { class: 'sec', 'aria-labelledby': id }, el('h2', { id }, title), ...kids);
+
+// A closed panel: a plain summary with a chevron, the rest one click away. Its parts are patched inside
+// it, so it stays open or closed through refreshes. title is a string, nodes, or a node to fill later.
+function fold(title, ...kids) {
+  const t = title instanceof Node && title.className === 'rec-more-t' ? title : el('span', 'rec-more-t', title);
+  return el('details', 'rec-more', el('summary', null, t, icon('chevron-down', { size: 18 })), el('div', 'rec-more-in', kids));
+}
+
+// 'a', 'a or b', 'a, b or c'.
+const orList = (parts) => parts.flatMap((p, i) => (i === 0 ? [p] : [i === parts.length - 1 ? ' or ' : ', ', p]));
 
 // The UTC range of some rows' times: '6 Dec 04:52 to 6 Dec 22:50 UTC', or one time when both ends
 // fall in the same minute.
@@ -119,7 +124,7 @@ function tokenCell(r) {
 }
 
 const KM_COLUMNS = [
-  { label: 'Time after the flag', cls: 'c-t', cell: (r) => [int(r.t, 'row.t'), ' min'] },
+  { label: 'Time since spotted', cls: 'c-t', cell: (r) => [int(r.t, 'row.t'), ' min'] },
   {
     label: 'Pulled by then', num: true,
     cell: (r) => (Number.isFinite(r.pulled) ? pct(r.pulled, 'row.pulled') : el('span', { class: 'muted', title: 'No pool was followed this long yet.', data: { f: 'row.pulled', fmt: 'pct' } }, DASH)),
@@ -127,15 +132,15 @@ const KM_COLUMNS = [
   { label: 'Pools still followed then', num: true, cell: (r) => int(r.atRisk, 'row.atRisk') },
 ];
 
-const NOT_COUNTED = { lpBurned: 'LP burned', lpUnread: 'LP history not read', coldStart: 'late flag', seenEmpty: 'empty when first seen' };
+const NOT_COUNTED = { lpBurned: 'pool shares burned', lpUnread: 'pool share history not read', coldStart: 'spotted late', seenEmpty: 'empty when first seen' };
 const SHAPES = { withdraw: 'Withdraw', 'withdraw + sell': 'Withdraw + swap', 'in steps': 'In steps', 'sold out': 'Emptied by trades' };
 
 function flagToPull(r) {
   const m = r.minutesToPull;
-  const main = !Number.isFinite(m) ? null : m < 0 ? fig('before the flag', 'row.minutesToPull', 'neg', 'words') : minutes(m, 'row.minutesToPull');
+  const main = !Number.isFinite(m) ? null : m < 0 ? fig('before it was spotted', 'row.minutesToPull', 'neg', 'words') : minutes(m, 'row.minutesToPull');
   const why = NOT_COUNTED[r.notCountedReason];
   if (!main && !why) return null;
-  return [main ?? el('span', 'muted', DASH), why ? el('span', { class: 'muted words', title: `Not counted in the record: ${why}` }, ' · not counted') : null];
+  return [main ?? el('span', 'muted', DASH), why ? [' ', el('span', { class: 'left-tag', title: `Left out of the figures: ${why}` }, 'left out')] : null];
 }
 
 // How long after the block the pull was seen: seconds up to 10 min.
@@ -166,21 +171,21 @@ function pulledTime(r) {
 const PULL_COLUMNS = [
   { label: 'Token', cls: 'c-tok', cell: symbolLink },
   { label: 'Made (UTC)', num: true, cls: 'c-made', cell: (r) => cellTime(r.createdAt, 'row.createdAt') },
-  { label: 'Flagged (UTC)', num: true, cls: 'c-flagged', cell: (r) => cellTime(r.flaggedAt, 'row.flaggedAt') },
+  { label: 'Spotted (UTC)', num: true, cls: 'c-flagged', cell: (r) => cellTime(r.flaggedAt, 'row.flaggedAt') },
   { label: 'Pulled (UTC)', num: true, cls: 'c-pulled', cell: pulledTime },
-  { label: 'Flag to pull', num: true, cls: 'c-ftp', cell: flagToPull },
+  { label: 'Spotted to pull', num: true, cls: 'c-ftp', cell: flagToPull },
   { label: 'SOL out', num: true, cls: 'c-solout', cell: (r) => (Number.isFinite(r.solOut) ? fig(ui.sol(r.solOut), 'row.solOut', 'sol') : null) },
   { label: 'Signed by', cls: 'c-signer', cell: signedBy },
   { label: 'How', cls: 'c-how', cell: (r) => (r.shape ? fig(SHAPES[r.shape] ?? r.shape, 'row.shape', 'shape', '') : null) },
   // Folded, the label says 'after the block' and the value is only the time.
-  { label: 'Seen', phoneLabel: 'Seen after the block', cls: 'c-seen', cell: (r) => (Number.isFinite(r.seenAfterMs) ? el('span', 'mono', fig(seenAfter(r.seenAfterMs), 'row.seenAfterMs', 'ms'), el('span', 'wide', ' after the block')) : null) },
-  { label: 'Tx', cls: 'c-tx', cell: (r) => (r.sig ? ui.solscanLink('tx', r.sig, 'Solscan', { class: 'tx', title: `Transaction ${r.sig} on Solscan`, data: { f: 'row.sig', fmt: 'sig' } }) : null) },
+  { label: 'Seen', phoneLabel: 'Seen after the block', cls: 'c-seen', cell: (r) => (Number.isFinite(r.seenAfterMs) ? el('span', null, fig(seenAfter(r.seenAfterMs), 'row.seenAfterMs', 'ms'), el('span', 'wide', ' after the block')) : null) },
+  { label: 'Tx', cls: 'c-tx', cell: (r) => (r.sig ? ui.solscanLink('tx', r.sig, null, { class: 'tx', title: `Transaction ${r.sig} on Solscan`, data: { f: 'row.sig', fmt: 'sig' } }) : null) },
 ];
 
 const EMPTY_COLUMNS = [
   { label: 'Token', cls: 'c-tok', cell: tokenCell },
-  { label: 'API reserve at first sight', num: true, cell: (r) => (Number.isFinite(r.apiReserveUsd) ? fig(ui.usd(r.apiReserveUsd), 'row.apiReserveUsd', 'usd') : null) },
-  { label: 'SOL in vault', num: true, cell: (r) => (Number.isFinite(r.solInVault) ? fig(ui.sol(r.solInVault), 'row.solInVault', 'sol') : el('span', 'muted', 'not read')) },
+  { label: 'The API showed', num: true, cell: (r) => (Number.isFinite(r.apiReserveUsd) ? fig(ui.usd(r.apiReserveUsd), 'row.apiReserveUsd', 'usd') : null) },
+  { label: 'SOL in the pool', num: true, cell: (r) => (Number.isFinite(r.solInVault) ? fig(ui.sol(r.solInVault), 'row.solInVault', 'sol') : el('span', 'muted', 'not read')) },
   { label: 'First seen (UTC)', num: true, cell: (r) => cellTime(r.firstSeenAt, 'row.firstSeenAt') },
 ];
 
@@ -188,7 +193,7 @@ const STATUS = { trading: 'trading', quiet: 'quiet', pulled: 'pulled', emptied: 
 
 const LEFT_COLUMNS = [
   { label: 'Token', cls: 'c-tok', cell: tokenCell },
-  { label: 'Flagged (UTC)', num: true, cell: (r) => cellTime(r.flaggedAt, 'row.flaggedAt') },
+  { label: 'Spotted (UTC)', num: true, cell: (r) => cellTime(r.flaggedAt, 'row.flaggedAt') },
   { label: 'Status', cell: (r) => fig(STATUS[r.status] ?? r.status, 'row.status', 'status', '') },
   { label: 'Pulled or emptied (UTC)', num: true, cell: (r) => (Number.isFinite(r.pulledAt) ? cellTime(r.pulledAt, 'row.pulledAt') : cellTime(r.emptiedAt, 'row.emptiedAt')) },
 ];
@@ -220,10 +225,10 @@ function tollColumns(later) {
       label: 'Total', num: true, cls: 'c-total',
       cell: (r) => {
         const p = rulePath(r);
-        const tone = r.id === 'foresight' ? 'mono muted' : 'mono';
+        const tone = r.id === 'foresight' ? 'muted' : '';
         const out = [fig(usdExact(r.totalUsd), `${p}.totalUsd`, 'usdx', tone)];
         if (r.lostToLaterPulls > 0 && Number.isFinite(r.totalUsdLaterPulls)) {
-          out.push(el('span', 'toll-sub', '(', fig(usdExact(r.totalUsdLaterPulls), `${p}.totalUsdLaterPulls`, 'usdx', 'mono'),
+          out.push(el('span', 'toll-sub', '(', fig(usdExact(r.totalUsdLaterPulls), `${p}.totalUsdLaterPulls`, 'usdx'),
             Number.isFinite(later) ? [' counting the ', int(later, 'study.sample.laterPulls.pools'), ' later pulls'] : ' counting the later pulls', ')'));
         } else if (r.openInLaterPulls > 0) {
           out.push(el('span', 'toll-sub', '(not counting the later pulls of ', int(r.openInLaterPulls, `${p}.openInLaterPulls`), ' open positions)'));
@@ -234,11 +239,11 @@ function tollColumns(later) {
   ];
 }
 
-// 'after 5 min, mean −9.6%, median +0.9%, 7 of 57 wiped out'
+// 'Out after 5 min: average −9.6%, middle value +0.9%, 7 of 57 wiped out.'
 function tokenPart(x) {
   const p = `study.tokenFromFlag[exitMin=${x.exitMin}]`;
-  return ['after ', int(x.exitMin, `${p}.exitMin`), ' min, mean ', fig(pctExact(x.meanPct), `${p}.meanPct`, 'pctx'), ', median ', fig(pctExact(x.medianPct), `${p}.medianPct`, 'pctx'),
-    ', ', int(x.wipedOut, `${p}.wipedOut`), ' of ', int(x.n, `${p}.n`), ' wiped out'];
+  return ['Out after ', int(x.exitMin, `${p}.exitMin`), ' min: average ', fig(pctExact(x.meanPct), `${p}.meanPct`, 'pctx'), ', middle value ', fig(pctExact(x.medianPct), `${p}.medianPct`, 'pctx'),
+    ', ', int(x.wipedOut, `${p}.wipedOut`), ' of ', int(x.n, `${p}.n`), ' wiped out.'];
 }
 
 // 'the report said −$1,338', from a corrected figure's reportSaid.
@@ -246,7 +251,7 @@ function reportSaid(rs, p) {
   if (!rs || typeof rs !== 'object') return null;
   const said = [];
   if (Number.isFinite(rs.totalUsdLaterPulls)) said.push(fig(usdExact(rs.totalUsdLaterPulls), `${p}.reportSaid.totalUsdLaterPulls`, 'usdx'), ' counting the later pulls');
-  else if (Number.isFinite(rs.medianUsd)) said.push('a median of ', fig(usdExact(rs.medianUsd, { signed: false, cents: false }), `${p}.reportSaid.medianUsd`, 'usdx'));
+  else if (Number.isFinite(rs.medianUsd)) said.push('a middle value of ', fig(usdExact(rs.medianUsd, { signed: false, cents: false }), `${p}.reportSaid.medianUsd`, 'usdx'));
   else if (Number.isFinite(rs.pools)) said.push(int(rs.pools, `${p}.reportSaid.pools`), ' pools');
   else if (typeof rs.text === 'string') said.push(text(rs.text, `${p}.reportSaid.text`));
   if (!said.length) return null;
@@ -292,123 +297,242 @@ function tollBox(s) {
   const lp = s.sample?.laterPulls;
   const day = Date.parse(s.date);
   const sourcesPanel = el('details', 'sources', el('summary', null, 'Sources and notes'), studyNotes(s, shown, tokenRows, whyRows));
-  return section('toll-h', [text(s.title || 'Can an outside LP earn the fees?', 'study.title', ''), ' ', el('span', 'h-sub', text(s.label || 'Recorded study', 'study.label', ''), Number.isFinite(day) ? [', ', fig(ui.utcDay(day), 'study.date', 'date', '')] : null)],
+  // 'The 6 Dec study: could another wallet earn the pool's fees?'
+  const title = [Number.isFinite(day) ? ['The ', fig(ui.utcDay(day), 'study.date', 'date', ''), ' study: '] : 'The recorded study: ',
+    text(lower(s.title || 'Could another wallet earn the pool\'s fees?'), 'study.title', '')];
+  return fold(title,
     el('div', 'toll',
+      el('p', 'toll-label', text(s.label || 'Recorded study', 'study.label', '')),
       el('p', 'toll-paper', text(s.paperLine, 'study.paperLine')),
       s.answer ? el('p', 'toll-answer', text(s.answer, 'study.answer')) : null,
       t.el,
       lp && Number.isFinite(lp.pools) ? el('p', 'footnote', 'The ', int(lp.pools, 'study.sample.laterPulls.pools'), ' later pulls: ', lp.note ? text(lower(lp.note), 'study.sample.laterPulls.note') : 'pools pulled after the data ended.') : null,
-      tokenRows.length ? el('p', 'toll-line', s.tokenFromFlagLead ? text(s.tokenFromFlagLead, 'study.tokenFromFlagLead') : 'Holding the token from the flag instead', ': ', joinAll(tokenRows.map(tokenPart), '; '), '.') : null,
-      whyRows.length ? el('p', 'toll-line', 'Why: ', s.whyLead ? [text(s.whyLead, 'study.whyLead'), ' '] : null, joinAll(whyRows.map((x) => text(x.text, `study.why[id=${x.id}].text`)), ' ')) : null,
+      tokenRows.length ? [el('p', 'toll-line', s.tokenFromFlagLead ? text(s.tokenFromFlagLead, 'study.tokenFromFlagLead') : 'Holding the token from when it was spotted instead', ':'),
+        el('ul', 'toll-list', tokenRows.map((x) => el('li', null, tokenPart(x))))] : null,
+      whyRows.length ? [el('p', 'toll-line', s.whyLead ? text(s.whyLead, 'study.whyLead') : 'Why:'),
+        el('ul', 'toll-list', whyRows.map((x) => el('li', null, text(x.text, `study.why[id=${x.id}].text`))))] : null,
       sourcesPanel,
-      ui.caption('recorded study: every figure in this box comes from the study in /api/record')));
+      // The Method and data section's own caption carries the attribution, once for the section.
+      ui.sourceCaption('Recorded study: every figure in this box comes from the study in /api/record.')));
 }
 
-// ---------------------------------------------------------------- text of the sections
+// ---------------------------------------------------------------- the words of the sections
 
+// The reasons a spotted pool is left out of the figures, in the order the page names them. The first one
+// that names pool shares says what they are: '(LP tokens)'.
+const LEFT_OUT = [
+  { key: 'seenEmpty', short: 'already empty when first seen' },
+  { key: 'lpBurned', short: 'with burned pool shares', glossed: 'with burned pool shares (LP tokens)' },
+  { key: 'coldStart', short: 'spotted late' },
+  { key: 'lpUnread', short: 'whose pool share history is not read yet', glossed: 'whose pool share (LP token) history is not read yet' },
+];
+const leftOf = (r) => LEFT_OUT.filter((x) => r?.notCounted?.[x.key]?.n > 0);
+const leftTotal = (r) => leftOf(r).reduce((s, x) => s + r.notCounted[x.key].n, 0);
+const glossAt = (r) => leftOf(r).find((x) => x.glossed)?.key ?? null;
+
+// The days of the record: ' from 6 to 12 Dec', ' from 30 Nov to 2 Dec', ' on 12 Dec'.
+function daySpan(from, to) {
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return null;
+  if (ui.sameUtcDay(from, to)) return [' on ', fig(ui.utcDay(to), 'record.to', 'day')];
+  const a = new Date(from);
+  const b = new Date(to);
+  const month = a.getUTCFullYear() === b.getUTCFullYear() && a.getUTCMonth() === b.getUTCMonth();
+  return [' from ', month ? fig(String(a.getUTCDate()), 'record.from', 'mday') : fig(ui.utcDay(from), 'record.from', 'day'), ' to ', fig(ui.utcDay(to), 'record.to', 'day')];
+}
+
+// Under the title: the span replayed, or when the page last read the record.
 function headLine(b) {
   const r = b.record || {};
-  const start = Number.isFinite(r.from) ? ['Every pool flagged since ', dayTime(r.from, 'record.from', { year: true }), ', and how it ended. '] : 'No pool flagged yet. ';
-  if (b.mode === 'replay') return [start, 'Replay of recorded data: the record as of ', dayTime(b.now, 'now'), '.'];
-  return [start, 'Updated live. Last update ', fig(ui.utcTime(b.now), 'now', 'time'), ' (', el('span', { data: { f: 'now', fmt: 'ago' } }, ui.agoSpan(b.now)), ').'];
+  const from = Number.isFinite(r.from) ? dayTime(r.from, 'record.from', { year: true }) : null;
+  if (b.mode === 'replay') return from ? ['Replay of recorded data: ', from, ' to ', dayTime(b.now, 'now'), '.'] : 'Replay of recorded data.';
+  return [from ? ['Since ', from, '. '] : null, 'Updated live, last at ', fig(ui.utcTime(b.now), 'now', 'time'), ' (', el('span', { data: { f: 'now', fmt: 'ago' } }, ui.agoSpan(b.now)), ').'];
 }
 
-function summaryLine(r) {
-  const c = r.counted || {};
-  const rule = ' (made by a wallet, flagged in an on-time scan).';
-  if (!(c.n > 0)) return ['No pools flagged while trading yet', rule];
-  const parts = [[int(c.pulled, 'record.counted.pulled', 'fig'), ' pulled'], [int(c.trading, 'record.counted.trading', 'fig'), ' trading']];
-  if (c.quiet > 0) parts.push([int(c.quiet, 'record.counted.quiet', 'fig'), ' quiet (no trade for an hour)']);
-  if (c.emptied > 0) parts.push([int(c.emptied, 'record.counted.emptied', 'fig'), ' emptied by trades']);
-  if (c.stopped > 0) parts.push([int(c.stopped, 'record.counted.stopped', 'fig'), ' no longer followed']);
-  return [int(c.n, 'record.counted.n', 'fig'), ` counted ${ui.plural(c.n, 'pool')} flagged while trading`, rule, ' ', joinAll(parts, ', '), '.',
+// '1,905 pools spotted from 6 to 12 Dec are in the figures: 1,897 pulled, 8 still trading when the
+// recording ended.' Live: '1,905 pools spotted since 6 Dec are in the figures: 1,897 pulled, 8 still trading.'
+export function summaryLine(r, mode) {
+  const c = r?.counted || {};
+  if (!(c.n > 0)) return 'No spotted pools are in the figures yet.';
+  const replay = mode === 'replay';
+  const when = replay ? daySpan(r.from, r.to) : Number.isFinite(r.from) ? [' since ', fig(ui.utcDay(r.from), 'record.from', 'day')] : null;
+  const parts = [[int(c.pulled, 'record.counted.pulled'), ' pulled']];
+  if (c.emptied > 0) parts.push([int(c.emptied, 'record.counted.emptied'), ' emptied by trades']);
+  if (c.stopped > 0) parts.push([int(c.stopped, 'record.counted.stopped'), ' no longer followed']);
+  if (c.quiet > 0) parts.push([int(c.quiet, 'record.counted.quiet'), ' quiet (no trade for an hour)']);
+  parts.push([int(c.trading, 'record.counted.trading'), replay ? ' still trading when the recording ended' : ' still trading']);
+  return [int(c.n, 'record.counted.n'), ` ${ui.plural(c.n, 'pool')} spotted`, when, ` ${c.n === 1 ? 'is' : 'are'} in the figures: `, joinAll(parts, ', '), '.',
     c.chainUnknown > 0 ? [' ', int(c.chainUnknown, 'record.counted.chainUnknown'), ' not read on Solana yet.'] : null];
 }
 
-function kmSubLine(r) {
-  const km = r.km || {};
-  if (!Number.isFinite(r.from) || !(km.n > 0)) return ['Kaplan-Meier, n=', int(km.n ?? 0, 'record.km.n'), '.'];
-  return ['Kaplan-Meier, n=', int(km.n, 'record.km.n'), ' pools flagged ', dayTime(r.from, 'record.from'), ' to ', dayTime(r.to, 'record.to'), ', each counted from its flag.'];
+// 'The figures leave out 129 other spotted pools: already empty when first seen, with burned pool shares
+// (LP tokens) or spotted late.' The sum is of record.notCounted.*.n.
+export function leftOutLine(r) {
+  const n = leftTotal(r);
+  if (!n) return 'No spotted pool is left out of the figures.';
+  const g = glossAt(r);
+  return ['The figures leave out ', fig(ui.int(n), 'record.notCounted*n', 'sum'), ` other spotted ${ui.plural(n, 'pool')}: `,
+    orList(leftOf(r).map((x) => (x.key === g ? x.glossed : x.short))), '.'];
 }
 
-function halfLine(km) {
-  if (!(km.n > 0)) return null;
-  const m = km.medianMin;
-  if (!Number.isFinite(m)) return 'Fewer than half were pulled so far, so there is no half-pulled time yet.';
-  return ['Half pulled by ', fig(medianText(m), 'record.km.medianMin', 'minr', 'fig'), ' min.'];
+// One line per reason, for the panel under that line.
+function leftOutItems(r) {
+  const nc = r.notCounted || {};
+  const was = (n) => ui.plural(n, 'was', 'were');
+  const words = {
+    seenEmpty: (n) => ` ${was(n)} already empty on Solana when first seen.`,
+    lpBurned: (n) => ` had ${n === 1 ? 'its' : 'their'} pool shares burned by the time ${n === 1 ? 'it was' : 'they were'} spotted: pump.fun pools, or a wallet burned them.`,
+    coldStart: (n) => [` ${was(n)} spotted late, in a scan more than `, int(CONST.LATE_SCAN_MIN, 'const:LATE_SCAN_MIN'), ' min after the one before.'],
+    lpUnread: (n) => ` had no pool shares in supply when spotted, and some burned; ${n === 1 ? 'its' : 'their'} history is not read yet.`,
+  };
+  return leftOf(r).map((x) => el('li', null, int(nc[x.key].n, `record.notCounted.${x.key}.n`), words[x.key](nc[x.key].n)));
 }
 
-function nextLine(km) {
-  const rows = (Array.isArray(km.next30) ? km.next30 : []).filter((x) => x && Number.isFinite(x.t));
-  if (!rows.length || !(km.n > 0)) return null;
-  const p = (x) => `record.km.next30[t=${x.t}]`;
-  const blank = rows.some((x) => !Number.isFinite(x.rate));
-  return ['Of pools still trading ', joinAll(rows.map((x) => int(x.t, `${p(x)}.t`)), ' / '), ' min after the flag, ',
-    joinAll(rows.map((x) => pct(x.rate, `${p(x)}.rate`)), ' / '), ' were pulled in the next ', int(CONST.WINDOW_MIN, 'const:WINDOW_MIN'), ' minutes (',
-    joinAll(rows.map((x) => int(x.atRisk, `${p(x)}.atRisk`)), ' / '), ' at risk).',
-    blank ? [' A dash: fewer than ', int(CONST.MIN_AT_RISK, 'const:MIN_AT_RISK'), ' were at risk.'] : null];
+// Over the curve: 'Share of the 1,905 pools pulled, by time since spotted.'
+export function kmSubLine(r) {
+  const n = r?.km?.n;
+  if (!(n > 0)) return 'No pools in the figures yet.';
+  return ['Share of the ', int(n, 'record.km.n'), ` ${ui.plural(n, 'pool')} pulled, by time since spotted.`];
 }
 
-function kmNote(r, kmRows) {
-  const cl = r.clusters || {};
+// The curve in words, for screen readers: 'Share of the 1,905 pools pulled, by time since spotted: half
+// by 40 min, 71% by 1 h, 90% by 2 h, 94% by 3 h.'
+export function curveAria(r) {
+  const km = r?.km || {};
+  const at = (t) => (Array.isArray(km.curve) ? km.curve.find((p) => p?.t === t)?.pulled : undefined);
+  const said = [
+    Number.isFinite(km.medianMin) ? `half by ${medianText(km.medianMin)} min` : null,
+    ...[[60, '1 h'], [120, '2 h'], [180, '3 h']].filter(([t]) => Number.isFinite(at(t))).map(([t, w]) => `${ui.percent(at(t))} by ${w}`),
+  ].filter(Boolean);
+  return `Share of the ${ui.int(km.n ?? 0)} pools pulled, by time since spotted${said.length ? `: ${said.join(', ')}` : ''}.`;
+}
+
+// The four figures beside the curve: pulled, still trading, half pulled by, signed by the creator.
+function bigFigs(b) {
+  const r = b.record || {};
+  const c = r.counted || {};
+  const s = r.signers || {};
+  const m = r.km?.medianMin;
+  const one = (glyph, value, label, tone = '') => el('p', 'rf', el('span', 'rf-top', glyph, el('span', `rf-fig${tone ? ` ${tone}` : ''}`, value)), el('span', 'rf-label', label));
+  return [
+    one(el('span', 'glyph ring-g', ''), int(c.pulled, 'record.counted.pulled'), 'pulled', 'rf-ember'),
+    one(el('span', 'glyph disc-g', ''), int(c.trading, 'record.counted.trading'), b.mode === 'replay' ? 'still trading when the recording ended' : 'still trading', 'rf-gold'),
+    Number.isFinite(m)
+      ? one(icon('clock', { size: 18 }), [fig(medianText(m), 'record.km.medianMin', 'minr'), el('span', 'rf-unit', ' min')], 'until half were pulled')
+      : one(icon('clock', { size: 18 }), el('span', { data: { f: 'record.km.medianMin', fmt: 'minr' } }, DASH), 'fewer than half pulled so far'),
+    s.read > 0
+      ? one(icon('wallet', { size: 18 }), int(s.byCreator, 'record.signers.byCreator'),
+        s.read >= s.pulls ? ['of ', int(s.read, 'record.signers.read'), ' pulls signed by the creator'] : ['of the ', int(s.read, 'record.signers.read'), ' pulls read so far, signed by the creator'], 'rf-ember')
+      : null,
+  ];
+}
+
+const NEXT_COLUMNS = [
+  { label: 'Time since spotted', cls: 'c-t', cell: (r) => [int(r.t, 'row.t'), ' min'] },
+  {
+    label: 'Pulled in the next 30 min', num: true,
+    cell: (r) => (Number.isFinite(r.rate) ? pct(r.rate, 'row.rate') : el('span', { class: 'muted', title: 'Too few pools were still followed then.', data: { f: 'row.rate', fmt: 'pct' } }, DASH)),
+  },
+  { label: 'Pools still followed then', num: true, cell: (r) => int(r.atRisk, 'row.atRisk') },
+];
+
+function nextLead(km) {
+  const rows = Array.isArray(km.next30) ? km.next30 : [];
+  const blank = rows.some((x) => x && !Number.isFinite(x.rate));
+  return ['Of the pools still followed at each time, the share pulled in the next ', int(CONST.WINDOW_MIN, 'const:WINDOW_MIN'), ' minutes.',
+    blank ? [' A dash: fewer than ', int(CONST.MIN_AT_RISK, 'const:MIN_AT_RISK'), ' pools were still followed then.'] : null];
+}
+
+function kmNote(kmRows) {
   const unknown = kmRows.some((x) => !Number.isFinite(x.pulled)) ? ' A dash: no pool was followed that long yet.' : '';
-  const base = `Kaplan-Meier: pools still trading count as not yet pulled, and pools no longer followed count up to their last read.${unknown}`;
-  if (!(cl.wallets > 0)) return [base, ' No wallet made more than one of the counted pools.'];
-  return [base, ' Pools are not independent: ', int(cl.wallets, 'record.clusters.wallets'), ` ${ui.plural(cl.wallets, 'wallet')} made `,
-    int(cl.pools, 'record.clusters.pools'), ' of the ', int(r.counted?.n, 'record.counted.n'), ' counted pools.'];
+  return `Pools still trading count as not yet pulled, and pools no longer followed count up to their last read.${unknown}`;
 }
 
-// The wallets that made the most counted pools, each a link to its check: 'DxxV…L5qS (18)'.
+// '130 wallets made more than one of the 1,905 pools: 793 pools between them.'
+function creatorsLine(r) {
+  const cl = r.clusters || {};
+  const n = r.counted?.n;
+  if (!(n > 0)) return 'No pools in the figures yet.';
+  if (!(cl.wallets > 0)) return ['No wallet made more than one of the ', int(n, 'record.counted.n'), ' pools.'];
+  return [int(cl.wallets, 'record.clusters.wallets'), ` ${ui.plural(cl.wallets, 'wallet')} made more than one of the `, int(n, 'record.counted.n'), ' pools: ',
+    int(cl.pools, 'record.clusters.pools'), ' pools between them.'];
+}
+
+// The wallets that made the most pools in the figures, each a link to its check: 'DxxV…L5qS  19 pools'.
 function walletList(r) {
   const top = Array.isArray(r.clusters?.topWallets) ? r.clusters.topWallets : [];
-  if (!top.length) return null;
-  return [el('span', null, 'Wallets that made the most counted pools:'),
-    ...top.map((w, i) => el('span', 'nowrap',
-      ui.link(ui.checkHref(w.wallet), ui.short(w.wallet), { class: 'addr-link', title: `Check wallet ${w.wallet}`, data: { f: `record.clusters.topWallets.${i}.wallet`, fmt: 'addr' } }),
-      ui.copyButton(w.wallet, { what: 'wallet' }),
-      ' (', int(w.pools, `record.clusters.topWallets.${i}.pools`), ')'))];
+  return top.map((w, i) => el('li', 'wl',
+    icon('wallet', { size: 16 }),
+    ui.link(ui.checkHref(w.wallet), ui.short(w.wallet), { class: 'wl-a', title: `Check wallet ${w.wallet}`, data: { f: `record.clusters.topWallets.${i}.wallet`, fmt: 'addr' } }),
+    ui.copyButton(w.wallet, { what: 'wallet' }),
+    el('span', 'wl-n', int(w.pools, `record.clusters.topWallets.${i}.pools`), ` ${ui.plural(w.pools, 'pool')}`)));
 }
 
+// With the pools spotted late: 'With them added, half of the 1,925 pools were pulled by 40 min.'
 function lateLine(r) {
-  const n = r.notCounted?.coldStart?.n;
   const w = r.withLate || {};
-  if (!(n > 0)) return 'No flags from late scans to add.';
-  return ['With the ', int(n, 'record.notCounted.coldStart.n'), ` late-scan ${ui.plural(n, 'flag')}: n=`, int(w.n, 'record.withLate.n'), ', ',
-    Number.isFinite(w.medianMin) ? ['half by ', fig(medianText(w.medianMin), 'record.withLate.medianMin', 'minr'), ' min'] : 'fewer than half pulled so far', '.'];
+  if (!(r.notCounted?.coldStart?.n > 0) || !(w.n > 0)) return null;
+  return ['With them added, ', Number.isFinite(w.medianMin)
+    ? ['half of the ', int(w.n, 'record.withLate.n'), ' pools were pulled by ', fig(medianText(w.medianMin), 'record.withLate.medianMin', 'minr'), ' min.']
+    : ['fewer than half of the ', int(w.n, 'record.withLate.n'), ' pools were pulled so far.']];
 }
 
 function signersLine(r) {
   const s = r.signers || {};
-  const fee = " The API's tx_from_address can be a separate fee payer, so it is not used. Counted pools are not picked by who holds their LP tokens, so a pull by a wallet they were moved to would count as another wallet.";
-  if (!(s.pulls > 0)) return ['No counted pulls in the record yet.', fee];
-  if (!(s.read > 0)) return ['None of the ', int(s.pulls, 'record.signers.pulls'), ' counted pulls has been read on Solana yet.', fee];
+  if (!(s.pulls > 0)) return 'No pulls in the figures yet.';
+  if (!(s.read > 0)) return ['None of the ', int(s.pulls, 'record.signers.pulls'), ' pulls in the figures has been read on Solana yet.'];
   const all = s.read >= s.pulls;
-  return [int(s.byCreator, 'record.signers.byCreator', 'fig'), ' of ', all ? null : 'the ', int(s.read, 'record.signers.read', 'fig'),
-    all ? ' counted pulls were' : ' counted pulls read so far were', ' signed by the wallet that made the pool, read from each pull transaction on Solana.',
+  return [int(s.byCreator, 'record.signers.byCreator'), ' of ', all ? null : 'the ', int(s.read, 'record.signers.read'),
+    all ? ' pulls in the figures were' : ' pulls read so far were', ' signed by the wallet that made the pool, read from each pull transaction on Solana.',
     all ? null : [' ', int(s.read, 'record.signers.read'), ' of ', int(s.pulls, 'record.signers.pulls'), ' are read.'],
-    s.otherWallet > 0 ? [' ', int(s.otherWallet, 'record.signers.otherWallet', 'fig'), ` ${ui.plural(s.otherWallet, 'was', 'were')} signed by another wallet.`] : null,
-    fee];
+    s.otherWallet > 0 ? [' ', int(s.otherWallet, 'record.signers.otherWallet'), ` ${ui.plural(s.otherWallet, 'was', 'were')} signed by another wallet.`] : null];
 }
+
+const FEE_PAYER = "The API's tx_from_address can be a separate fee payer, so it is not used.";
+// gloss: no line above has said what pool shares are.
+const heldLine = (gloss) => `Pools are not picked by who holds their pool shares${gloss ? ' (LP tokens)' : ''}, so a pull by a wallet the shares were moved to would count as another wallet.`;
 
 function addsLine(r) {
   const a = r.outsideAdds || {};
-  if (!(r.counted?.n > 0)) return 'Liquidity added by other wallets: no counted pools yet.';
-  return ['Liquidity added by other wallets: ',int(a.adds, 'record.outsideAdds.adds', 'fig'), ' in the ', int(a.poolsRead, 'record.outsideAdds.poolsRead'), ' of ',
-    int(r.counted?.n, 'record.counted.n'), ' counted pools whose liquidity history was read on Solana from their creation, as for pools flagged before the 10 s watch started. ',
-    'At each flag the watch notes the pool\'s newest liquidity transaction and reads on from it, and reads from creation only without that note. So the others were read from their flag on, and adds before the flag are not seen.'];
+  if (!(r.counted?.n > 0)) return null;
+  return ['Other wallets added liquidity ', int(a.adds, 'record.outsideAdds.adds'), ` ${ui.plural(a.adds, 'time')} in the `, int(a.poolsRead, 'record.outsideAdds.poolsRead'), ' of the ',
+    int(r.counted.n, 'record.counted.n'), ' pools whose history was read on Solana from their creation. The watch reads the others from when they were spotted, so adds before then are not seen.'];
 }
 
+// '2,026 of the 2,034 spotted pools lost their SOL: 2,002 pulled, 24 emptied by trades. 129 of them are
+// left out of the figures above, and marked so.' The spotted total is record.counted.n plus the pools left
+// out; the left-out pulls are pulls.total less the pulled and emptied pools in the figures.
 function pullsSub(b) {
   const p = b.pulls || {};
   const r = b.record || {};
-  if (!(p.total > 0)) return 'No flagged pool has been pulled or emptied yet.';
-  // v1's pulls from the API's liquidity events, never read on Solana (only bodies that count them say so)
-  const apiOnly = p.apiOnly > 0
-    ? [' ', int(p.apiOnly, 'pulls.apiOnly'), ` of the pulls ${p.apiOnly === 1 ? 'was' : 'were'} found in the API's liquidity events (before the 10 s watch started), not read on Solana.`]
-    : '';
-  return [int(p.total, 'pulls.total'), ` flagged ${ui.plural(p.total, 'pool')} whose liquidity left: `, int(p.pulls, 'pulls.pulls'), ' pulled and ', int(p.emptied, 'pulls.emptied'),
-    ' emptied by trades.', apiOnly, ' Pools flagged ', dayTime(r.from, 'record.from'), ' to ', dayTime(r.to, 'record.to'), ', newest first, ', int(p.perPage, 'pulls.perPage'),
-    ' a page. A row marked not counted is listed but left out of the figures above.'];
+  const c = r.counted || {};
+  if (!(p.total > 0)) return 'No spotted pool has been pulled or emptied yet.';
+  const spotted = Number.isFinite(c.n) ? c.n + leftTotal(r) : null;
+  const left = Number.isFinite(c.pulled) ? p.total - c.pulled - (c.emptied || 0) : null;
+  return [int(p.total, 'pulls.total'), spotted > 0 ? [' of the ', fig(ui.int(spotted), 'record.counted.n+record.notCounted*n', 'sum'), ' spotted pools'] : ` spotted ${ui.plural(p.total, 'pool')}`,
+    ' lost their SOL: ', int(p.pulls, 'pulls.pulls'), ' pulled, ', int(p.emptied, 'pulls.emptied'), ' emptied by trades.',
+    left > 0 ? [' ', fig(ui.int(left), 'pulls.total-record.counted.pulled-record.counted.emptied', 'diff'), ` of them ${left === 1 ? 'is' : 'are'} left out of the figures above, and marked so.`] : null];
+}
+
+// Under the table: v1's pulls from the API's liquidity events, never read on Solana (only bodies that
+// count them say so).
+function apiOnlyLine(p) {
+  if (!(p.apiOnly > 0)) return null;
+  return [int(p.apiOnly, 'pulls.apiOnly'), ` of the pulls ${p.apiOnly === 1 ? 'was' : 'were'} found in the API's liquidity events (before the 10 s watch started), not read on Solana.`];
+}
+
+// How the record is counted, in plain words. 'Kaplan-Meier' is named here once, and said what it is.
+function methodKids(rule) {
+  const lead = typeof rule === 'string' && rule ? ['The spotting rule: ', text(rule, 'flags.rule')]
+    : rule === null ? 'The spotting rule is in /api/flags.' : 'The spotting rule: reading it from /api/flags.';
+  return [
+    el('p', 'rec-p', lead),
+    el('p', 'rec-p', 'Only pools made by a wallet are in the figures, each timed from when it was spotted. A pool is pulled at the block of the withdraw that leaves its SOL under ',
+      pct(CONST.EMPTY, 'const:EMPTY'), ' of its highest since it was spotted. Signed by the creator: the wallet that made the pool is among the signers of that transaction.'),
+    el('p', 'rec-p', 'The share pulled by each time is a Kaplan-Meier estimate, the usual way to measure how long things last when some have not ended yet: pools still trading count as not yet pulled, and pools no longer followed count up to their last read. Each time also says how many pools were still followed.'),
+    el('p', 'rec-p', 'Left out of the figures, and listed: pools spotted in a scan more than ', int(CONST.LATE_SCAN_MIN, 'const:LATE_SCAN_MIN'),
+      ' min after the one before (the time they were spotted can be late), pools whose pool shares were burned by the time they were spotted (pump.fun pools, or a wallet burned them), pools whose pool share history is not read yet, and pools already empty when first seen.'),
+    el('p', 'rec-p', 'Gaps in watching are listed with their times.'),
+  ];
 }
 
 // ---------------------------------------------------------------- the pager
@@ -450,33 +574,56 @@ function pagerKids(p, go) {
 // ---------------------------------------------------------------- the view
 
 function recordView({ go }) {
+  // The first screen: one sentence, the pools left out in one line, four figures and the curve.
   const head = el('span', 'rec-sub');
   const headErr = el('span', { class: 'rec-err', role: 'status' });
   const summary = el('p', 'rec-summary');
-  const header = el('header', 'rec-head', el('h1', null, 'Track record'), el('p', 'rec-sub-wrap', head, headErr), summary,
-    ui.caption('flags from the API, pulls read on Solana'));
+  const leftLine = el('p', 'rec-left');
+  const figs = el('div', 'rec-figs');
+  const kmSub = el('figcaption', 'rec-curve-t');
+  const curveBox = el('div', 'rec-curve-box');
+  const curveWrap = el('figure', 'rec-curve', kmSub, curveBox);
+  let curve = null;
+  let revealed = false;
 
-  // How fast flagged pools are pulled
-  const kmSub = el('p', 'sub');
-  const km = ui.table({ columns: KM_COLUMNS, key: (r) => r.t, fold: 'labels', label: 'Share of counted pools pulled by each time after the flag', className: 'r-km r-keep', empty: 'No pools in the record yet.' });
+  // One click away: the numbers by minute, and which pools are left out.
+  const km = ui.table({ columns: KM_COLUMNS, key: (r) => r.t, fold: 'labels', label: 'Share of the pools pulled by each time since spotted', className: 'r-km r-keep', empty: 'No pools in the figures yet.' });
   km.table.dataset.rows = 'record.km.table';
-  const half = el('p', 'rec-half');
-  const next = el('p', 'rec-line');
+  const next = ui.table({ columns: NEXT_COLUMNS, key: (r) => r.t, fold: 'labels', label: 'Share of the pools still followed that were pulled in the next 30 minutes', className: 'r-km r-next r-keep', empty: 'No pools in the figures yet.' });
+  next.table.dataset.rows = 'record.km.next30';
+  const nextP = el('p', 'rec-p');
   const note = el('p', 'footnote');
-  const wallets = el('div', 'wallets');
-  const late = el('p', 'rec-line');
-  const kmSec = section('km-h', 'How fast flagged pools are pulled', kmSub, km.el, half, next, note, wallets, late, ui.caption('flag times from the API, pulls read on Solana'));
+  const byMinute = fold('The numbers by minute',
+    el('div', 'km-grid',
+      el('div', null, el('p', 'rec-p', 'Share of the pools pulled by each time since spotted, and how many were still followed then.'), km.el),
+      el('div', null, nextP, next.el)),
+    note);
+  const leftList = el('ul', 'left-list');
+  const leftFold = fold('Which pools are left out', leftList,
+    el('p', 'rec-p muted', 'Each one is listed under Left out of the figures, below. Those whose SOL left are in All pulls too, marked left out.'));
 
-  // Can an outside LP earn the fees? (built once: the study does not change)
-  const tollSlot = el('div', 'toll-slot');
+  const header = el('header', 'rec-head',
+    el('h1', null, 'Track record'),
+    el('p', 'rec-sub-wrap', head, headErr),
+    el('div', 'rec-hero', el('div', 'rec-hero-text', summary, figs), curveWrap),
+    leftLine,
+    el('div', 'rec-group', byMinute, leftFold),
+    ui.caption('pools spotted from the API', 'pulls read on Solana'));
 
-  // Who pulled
-  const signers = el('p', 'rec-line');
-  const adds = el('p', 'rec-line');
-  const whoSec = section('who-h', 'Who pulled', signers, adds, ui.solanaCaption('Signers and liquidity adds read on Solana, from each transaction'));
+  // The creators
+  const creators = el('p', 'sec-lead');
+  const signers = el('p', 'rec-p');
+  const held = el('p', 'rec-p');
+  const adds = el('p', 'rec-p');
+  const wallets = el('ul', 'wallets');
+  const walletsFold = fold('Wallets that made the most', wallets);
+  const whoSec = section('who-h', 'The creators', creators,
+    el('div', 'rec-group', fold('Who signed the pulls, in detail', signers, el('p', 'rec-p', FEE_PAYER), held, adds), walletsFold),
+    ui.solanaCaption('Creators, signers and liquidity adds read on Solana, from each transaction'));
 
-  // The pulls, 50 a page
-  const pSub = el('p', 'sub');
+  // The pulls, 50 a page; the first 10 until the reader asks for the rest.
+  const pSub = el('p', 'sec-lead');
+  const apiNote = el('p', 'footnote');
   const pagers = [0, 1].map(() => {
     const info = el('span', 'pg-info');
     const links = el('span', 'pg-links');
@@ -488,162 +635,189 @@ function recordView({ go }) {
     rowClass: (r) => (r.kind === 'pull' ? 'is-pull' : null),
   });
   pulls.table.dataset.rows = 'pulls.rows';
+  // record.css hides the rows after the 10th (SHORT_ROWS) while the box is short.
+  const pullsBox = el('div', { class: 'pulls-box is-short', id: 'pulls-rows' }, pulls.el);
+  const allBtn = el('button', { type: 'button', class: 'all-btn', 'aria-controls': 'pulls-rows', 'aria-expanded': 'false' });
+  let short = true;
+  let rowCount = 0;
+  const setShort = () => {
+    pullsBox.classList.toggle('is-short', short);
+    allBtn.hidden = !short || rowCount <= SHORT_ROWS;
+    allBtn.setAttribute('aria-expanded', String(!short));
+    pagers[1].el.hidden = short || !(pagers[1].pages > 1);
+  };
+  allBtn.addEventListener('click', () => {
+    short = false;
+    setShort();
+    // The button is gone: keyboard focus moves to the first row it showed, not back to the top of the page.
+    pulls.table.tBodies?.[0]?.rows[SHORT_ROWS]?.querySelector('a[href]')?.focus({ preventScroll: true });
+  });
   const pullsSec = el('section', { class: 'sec', id: 'pulls', 'aria-labelledby': 'pulls-h', 'aria-busy': 'false' },
-    el('h2', { id: 'pulls-h' }, 'All pulls'), pSub, pagers[0].el, pulls.el, pagers[1].el, ui.caption('pulls and signers read on Solana'));
+    el('h2', { id: 'pulls-h' }, 'All pulls'), pSub, pagers[0].el, pullsBox, allBtn, pagers[1].el, apiNote, ui.caption('pulls and signers read on Solana'));
 
-  // Not counted: a line with the count, a line with the UTC range and Show, and the table. Every list
-  // starts closed.
-  const leftOut = (id, rows, columns, label, open, cap) => {
+  // Left out of the figures: a closed panel per reason, its count in the summary.
+  const leftPanel = (id, rows, columns, label, cap) => {
     const t = ui.table({ columns, key: (r) => r.pool, href: (r) => ui.checkHref(r.pool), fold: 'labels', label, className: `r-left r-${id}` });
     t.table.dataset.rows = rows;
-    const panel = el('div', { class: 'left-panel', id: `left-${id}`, hidden: !open }, t.el, ui.sourceCaption(cap));
-    const line = el('p', 'left-line');
-    const range = el('span');
-    const btn = toggle(panel, label);
-    return { t, panel, line, range, btn, sub: el('p', 'left-sub', range, ' ', btn) };
+    const title = el('span', 'rec-more-t');
+    const line = el('p', 'rec-p');
+    const range = el('p', 'rec-p muted');
+    const box = fold(title, line, range, t.el, ui.sourceCaption(cap));
+    return { t, box, title, line, range };
   };
-  const empty = leftOut('empty', 'notCounted.seenEmpty', EMPTY_COLUMNS, 'pools already empty when first seen', false, 'Reserve from the API at first sight, vaults read on Solana.');
-  const burned = leftOut('burned', 'notCounted.lpBurned', LEFT_COLUMNS, 'pools with burned LP', false, 'Flags from the API, status read on Solana.');
-  const lateFlags = leftOut('late', 'notCounted.coldStart', LEFT_COLUMNS, 'pools flagged in a late scan', false, 'Flags from the API, pulls read on Solana.');
-  const unread = leftOut('unread', 'notCounted.lpUnread', LEFT_COLUMNS, 'pools whose LP history is not read yet', false, 'Flags from the API, LP read on Solana.');
-  const gapLine = el('p', 'left-line');
+  const empty = leftPanel('empty', 'notCounted.seenEmpty', EMPTY_COLUMNS, 'Pools already empty when first seen', 'Reserve from the API when first seen, SOL read on Solana.');
+  const burned = leftPanel('burned', 'notCounted.lpBurned', LEFT_COLUMNS, 'Pools with burned pool shares', 'Spotting times from the API, status read on Solana.');
+  const lateFlags = leftPanel('late', 'notCounted.coldStart', LEFT_COLUMNS, 'Pools spotted late', 'Spotting times from the API, pulls read on Solana.');
+  const unread = leftPanel('unread', 'notCounted.lpUnread', LEFT_COLUMNS, 'Pools whose pool share history is not read yet', 'Spotting times from the API, pool shares read on Solana.');
+  const ncLead = el('p', 'sec-lead');
+  // One attribution for the whole section, outside the panels, so it shows when they are closed.
+  const ncSec = section('nc-h', 'Left out of the figures', ncLead,
+    el('div', 'rec-group', empty.box, burned.box, lateFlags.box, unread.box),
+    ui.caption('reserve and spotting times from the API', 'SOL and pulls read on Solana'));
+
+  // Method and data: how the record is counted, the gaps in watching, the 6 Dec study, the downloads.
+  const method = el('div', 'method');
+  let rule; // undefined until /api/flags answers; null if it did not
+  const gapTitle = el('span', 'rec-more-t');
+  const gapLine = el('p', 'rec-p');
   const gaps = ui.table({ columns: GAP_COLUMNS, key: (r) => `${r.from}:${r.to}`, fold: 'labels', label: 'Gaps in watching', className: 'r-gaps r-keep' });
   gaps.table.dataset.rows = 'watch.gaps';
-  const gapPanel = el('div', 'left-panel', gaps.el, ui.solanaCaption('Times of this server\'s reads on Solana'));
-  // One attribution for the whole section, outside the panels, so it shows when they are closed or empty;
-  // the panels name their sources without it.
-  const ncSec = section('nc-h', 'Not counted',
-    el('p', 'sub', 'Listed here and left out of every figure above.'),
-    ...[empty, burned, unread, lateFlags].flatMap((x) => [x.line, x.sub, x.panel]), gapLine, gapPanel,
-    ui.caption('reserve and flag times from the API; vaults, pulls and watch gaps read on Solana'));
+  const gapFold = fold(gapTitle, gapLine, gaps.el, ui.solanaCaption('Times of this server\'s reads on Solana'));
+  const tollSlot = el('div', 'toll-slot');
+  const json = ui.link('/api/record', [icon('document', { size: 16 }), el('span', null, 'JSON')], { class: 'dl-a' });
+  const methodSec = section('method-h', 'Method and data',
+    el('div', 'rec-group', fold('How the record is counted', method), gapFold, tollSlot),
+    el('p', 'dl', ui.link('/api/record.csv', [icon('download', { size: 16 }), el('span', null, 'CSV')], { class: 'dl-a', download: 'liquiditypull-record.csv' }), json),
+    ui.caption('CSV: one row per spotted pool', 'JSON: this page'));
 
-  // How the record is counted
-  const method = el('p', 'method');
-  const methodSec = section('method-h', 'How the record is counted', method);
-  let rule; // undefined until /api/flags answers; null if it did not
-
-  // Download
-  const json = ui.link('/api/record', 'JSON');
-  const dl = el('section', { class: 'sec dl', 'aria-label': 'Download' },
-    el('p', 'more', 'Download ', ui.link('/api/record.csv', 'CSV', { download: 'liquiditypull-record.csv' }), ' · ', json),
-    ui.caption('CSV: one row per flagged pool; JSON: this page'));
-
-  const root = el('div', 'rec', header, kmSec, whoSec, pullsSec, ncSec, tollSlot, methodSec, dl);
+  const root = el('div', 'rec', header, whoSec, pullsSec, ncSec, methodSec);
   let tollBuilt = false;
 
-  // The toll box sits after 'Not counted' (page spec item 7); on phones it comes right after the
-  // Kaplan-Meier section. The node moves, so the reading and tab order follow what is shown.
-  const phone = window.matchMedia(ui.PHONE);
-  const placeToll = () => (phone.matches ? kmSec : ncSec).after(tollSlot);
-  placeToll();
-  phone.addEventListener('change', placeToll);
-
   function setMethod() {
-    const lead = typeof rule === 'string' && rule ? ['The rule: ', text(rule, 'flags.rule'), ' ']
-      : rule === null ? 'The flag rule is in /api/flags. ' : 'The flag rule: reading it from /api/flags. ';
-    patch(method, `${rule}`, () => [
-      lead,
-      'Only pools made by a wallet count, timed from their flag. A pool is pulled at the block of the withdraw that leaves its SOL vault under ',
-      pct(CONST.EMPTY, 'const:EMPTY'), ' of its peak since the flag. Signed by the creator: the wallet that made the pool is among that transaction\'s signers. ',
-      'Timing is Kaplan-Meier: pools still trading count as not yet pulled, pools no longer followed count up to their last read, and each time shows how many pools were still followed. ',
-      'Flags from a scan more than ', int(CONST.LATE_SCAN_MIN, 'const:LATE_SCAN_MIN'), ' min after the previous one are late. Late flags, pools whose LP was burned by the flag (pump.fun pools, or a wallet burned it), pools whose LP history is not read yet and pools already empty when first seen are listed, not counted. ',
-      'Gaps in watching are listed with their times.',
-    ]);
+    patch(method, `${rule}`, () => methodKids(rule));
   }
   setMethod();
+
+  // The board's curve, drawn again only when its data changes; it draws itself once on screen.
+  function setCurve(r) {
+    const k = r.km || {};
+    const sig = JSON.stringify([k.curve ?? null, k.medianMin ?? null, k.n ?? null]);
+    if (curveBox._sig === sig) return;
+    curveBox._sig = sig;
+    curve?.destroy?.();
+    curve = storyCurve(k.curve, k.medianMin, curveAria(r));
+    curveBox.replaceChildren(curve);
+  }
 
   function update(b) {
     mode = b.mode === 'replay' ? 'replay' : 'live';
     const r = b.record || {};
     const kmData = r.km || {};
     const kmRows = Array.isArray(kmData.table) ? kmData.table : [];
+    const nc = r.notCounted || {};
 
     fill(head, headLine(b));
     headErr.textContent = '';
-    fill(summary, summaryLine(r));
-
+    fill(summary, summaryLine(r, mode));
+    fill(leftLine, leftOutLine(r));
+    fill(figs, r.counted?.n > 0 ? bigFigs(b) : null);
+    figs.hidden = !(r.counted?.n > 0);
     fill(kmSub, kmSubLine(r));
+    setCurve(r);
+    if (!revealed) {
+      revealed = true;
+      ui.reveal(curveWrap, null, { cls: 'in', threshold: 0.3, margin: '0px' });
+    }
+
     km.update(kmData.n > 0 ? kmRows : []);
-    fill(half, halfLine(kmData));
-    patch(next, JSON.stringify([kmData.n, kmData.next30 ?? null]), () => nextLine(kmData));
-    patch(note, JSON.stringify([r.clusters ?? null, r.counted?.n, kmData.n, kmRows.map((x) => Number.isFinite(x.pulled))]), () => (kmData.n > 0 ? kmNote(r, kmRows) : null));
-    for (const line of [half, next, note]) line.hidden = !line.childNodes.length;
+    next.update(kmData.n > 0 && Array.isArray(kmData.next30) ? kmData.next30.filter((x) => x && Number.isFinite(x.t)) : []);
+    fill(nextP, nextLead(kmData));
+    fill(note, kmData.n > 0 ? kmNote(kmRows) : null);
+    note.hidden = !note.childNodes.length;
+    patch(leftList, JSON.stringify(nc), () => leftOutItems(r));
+    leftFold.hidden = !leftTotal(r);
+
+    fill(creators, creatorsLine(r));
+    fill(signers, signersLine(r));
+    fill(held, heldLine(!glossAt(r)));
+    fill(adds, addsLine(r));
+    adds.hidden = !adds.childNodes.length;
     patch(wallets, JSON.stringify(r.clusters?.topWallets ?? null), () => walletList(r));
-    wallets.hidden = !wallets.childElementCount;
-    fill(late, lateLine(r));
+    walletsFold.hidden = !wallets.childElementCount;
 
     if (!tollBuilt) {
       tollBuilt = true;
-      fill(tollSlot, b.study && typeof b.study === 'object' ? tollBox(b.study) : section('toll-h', 'Can an outside LP earn the fees?', ui.stateLine('The recorded study is not available on this server.')));
+      fill(tollSlot, b.study && typeof b.study === 'object' ? tollBox(b.study) : fold('The recorded study', ui.stateLine('The recorded study is not available on this server.')));
     }
-
-    fill(signers, signersLine(r));
-    fill(adds, addsLine(r));
 
     const p = b.pulls || {};
     const rows = Array.isArray(p.rows) ? p.rows : [];
     fill(pSub, pullsSub(b));
+    fill(apiNote, apiOnlyLine(p));
+    apiNote.hidden = !apiNote.childNodes.length;
     for (const pg of pagers) {
+      pg.pages = p.pages;
       pg.el.hidden = !(p.pages > 1);
       fill(pg.info, 'Page ', int(p.page, 'pulls.page'), ' of ', int(p.pages, 'pulls.pages'), rows.length ? [', ended ', rangeOf(rows, 'time', 'pulls.rows')] : null, '.');
       patch(pg.links, `${p.page}/${p.pages}`, () => pagerKids(p, go));
     }
     pulls.update(rows);
+    rowCount = rows.length;
+    fill(allBtn, `Show all ${rows.length} on this page`, icon('chevron-down', { size: 16 }));
+    setShort();
     json.setAttribute('href', p.page > 1 ? `/api/record?page=${p.page}` : '/api/record');
 
-    const nc = r.notCounted || {};
     const lists = b.notCounted || {};
+    const n = leftTotal(r);
+    fill(ncLead, n ? ['These ', fig(ui.int(n), 'record.notCounted*n', 'sum'), ` spotted ${ui.plural(n, 'pool')} are listed here, and not in the figures above.`] : 'No spotted pool is left out of the figures.');
     const se = nc.seenEmpty || {};
     const seRows = Array.isArray(lists.seenEmpty) ? lists.seenEmpty : [];
-    fill(empty.line, 'Already empty on Solana when first seen: ', int(se.n, 'record.notCounted.seenEmpty.n', 'fig'),
-      se.n > 0 ? [' (the API showed ', fig(ui.usd(se.apiReserveUsd), 'record.notCounted.seenEmpty.apiReserveUsd', 'usd'), ' of reserve; ', int(se.vaultsRead, 'record.notCounted.seenEmpty.vaultsRead'), ` ${ui.plural(se.vaultsRead, 'vault')} read).`] : '.');
-    fill(empty.range, seRows.length ? [ui.plural(seRows.length, 'Pool', 'Pools'), ' first seen ', rangeOf(seRows, 'firstSeenAt', 'notCounted.seenEmpty'), '.'] : null);
-    empty.sub.hidden = !seRows.length;
-    empty.panel.classList.toggle('no-rows', !seRows.length);
+    fill(empty.title, int(se.n, 'record.notCounted.seenEmpty.n'), ' already empty when first seen');
+    fill(empty.line, se.n > 0 ? ['When first seen, the API still showed ', fig(ui.usd(se.apiReserveUsd), 'record.notCounted.seenEmpty.apiReserveUsd', 'usd'), ' in ',
+      se.n === 1 ? 'it' : 'them', ', but on Solana ', se.n === 1 ? 'it was' : 'they were', ' already empty. ', int(se.vaultsRead, 'record.notCounted.seenEmpty.vaultsRead'), ' of ', int(se.n, 'record.notCounted.seenEmpty.n'), ' SOL vaults were read.'] : null);
+    fill(empty.range, seRows.length ? ['First seen ', rangeOf(seRows, 'firstSeenAt', 'notCounted.seenEmpty'), '.'] : null);
+    empty.box.hidden = !(se.n > 0) && !seRows.length;
     empty.t.update(seRows);
 
     const lb = nc.lpBurned || {};
     const lbRows = Array.isArray(lists.lpBurned) ? lists.lpBurned : [];
     const other = lbRows.filter((x) => x.status !== 'emptied' && x.status !== 'trading');
     const otherBy = [...new Set(other.map((x) => x.status))].map((s) => [int(other.filter((x) => x.status === s).length, `notCounted.lpBurned*status=${s}`), ` ${STATUS[s] ?? s}`]);
-    fill(burned.line, 'Pools with burned LP: ', int(lb.n, 'record.notCounted.lpBurned.n', 'fig'),
-      lb.n > 0 ? [' (', joinAll([[int(lb.emptied, 'record.notCounted.lpBurned.emptied'), ' emptied by trades'], [int(lb.trading, 'record.notCounted.lpBurned.trading'), ' trading'], ...otherBy], ', '), ').'] : '.');
-    fill(burned.range, lbRows.length ? ['Flagged ', rangeOf(lbRows, 'flaggedAt', 'notCounted.lpBurned'), '.'] : null);
-    burned.sub.hidden = !lbRows.length;
-    burned.panel.classList.toggle('no-rows', !lbRows.length);
+    fill(burned.title, int(lb.n, 'record.notCounted.lpBurned.n'), ' with burned pool shares');
+    fill(burned.line, lb.n > 0 ? [joinAll([[int(lb.emptied, 'record.notCounted.lpBurned.emptied'), ' emptied by trades'], [int(lb.trading, 'record.notCounted.lpBurned.trading'), ' still trading'], ...otherBy], ', '),
+      '. Their pool shares were burned by the time they were spotted: pump.fun pools, or a wallet burned them.'] : null);
+    fill(burned.range, lbRows.length ? ['Spotted ', rangeOf(lbRows, 'flaggedAt', 'notCounted.lpBurned'), '.'] : null);
+    burned.box.hidden = !(lb.n > 0) && !lbRows.length;
     burned.t.update(lbRows);
 
-    // Shown only while there are some: pools with no LP in supply at the flag whose LP history is not read.
+    // Shown only while there are some: pools with no pool shares in supply when spotted whose history is not read.
     const lu = nc.lpUnread || {};
     const luRows = Array.isArray(lists.lpUnread) ? lists.lpUnread : [];
-    fill(unread.line, 'LP history not read yet: ', int(lu.n, 'record.notCounted.lpUnread.n', 'fig'),
-      ' (no LP tokens in supply at the flag and some burned; the history shows whether the rest was withdrawn).');
-    unread.line.hidden = !(lu.n > 0);
-    fill(unread.range, luRows.length ? ['Flagged ', rangeOf(luRows, 'flaggedAt', 'notCounted.lpUnread'), '.'] : null);
-    unread.sub.hidden = !luRows.length;
-    unread.panel.classList.toggle('no-rows', !luRows.length);
+    fill(unread.title, int(lu.n, 'record.notCounted.lpUnread.n'), ' whose pool share history is not read yet');
+    fill(unread.line, 'No pool shares were in supply when they were spotted, and some were burned. Their history shows whether the rest were taken out.');
+    fill(unread.range, luRows.length ? ['Spotted ', rangeOf(luRows, 'flaggedAt', 'notCounted.lpUnread'), '.'] : null);
+    unread.box.hidden = !(lu.n > 0) && !luRows.length;
     unread.t.update(luRows);
 
     const cs = nc.coldStart || {};
     const csRows = Array.isArray(lists.coldStart) ? lists.coldStart : [];
-    fill(lateFlags.line, 'Flagged in a late scan: ', int(cs.n, 'record.notCounted.coldStart.n', 'fig'),
-      ' (the scan ran more than ', int(CONST.LATE_SCAN_MIN, 'const:LATE_SCAN_MIN'), ' min after the previous one, as after a server start, so the flag time can be late).');
-    fill(lateFlags.range, csRows.length ? ['Flagged ', rangeOf(csRows, 'flaggedAt', 'notCounted.coldStart'), '.'] : null);
-    lateFlags.sub.hidden = !csRows.length;
-    lateFlags.panel.classList.toggle('no-rows', !csRows.length);
+    fill(lateFlags.title, int(cs.n, 'record.notCounted.coldStart.n'), ' spotted late');
+    fill(lateFlags.line, cs.n > 0 ? ['The scan ran more than ', int(CONST.LATE_SCAN_MIN, 'const:LATE_SCAN_MIN'), ' min after the one before, as after a server start, so the time they were spotted can be late. ', lateLine(r)] : null);
+    fill(lateFlags.range, csRows.length ? ['Spotted ', rangeOf(csRows, 'flaggedAt', 'notCounted.coldStart'), '.'] : null);
+    lateFlags.box.hidden = !(cs.n > 0) && !csRows.length;
     lateFlags.t.update(csRows);
 
     const w = b.watch || {};
     const gapRows = (Array.isArray(w.gaps) ? w.gaps : []).filter((g) => g && Number.isFinite(g.from) && Number.isFinite(g.to)).sort((x, y) => y.from - x.from);
-    const gapRule = [' (no completed read on Solana for more than ', int(CONST.GAP_S, 'const:GAP_S'), ' s)'];
+    fill(gapTitle, !Number.isFinite(w.since) ? 'Gaps in watching' : gapRows.length ? [int(gapRows.length, 'watch.gaps*count'), ` ${ui.plural(gapRows.length, 'gap')} in watching`] : 'No gaps in watching');
+    const gapRule = ['A gap: no completed read on Solana for more than ', int(CONST.GAP_S, 'const:GAP_S'), ' s.'];
     // The record can start before this watch did (records carried over from v1): gaps before it are not known.
     const before = Number.isFinite(w.since) && Number.isFinite(r.from) && w.since > r.from
       ? [' Gaps before then are not known: the record starts ', dayTime(r.from, 'record.from'), '.'] : null;
-    fill(gapLine, !Number.isFinite(w.since) ? ['Gaps in watching', gapRule, ': the watch has not run yet.']
-      : gapRows.length ? ['Gaps in watching', gapRule, ' since the watch started on ', dayTime(w.since, 'watch.since'), ': ', int(gapRows.length, 'watch.gaps*count', 'fig'),
-        gapRows.length >= CONST.MAX_GAPS ? [' (the server keeps the latest ', int(CONST.MAX_GAPS, 'const:MAX_GAPS'), ')'] : null, ', starting ', rangeOf(gapRows, 'from', 'watch.gaps'), '.', before]
-        : ['Gaps in watching', gapRule, ' since the watch started on ', dayTime(w.since, 'watch.since'), ': none.', before]);
-    gapPanel.hidden = !gapRows.length;
+    fill(gapLine, gapRule, ' ', !Number.isFinite(w.since) ? 'The watch has not run yet.'
+      : gapRows.length ? ['Since the watch started on ', dayTime(w.since, 'watch.since'), gapRows.length === 1 ? ', the gap started ' : ', they started ', rangeOf(gapRows, 'from', 'watch.gaps'), '.',
+        gapRows.length >= CONST.MAX_GAPS ? [' The server keeps the latest ', int(CONST.MAX_GAPS, 'const:MAX_GAPS'), '.'] : null, before]
+        : ['None since the watch started on ', dayTime(w.since, 'watch.since'), '.', before]);
     gaps.update(gapRows);
   }
 
@@ -657,6 +831,11 @@ function recordView({ go }) {
     busy(on) {
       pullsSec.setAttribute('aria-busy', String(on));
       pullsSec.classList.toggle('is-busy', on);
+    },
+    // The reader asked for another page: show its rows in full.
+    showAll() {
+      short = false;
+      setShort();
     },
     failed(e, since) {
       headErr.textContent = `Not updated since ${ui.utcTime(since, { seconds: true })}: ${e.message}`;
@@ -718,6 +897,7 @@ export async function render(root, ctx) {
     moved = true;
     if (push) history.pushState({ page: n }, '', pageHref(n));
     view.busy(true);
+    view.showAll();
     poller.now();
   };
   const view = recordView({ go });

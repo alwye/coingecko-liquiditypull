@@ -139,7 +139,7 @@ function outsideAdds(pools) {
   return { poolsRead: read.length, adds: adds.length };
 }
 
-// Wallets that made more than one of the pools.
+// How many wallets made the pools, and the wallets that made more than one of them.
 function clusters(pools) {
   const made = new Map();
   for (const p of pools) {
@@ -148,9 +148,47 @@ function clusters(pools) {
   }
   const multi = [...made].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
   return {
+    makers: made.size,
     pools: sum(multi.map(([, n]) => n)),
     wallets: multi.length,
     topWallets: multi.slice(0, TOP_WALLETS).map(([wallet, n]) => ({ wallet, pools: n })),
+  };
+}
+
+// The middle of the finite numbers in xs (the mean of the two middle ones for an even count), or null.
+export function median(xs) {
+  const s = xs.filter(Number.isFinite).sort((a, b) => a - b);
+  if (!s.length) return null;
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+// What a typical counted pool looked like when it was picked (the API's numbers at the flag), and how long a
+// pulled one lived, from its creation to the pull. Medians; n says how many pools each one is over.
+function typical(pools) {
+  const at = (k) => pools.map((p) => p.atFlag?.[k]);
+  const life = pools.filter((p) => p.status === 'pulled').map((p) => {
+    const t = pullTime(p);
+    return Number.isFinite(t) && Number.isFinite(p.createdAt) ? (t - p.createdAt) / MIN : null;
+  });
+  return {
+    atPick: {
+      n: pools.length,
+      ageMin: median(pools.map((p) => (Number.isFinite(p.flaggedAt) && Number.isFinite(p.createdAt) ? (p.flaggedAt - p.createdAt) / MIN : null))),
+      reserveUsd: median(at('reserveUsd')),
+      buyers: median(at('buyers')),
+      sellers: median(at('sellers')),
+      turnoverDay: median(at('turnoverDay')),
+      // Volume so far over the reserve: turnoverDay is the rule's rate a day, which counts a pool under
+      // 1 h old as 1 h old and scales its volume to 24 h (src/signals.js turnover). Undone here.
+      tradedSoFar: median(pools.map((p) => {
+        const a = p.atFlag || {};
+        if (!Number.isFinite(a.turnoverDay)) return null;
+        const h = Number.isFinite(a.ageHours) ? a.ageHours : Number.isFinite(p.flaggedAt) && Number.isFinite(p.createdAt) ? (p.flaggedAt - p.createdAt) / (60 * MIN) : 24;
+        return (a.turnoverDay * Math.min(24, Math.max(1, h))) / 24;
+      })),
+    },
+    life: { n: life.filter(Number.isFinite).length, medianMin: median(life) },
   };
 }
 
@@ -200,6 +238,7 @@ export function summary(pools, now) {
     signers: signers(inRecord),
     outsideAdds: outsideAdds(inRecord),
     clusters: clusters(inRecord),
+    ...typical(inRecord),
   };
 }
 

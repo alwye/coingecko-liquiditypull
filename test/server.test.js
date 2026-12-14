@@ -139,7 +139,7 @@ test('replay: every page has share tags with absolute https URLs from the Host, 
     const r = await get(p, { headers: host });
     assert.equal(r.status, status, p);
     assert.equal(meta(r.text, 'og:title'), title, p);
-    assert.match(meta(r.text, 'og:description'), /^Busy new Solana pools where the wallet that made the pool holds all the liquidity\..*Powered by Coingecko API\.$/, p);
+    assert.match(meta(r.text, 'og:description'), /^We watched 1,905 busy new Solana pools from 6 to 12 Dec 2026\..*Powered by Coingecko API\.$/, p);
     assert.equal(meta(r.text, 'og:url'), `https://liquiditypull.example.com${p}`, p);
     assert.equal(meta(r.text, 'og:image'), 'https://liquiditypull.example.com/og.png', p);
     assert.deepEqual([meta(r.text, 'og:image:width'), meta(r.text, 'og:image:height'), meta(r.text, 'og:image:type')], ['1200', '630', 'image/png'], p);
@@ -320,7 +320,7 @@ test('replay: the check answers recorded addresses only, says 400 for a bad one,
   const outside = json(await get(`/api/check?address=${OUTSIDE}`));
   // The snapshot's 17 pools do not include the example pool, so the line offers none.
   assert.equal(outside.sentence, replayLine(17));
-  assert.match(outside.sentence, /^Not in this replay\. It checks only the 17 pools in the recording, their tokens and their makers\. A live check of any address needs your own Coingecko API key: see Run it in the README\.$/);
+  assert.match(outside.sentence, /^Not in this replay\. It checks only the 17 pools in the recording, their tokens and their creators\. A live check of any address needs your own Coingecko API key: see Run it in the README\.$/);
   assert.equal(outside.example, null);
   for (const bad of ['', 'not-an-address', '0x1234']) {
     const r = await get(`/api/check?address=${encodeURIComponent(bad)}`);

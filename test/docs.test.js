@@ -49,8 +49,8 @@ test('README figures match the replay file it names', () => {
   const pct = (t) => Math.round(s.km.table.find((r) => r.t === t).pulled * 100);
   const stale = `README figures do not match replay/${files[0]}: update them from a new dated read`;
   assert.ok(text.includes(`${int(s.counted.pulled)} of the ${int(s.counted.n)} counted pools were pulled`), stale);
-  assert.ok(text.includes(`Half were pulled within ${Math.round(s.km.medianMin)} minutes of the flag, ${pct(120)}% within 2 h (Kaplan-Meier, n=${int(s.km.n)})`), stale);
-  assert.ok(text.includes(`its record counts ${int(s.counted.n)} of them, each flagged while it traded. The maker pulled the liquidity from ${int(s.counted.pulled)}, half within ${Math.round(s.km.medianMin)} minutes`), stale);
+  assert.ok(text.includes(`Half were pulled within ${Math.ceil(s.km.medianMin)} minutes of being spotted, ${pct(120)}% within 2 h (Kaplan-Meier, n=${int(s.km.n)})`), stale);
+  assert.ok(text.includes(`it followed ${int(s.counted.n)} of them. The creator pulled the SOL out of ${int(s.counted.pulled)}, half within ${Math.ceil(s.km.medianMin)} minutes of being spotted`), stale);
   assert.ok(text.includes(`${int(s.signers.byCreator)} of ${int(s.signers.read)} pull transactions were signed by the wallet that made the pool`), stale);
   assert.ok(text.includes(`${int(snap.pools.length)} pools recorded`), stale);
   const n = s.notCounted;
